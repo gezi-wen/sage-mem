@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.24.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `2.24.1`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -774,10 +774,17 @@ Or manually delete the `sage-mem` dependency from the profile's `package.json` a
 
 ## Credits
 
-- [@bjvgukv25842-cmyk](https://github.com/bjvgukv25842-cmyk) (LITMUS) — the earliest Web memory management UI; the memory management page started here.
-- [@miztizm](https://github.com/miztizm) (mjztjzm) — i18n for the memory panel: the dictionary shard and the `ctx.locale` wiring, so three screens follow the harness language (1.9.0).
-- [@DDDMUC](https://github.com/DDDMUC) — three things: the open-memory-folder entry in the file list; the short-circuit gate in the recall chain (2.4.3, the same question is no longer re-scored on every step); and `interpolate: false` on the recall context (2.4.2, a memory containing double braces no longer kills the whole turn).
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — the plugin host and the Cordis plugin system.
+- [@bjvgukv25842-cmyk](https://github.com/bjvgukv25842-cmyk) (LITMUS) — the earliest Web memory management UI: pagination, type badges, expandable bodies, two-step delete confirmation, and the `get_observations` read path. **No build tooling was added to the repository** — it was hand-written to match the host's artifact format, and that trade-off still shapes the project.
+- [@miztizm](https://github.com/miztizm) (mjztjzm) — i18n for the memory panel: the dictionary shard plus the `ctx.locale` wiring, so three screens follow the harness language (1.9.0). It became the template for every later i18n batch.
+- [@DDDMUC](https://github.com/DDDMUC) — three fixes, each closing a failure that looked random:
+  - **`interpolate: false` on the recall context** (2.4.2): a memory body containing double braces made the host throw `malformed prompt variable reference` while assembling the prompt, so the turn failed before the model even started — it looked like "sometimes it chats, sometimes any question fails", depending on which memories that turn happened to recall.
+  - **A short-circuit gate in the recall chain** (2.4.3): `system-prompt/assemble` fires on every step, and the old implementation ran the whole "scan → summary scoring → body BM25 → signature" chain before deduplicating. The decision inputs are all available before scoring.
+  - **The "open memory folder" entry** (2.4.0): no more hunting for the path in a file manager.
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** — not merely the host; this plugin's shape was forced by several of its designs:
+  - **Everything is a plugin, plus Cordis's service / event / fiber model** — file-based memory therefore needs no worker, port, or database;
+  - **`ctx.systemPrompt.section` and `agent/pre-step`** — injection and the pre-compaction reminder land on the right seams, instead of a prompt line saying "remember to read the files";
+  - **The typert remote protocol** — the type-safe channel between panel and host; the delete guard in 2.21.0 and the rollback guard in 2.22.0 both rely on it to carry "the version you confirmed" over to the host side;
+  - **The official docs (AGENTS.md / cordis-api / persistence)** — plugin authors can verify for themselves instead of guessing.
 
 This plugin is alive today because of more than one person; the list above follows the order their code entered the repository. If I missed someone, open an issue and tell me off — I will add them.
 

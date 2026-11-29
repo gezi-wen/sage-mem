@@ -14,7 +14,7 @@
 
 > File-based cross-session memory for DeepSeek Harness — every memory is a plain markdown file you can open, edit and delete. No database, no worker, no port.
 
-**当前发布版本：`2.24.0`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
+**当前发布版本：`2.24.1`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
 [契约冻结](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md)。
 
 如果它对你有用，给个 Star 是最直接的反馈。
@@ -779,10 +779,17 @@ dsh plugin --profile web remove sage-mem
 
 ## 致谢
 
-- [@bjvgukv25842-cmyk](https://github.com/bjvgukv25842-cmyk)（LITMUS）—— 最早的 Web 记忆管理界面，记忆管理页从这一版开始。
-- [@miztizm](https://github.com/miztizm)（mjztjzm）—— 记忆管理面板的 i18n：字典分片、`ctx.locale` 接入，三屏跟随宿主语言（1.9.0）。
-- [@DDDMUC](https://github.com/DDDMUC)（暮迟）—— 三处：文件列表的「打开记忆文件夹」入口；注入链的短路闸门（2.4.3，同一个问题不再每一步重算）；注入段声明 `interpolate: false`（2.4.2，记忆里写了双大括号不再让整轮对话崩掉）。
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) —— 插件宿主与 Cordis 插件体系。
+- [@bjvgukv25842-cmyk](https://github.com/bjvgukv25842-cmyk)（LITMUS）—— 最早的 Web 记忆管理界面：分页、类型徽章、展开正文、两步确认删除，以及 `get_observations` 这条读取通道。**没给仓库引入任何构建工具**，照着宿主产物的格式手写 —— 这个取舍一直影响到现在。
+- [@miztizm](https://github.com/miztizm)（mjztjzm）—— 记忆管理面板的 i18n：字典分片 + `ctx.locale` 接线，三屏跟随宿主语言（1.9.0）。它是这个项目 i18n 的样板，后面几批照它的形状做。
+- [@DDDMUC](https://github.com/DDDMUC)（暮迟）—— 三处，每处都堵掉一个「看起来像随机」的故障：
+  - **注入段声明 `interpolate: false`**（2.4.2）：记忆正文里出现双大括号，宿主组装 prompt 时抛 `malformed prompt variable reference`，模型还没开始跑整轮就失败 —— 表现成「有时能聊、有时一提问就挂」，取决于这一轮召回到了哪些记忆。
+  - **注入链的短路闸门**（2.4.3）：`system-prompt/assemble` 每个 step 都派发，旧实现每一步都把「扫描 → 摘要打分 → 正文 BM25 → 算签名」整条跑完再判重；而判据其实在打分之前就全拿得到。
+  - **「打开记忆文件夹」入口**（2.4.0）：记忆目录不必再去文件管理器里翻路径。
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** —— 不只是宿主；这个插件的形态是被它的几处设计逼出来的：
+  - **一切皆插件 + Cordis 的 service / event / fiber** —— 文件式记忆因此不必自带 worker、端口或数据库；
+  - **`ctx.systemPrompt.section` 与 `agent/pre-step`** —— 注入与压缩前提醒能挂在正确的接缝上，而不是靠 prompt 里写「记得读文件」；
+  - **typert 远程协议** —— 面板与宿主之间那条类型安全的通道；2.21.0 的删除守卫、2.22.0 的回滚守卫都靠它把「你确认过的那一版」带到宿主侧；
+  - **官方文档（AGENTS.md / cordis-api / persistence）** —— 让插件作者能自己查证，而不是猜。
 
 这个插件活到今天，靠的不只是我一个人。上面按代码进入仓库的顺序排。漏了谁的话开个 issue 骂我，我补上。
 
