@@ -25,7 +25,7 @@ import {
 import { buildAutodreamUserPrompt } from '../lib/autodream/prompt.js'
 import { AutodreamEngine } from '../lib/autodream.js'
 import { ledgerFileFor } from '../lib/memory/access.js'
-import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -330,6 +330,27 @@ async function engineWorld(source) {
   ok(r1.ok === true, '（前提）真引擎这趟跑成功', JSON.stringify(r1).slice(0, 300))
   ok(p1.includes('## 阶段 2.5 — 对账'), '真引擎：会话源 → prompt 里真的带阶段 2.5')
   ok(p1.includes('old.md'), '真引擎：名单里点名了那条「还在注入但 30 天没改」的记忆')
+
+  // 2.23.1：挑了几条候选这件事**必须进整理声明**。
+  // 为什么非有这条断言：2.18.0 的对账其实一直在跑（2026-11-28 那趟改对了三处过时
+  // 版本号），但 `report.js` 里 grep 不到 `reconcile` 这个词 —— 「这趟挑了几条」永远
+  // 查不到，记忆里定的验收标准（5 条改 1–2 条算有用、全改算瞎改）根本用不上。
+  // 读 runs 目录里最新那一份，不依赖 `engine.run()` 的返回形状。
+  const runsRoot = withSess.engine.runsRoot
+  const latestRun = (await readdir(runsRoot)).sort().at(-1)
+  const decl = await readFile(join(runsRoot, latestRun, 'declaration.md'), 'utf8')
+  ok(decl.includes('对账候选'), '真引擎：整理声明里出现「对账候选」一节')
+  ok(decl.includes('old.md'), '真引擎：声明里点到那条候选', decl.slice(0, 200))
+  ok(
+    decl.includes(`${DEFAULT_FRESH_DAYS} 天`) && decl.includes(`${DEFAULT_STALE_DAYS} 天`),
+    '真引擎：声明写明了判据的两个天数',
+  )
+  const runManifest = JSON.parse(await readFile(join(runsRoot, latestRun, 'manifest.json'), 'utf8'))
+  ok(
+    Array.isArray(runManifest.reconcile?.rows) && runManifest.reconcile.rows.length === 1,
+    '真引擎：manifest 的 reconcile.rows 有 1 条候选',
+    JSON.stringify(runManifest.reconcile),
+  )
 
   const onlyMem = await engineWorld('memory')
   const r2 = await onlyMem.engine.run({ reason: '对账接线测试', force: true })
