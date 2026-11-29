@@ -50,7 +50,7 @@ group('1. 读端兼容 v1（老台账不许被当成损坏数据）')
   const ledger = await access.readAccessLedger()
   ok(!('v' in ledger) && !('files' in ledger), 'v1 的顶层键不会被误当成条目', JSON.stringify(Object.keys(ledger)))
   ok(access.injectedAt(ledger['old-a.md']) === T, 'v1 的裸数字升成 injected', String(access.injectedAt(ledger['old-a.md'])))
-  ok(access.ledgerEntry(ledger['old-b.md']).read === 0 && access.ledgerEntry(ledger['old-b.md']).use === 0,
+  ok(access.ledgerEntry(ledger['old-b.md']).read === 0 && access.ledgerEntry(ledger['old-b.md']).readRev === '',
     'v1 条目补齐 v2 字段为 0（不是 undefined）')
   ok(access.idleDays({ file: 'old-a.md', mtimeMs: 0 }, ledger, T + 86400000) === 1, 'v1 台账在 idleDays 里照旧可用')
 }
@@ -62,7 +62,7 @@ group('2. 脏值只丢那一键，不丢整份')
   writeFileSync(LEDGER, JSON.stringify({
     v: 2,
     files: {
-      'ok.md': { injected: 1_700_000_000_000, read: 0, use: 0, readRev: '' },
+      'ok.md': { injected: 1_700_000_000_000, read: 0, readRev: '' },
       'bad-string.md': 'not-an-object',
       'bad-null.md': null,
       'bad-array.md': [1, 2, 3],
@@ -104,31 +104,25 @@ group('4. 同一批里多个字段互不覆盖')
   const T2 = T1 + 5000
   access.recordAccess(['mix.md'], T1)
   access.recordRead('mix.md', 'sha256:abc123', T2)
-  access.recordUse('mix.md')
   const r = await access.flushAccess(memDir)
   ok(r.ok === true, 'flush 成功')
   const e = access.ledgerEntry(readRaw().files['mix.md'])
   ok(e.injected === T1, 'injected 是注入那次的时间', String(e.injected))
   ok(e.read === T2, 'read 是读取那次的时间', String(e.read))
   ok(e.readRev === 'sha256:abc123', 'readRev 跟着 read 走', e.readRev)
-  ok(e.use === 1, 'use 记了一次', String(e.use))
 }
 
-// ═══ 5. use 是累加、时间戳取较晚 ═══
-group('5. 合并语义：use 累加、时间戳取较晚、readRev 归属读得晚的那次')
+// ═══ 5. 时间戳取较晚、readRev 归属读得晚的那次 ═══
+group('5. 合并语义：时间戳取较晚、readRev 归属读得晚的那次')
 {
   access.__resetAccessPendingForTest()
   rmSync(LEDGER, { force: true })
   seedMem('acc.md')
-  access.recordUse('acc.md')
-  access.recordUse('acc.md')
-  access.recordUse('acc.md')
   access.recordAccess(['acc.md'], 2_000_000_000_000)
   access.recordAccess(['acc.md'], 2_000_000_000_000 - 999)   // 更早 → 不许把晚的冲掉
   const r = await access.flushAccess(memDir)
   ok(r.ok === true, 'flush 成功')
   const e = access.ledgerEntry(readRaw().files['acc.md'])
-  ok(e.use === 3, 'use 累加到 3（不是被覆盖成 1）', String(e.use))
   ok(e.injected === 2_000_000_000_000, 'injected 取较晚的那个（不是最后写入的那个）', String(e.injected))
 
   // 跨批：先落 injected，再落 read —— 两者都要在
@@ -138,7 +132,6 @@ group('5. 合并语义：use 累加、时间戳取较晚、readRev 归属读得�
   const e2 = access.ledgerEntry(readRaw().files['acc.md'])
   ok(e2.injected === 2_000_000_000_000 && e2.read === 2_000_000_000_500, '跨两次 flush 的字段都保留',
     JSON.stringify(e2))
-  ok(e2.use === 3, '跨批的 use 不被清零', String(e2.use))
   ok(e2.readRev === 'sha256:later', 'readRev 归属读得晚的那次', e2.readRev)
 }
 
@@ -155,16 +148,15 @@ group('6. 写盘失败后逐字段放回（不是整条覆盖）')
   seedMem('rescue.md')
   access.recordAccess(['rescue.md'], T1)
   access.recordRead('rescue.md', 'sha256:rescue', T2)
-  access.recordUse('rescue.md')
   const bad = await access.flushAccess(badMemoryDir)
   ok(bad.ok === false, '写不进去时如实返回 ok:false（不假装成功）', JSON.stringify(bad))
-  // 放回之后换一个能写的目录落盘，四个字段**都要在** ——
+  // 放回之后换一个能写的目录落盘，三个字段**都要在** ——
   // 若放回时是「整条覆盖」，其中若干字段会在这一步消失。
   const good = await access.flushAccess(memDir)
   ok(good.ok === true, '换能写的目录后 flush 成功', JSON.stringify(good))
   const e = access.ledgerEntry(readRaw().files['rescue.md'])
-  ok(e.injected === T1 && e.read === T2 && e.readRev === 'sha256:rescue' && e.use === 1,
-    '四个字段一个都没丢（逐字段放回生效）', JSON.stringify(e))
+  ok(e.injected === T1 && e.read === T2 && e.readRev === 'sha256:rescue',
+    '三个字段一个都没丢（逐字段放回生效）', JSON.stringify(e))
 }
 
 // ═══ 7. 路径归属：台账跟着传入的记忆目录走 ═══
