@@ -131,6 +131,9 @@ const SUITES = [
   'review-211-q18-test.mjs',
   'access-test.mjs',
   'access-v2-test.mjs',
+  // 2.23.0：同步冲突副本不是记忆条目。旧判据只看 `.md` 后缀，会把
+  // `x.sync-conflict-….md` 当正常记忆读进去（3.0 调研 §2.1 源码+实测双证）。
+  'naming-conflict-test.mjs',
   'panel-api-test.mjs',
   // 1.3.0：单一事实来源的对拍与「只许一处」守卫（放 build-fresh 之前：都是静态/纯函数）。
   'shared-parity-test.mjs',
