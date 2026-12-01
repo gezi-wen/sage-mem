@@ -9,7 +9,8 @@
  * 用法: node test/sync-policy-test.mjs
  */
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   ACTIONABLE_CLASSES,
   CLASS_LABEL,
@@ -53,7 +54,9 @@ group('0. 前置：类别表就位且互不重叠')
 // ── 1. 纯度 ─────────────────────────────────────────────────────────
 group('1. policy.js 必须保持纯（不 import 任何 node: 模块）')
 {
-  const src = readFileSync(join(import.meta.dirname, '..', 'lib', 'sync', 'policy.js'), 'utf8')
+  // ⚠️ 不用 `import.meta.dirname` —— 那是 Node 20.11+ 才有的，CI 跑 18.x（本地绿 CI 红就是这么来的）
+  const HERE = dirname(fileURLToPath(import.meta.url))
+  const src = readFileSync(join(HERE, '..', 'lib', 'sync', 'policy.js'), 'utf8')
   ok(!/from ['"]node:/.test(src), '没有 node: 形式的 import')
   ok(!/require\(['"]node:/.test(src), '没有 require node:')
   ok(!/from ['"]\.\.\/memory/.test(src), '不 import memory 层（那层带 IO）')

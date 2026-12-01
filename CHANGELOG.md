@@ -7,6 +7,31 @@
 
 ---
 
+## 2.27.1
+
+**主题：2.27.0 的 CI 修复 —— 测试里用了 Node 20.11+ 才有的 `import.meta.dirname`，而本包承诺 `>=18`。**
+
+版本判定：2.27.1（PATCH）｜理由：**只改测试文件，`lib/` 一行未动**，运行时行为零变化｜一版一件事：修 2.27.0 的 CI 红。
+
+### 行为变更
+
+- 无。`lib/` 一个字节没动；2.27.0 发出去的功能与这份代码逐字相同。
+
+### 不变
+
+- 全部。
+
+### 新增测试
+
+- 没有新增断言。只把 `sync-policy-test.mjs` 里「读源码验纯度」那一段的位置基准，从 `import.meta.dirname` 换成 `dirname(fileURLToPath(import.meta.url))`。
+
+### 实测
+
+- **怎么发现的**：2.27.0 推上去后 `publish` workflow 绿（npm 上确实有 `2.27.0`），但 `测试` workflow 红在 `sync-policy-test.mjs`。本地 Node 24 全绿，CI 的 `18.x` 档直接 TypeError —— `import.meta.dirname` 是 Node 20.11 才加的，而 `package.json` 的 `engines.node` 写的是 `>=18`。
+- **这是一次典型的「本地绿 CI 红」**：我在 Node 24 上开发，测试矩阵里还有 18 与 20。修后在本地复跑 99 passed；三档 CI 见发布记录。
+
+---
+
 ## 2.27.0
 
 **主题：跨设备第一步 —— 只出差异报告，一个字节都不写。**
