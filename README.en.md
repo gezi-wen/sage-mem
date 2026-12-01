@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.26.1`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `2.27.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -620,6 +620,32 @@ Rejecting **does not delete**: the original stays in `intake/agents/<source>/rej
 | After a rejection | original kept in `rejected/` | Never deleted; an approved original is removed, but its full text is already in the report |
 
 **Out of scope on purpose**: model-driven auto-merging, automatic rename deduplication, bulk approval (clicking one at a time is the physical guarantee behind "approve first, write later"); `intake/devices/` (cross-device) belongs to 4.0.0.
+
+## Cross-device check: see clearly before touching anything (2.27.0)
+
+`memory_sync_check` runs a **read-only** three-way comparison: the remote memory directory's sha256 manifest against your local manifest and the **last sync baseline**.
+
+It tells these apart - **only "one side changed, the other did not" is safe to carry over**:
+
+| Class | Meaning |
+|---|---|
+| remote changed only / local changed only | the other side is untouched, safe to move |
+| **both sides changed** ⚠️ | which one wins is a human decision; the tool will not pick |
+| remote new / local new | an entry that exists on one side only |
+| remote deleted / local deleted | safe only if the other side did not change it |
+| **one deleted, one changed** ⚠️ | likewise a human decision |
+
+**This release writes nothing**: no moving, no merging, no overwriting. It only answers "what differs".
+
+Configure it in `settings.json`, or pass the values per call:
+
+```json
+{ "sync": { "host": "my-remote-host", "remotePath": "/home/you/memory" } }
+```
+
+The remote side runs a single `find … -exec sha256sum {} +`; transport uses the ssh you already have - no new resident process.
+
+The **baseline** lives in `<state root>/sync/base.json`, **local only, never synced**. Without it you can only compare two sides blindly, which cannot tell "I changed it" from "it was always different". Once the differences are handled, run with `updateBase: true` to record the current state as the new baseline.
 
 ## Configuration Reference
 
