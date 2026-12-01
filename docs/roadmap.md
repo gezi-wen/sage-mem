@@ -140,7 +140,24 @@ dead-key 回收在锁内逐个确认文件不存在。证据：真实双进程 1
 
 ---
 
+## 2.25.0 · 读侧：白名单导出 + 只读 MCP —— **已发（2026-12-01）**
+
+`.sage-mem/mirror/` + 白名单（默认 `project_*` / `reference_*`，四种粒度：前缀 / tags / 逐条包含 / 逐条排除）+ 增量导出（轮询 45s + `fs.watch` 非递归 + 10s 防抖，按**副本自己的内容 sha** 判增量）+ `127.0.0.1:7461` 只读 MCP（`memory_search` / `memory_read` / `memory_list`）+ 副本 `MEMORY.md` 重新生成 + 面板第 6 页「外部访问」。
+
+设计全文见 `docs/2.25.0-plan.md`；取舍见 D57 / D58；验收记录见 `docs/2.25.0-progress.md` 第 0 节。
+
+---
+
+## 2.26.0 · 写侧：外来提交 + 归并器 —— **已发（2026-12-01）**
+
+`intake/agents/<来源>/pending/` + `memory_submit`（`kind: new` / `patch`，必带 `source`，格式错在入口就拒）+ `initialize.instructions` 的格式说明 + **独立归并器**（只出提案：`create` / `conflict` / `manual` / `reject`）+ 面板「外部来件」卡（并在「外部访问」页里，不新开页签）。
+
+三条硬边界：只有 `create` 能落库（排他创建、不覆盖）；`patch` 永不自动写主库；外来提交写不了 `user_*` / `feedback_*`。设计见 `docs/2.26.0-plan.md`，取舍见 D59 / D60。
+
+---
+
 ## 3.0.0 · 跨 agent 共享（大版本）
+
 
 **方案全文**：本机记忆里的《跨 agent 记忆共享》调研（49 个子代理扫 7156 个插件、49 个真跨 agent 实证；该文档不随本仓库发布）
 
