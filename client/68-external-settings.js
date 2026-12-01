@@ -22,6 +22,7 @@
 			const sFiles = react.useState([]); const files = sFiles[0], setFiles = sFiles[1];
 			const sTags = react.useState(""); const tagDraft = sTags[0], setTagDraft = sTags[1];
 			const sPort = react.useState(""); const portDraft = sPort[0], setPortDraft = sPort[1];
+			const sPoll = react.useState(""); const pollDraft = sPoll[0], setPollDraft = sPoll[1];
 			const sBusy = react.useState(false); const busy = sBusy[0], setBusy = sBusy[1];
 			const sErr = react.useState(null); const err = sErr[0], setErr = sErr[1];
 			const sNotice = react.useState(""); const notice = sNotice[0], setNotice = sNotice[1];
@@ -47,6 +48,7 @@
 					const cur = d.external || {};
 					setTagsOf(cur.tags);
 					setPortDraft(String(typeof cur.port === "number" ? cur.port : ""));
+					setPollDraft(String(typeof cur.pollSeconds === "number" ? cur.pollSeconds : ""));
 				}, function (e) { setErr(String((e && e.message) || e)); });
 				if (typeof remote.externalStatus === "function") {
 					Promise.resolve(remote.externalStatus()).then(function (res) {
@@ -76,6 +78,7 @@
 						const cur = out.settings.external || {};
 						setTagsOf(cur.tags);
 						setPortDraft(String(typeof cur.port === "number" ? cur.port : ""));
+						setPollDraft(String(typeof cur.pollSeconds === "number" ? cur.pollSeconds : ""));
 					}
 					// 保存完立刻重读状态：暴露条数与端点都要马上反映出来（宿主那边已经 refresh 过）。
 					refreshStatus();
@@ -133,6 +136,14 @@
 				const n = Number(raw);
 				if (raw === "" || !Number.isInteger(n) || n < 1024 || n > 65535) { setErr(t("ext.err.port")); return; }
 				saveExternal({ port: n }, t("ext.notice.port"));
+			}
+
+			/** 轮询间隔（15–600 秒）。它是第二道保险：目录事件漏了也有它兜底。 */
+			function savePoll() {
+				const raw = String(pollDraft == null ? "" : pollDraft).trim();
+				const n = Number(raw);
+				if (raw === "" || !Number.isInteger(n) || n < 15 || n > 600) { setErr(t("ext.err.poll")); return; }
+				saveExternal({ pollSeconds: n }, t("ext.notice.poll"));
 			}
 
 			const statusText = busy
@@ -245,6 +256,20 @@
 						h("button", {
 							type: "button", className: "smem-btn smem-btn-primary", key: "save",
 							disabled: busy || !memSet, onClick: savePort,
+						}, busy ? t("lab.action.saving") : t("lab.action.save")),
+					]),
+					h("div", { className: "smem-autodream-row", key: "poll" }, [
+						h("span", { className: "smem-autodream-key", key: "k" }, t("ext.poll")),
+						h("input", {
+							className: "smem-input smem-num", key: "i", type: "number", min: 15, max: 600, step: 5,
+							value: pollDraft,
+							disabled: busy || !memSet,
+							onChange: function (e) { setPollDraft(e.target.value); },
+						}),
+						h("span", { className: "smem-muted", key: "u" }, t("ext.unit.seconds")),
+						h("button", {
+							type: "button", className: "smem-btn smem-btn-primary", key: "save",
+							disabled: busy || !memSet, onClick: savePoll,
 						}, busy ? t("lab.action.saving") : t("lab.action.save")),
 					]),
 					h("div", { className: "smem-autodream-note", key: "ep" }, t("ext.endpointLabel") + " " + endpointLine),

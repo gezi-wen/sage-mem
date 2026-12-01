@@ -46,8 +46,9 @@ const started = await mcp.start(0)
 const URL_BASE = `http://127.0.0.1:${started.port}/mcp`
 
 /** 发一条 JSON-RPC。返回 {status, json}（json 可能是 null：无回包）。 */
+let BASE = URL_BASE
 async function rpc(body, init = {}) {
-  const res = await fetch(URL_BASE, {
+  const res = await fetch(BASE, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: typeof body === 'string' ? body : JSON.stringify(body),
@@ -201,6 +202,54 @@ group('10. 端口被占用时报错、停服务后发现文件消失')
   ok(!existsSync(join(STATE, 'mirror', MIRROR_MCP_NAME)), '停服务后删掉了发现文件（外部 agent 据此知道不可用）')
   const dead = await fetch(URL_BASE).then(() => 'answered').catch(() => 'refused')
   ok(dead === 'refused', '停服务后端口不再应答')
+}
+
+
+// ── 11. memory_submit 的开关三态（2.26.1 补：这三条以前从没被断言过）──────
+group('11. memory_submit：没有 intake / 开关关着 / 开关打开')
+{
+  const { createIntakeStore } = await import('../lib/intake/store.js')
+  const subRoot = mkdtempSync(join(tmpdir(), 'sage-mem-mcp-submit-'))
+  const store = createIntakeStore({ ctx, stateRoot: subRoot })
+  const valid = { kind: 'new', source: 'claude-code', name: 'project_sub', description: '一条外来提交', type: 'project', body: '# 正文\n\n来自别的 agent。' }
+
+  // ① 服务器没拿到 intake：直接拒（旧构造方式 / 只读部署）
+  const bare = createMirrorMcpServer({ ctx, exporter })
+  const bareStarted = await bare.start(0)
+  const savedBase = BASE
+  BASE = `http://127.0.0.1:${bareStarted.port}/mcp`
+  const noIntake = await callTool('memory_submit', valid, 200)
+  ok(noIntake.result?.isError === true, '没有 intake 依赖时提交被拒（不是静默成功）', noIntake.text)
+  await bare.stop()
+
+  // ② 开关关着：拒，并且队列里一条都没有
+  const gated = createMirrorMcpServer({ ctx, exporter, intake: { store, acceptSubmissions: () => false } })
+  const gatedStarted = await gated.start(0)
+  BASE = `http://127.0.0.1:${gatedStarted.port}/mcp`
+  const closed = await callTool('memory_submit', valid, 201)
+  ok(closed.result?.isError === true, 'acceptSubmissions=0 时提交被拒', closed.text)
+  ok((await store.listPending()).length === 0, '关着时队列里没有留下任何东西')
+
+  // ③ 开关打开：落进 pending，并且**没有**写主库
+  const open = createMirrorMcpServer({ ctx, exporter, intake: { store, acceptSubmissions: () => true } })
+  const openStarted = await open.start(0)
+  BASE = `http://127.0.0.1:${openStarted.port}/mcp`
+  const accepted = await callTool('memory_submit', valid, 202)
+  const payload = accepted.payload
+  ok(accepted.result?.isError !== true && payload?.ok === true, '打开时提交成功', accepted.text)
+  ok(typeof payload?.id === 'string' && payload.status === 'pending', '回执带 id 与 pending 状态', JSON.stringify(payload))
+  const pending = await store.listPending()
+  ok(pending.length === 1 && pending[0].name === 'project_sub', '队列里出现了这条提交', String(pending.length))
+  ok(!existsSync(join(MEM, 'project_sub.md')), '主库侧一个文件都没多（提交不写主库）')
+
+  // ④ 开关打开但参数非法：入口就拒，队列不增
+  const bad = await callTool('memory_submit', { ...valid, type: 'user', name: 'user_x' }, 203)
+  ok(bad.result?.isError === true, 'type=user 被入口拒（开关打开也一样）', bad.text)
+  ok((await store.listPending()).length === 1, '被拒的那条没进队列')
+
+  await open.stop()
+  BASE = savedBase
+  rmSync(subRoot, { recursive: true, force: true })
 }
 
 console.log('')

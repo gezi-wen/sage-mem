@@ -4190,16 +4190,43 @@ async function main() {
       '同时把 include 里的同名项摘掉（两份名单不同时记着同一个名字）')
 
     // ⑤ 端口越界 → 本地就拦下，不白跑一趟宿主
-    const portInput = all(card2, (n) => n.type === 'input' && n.props.type === 'number')[0]
+    const rowOf = (tree0, label) => all(tree0, byClass('smem-autodream-row')).find((n) => textOf(n).indexOf(label) === 0)
+    const nums = all(card2, (n) => n.type === 'input' && n.props.type === 'number')
+    ok(nums.length === 2, `两个数字框：端口 + 轮询间隔（实际 ${nums.length}）`)
+    const portInput = nums[0]
     ok(!!portInput, '有端口输入框')
     const before = mem2.st.calls.filter((c) => c[0] === 'setSettings').length
     portInput.props.onChange({ target: { value: '80' } })
     t2 = await rt2.settle(C2, {})
-    const saveBtn = all(t2, (n) => n.type === 'button' && textOf(n) === '保存').pop()
-    if (saveBtn) click(saveBtn)
+    const portRow = rowOf(t2, '端点端口')
+    ok(!!portRow, '找得到「端点端口」那一行')
+    const portSave = all(portRow, (n) => n.type === 'button')[0]
+    if (portSave) click(portSave)
     t2 = await rt2.settle(C2, {})
-    ok(mem2.st.calls.filter((c) => c[0] === 'setSettings').length === before, '端口 80 在本地被拦下（没有打到宿主）')
-    ok(textOf(t2).indexOf('1024') >= 0, '给出「端口要填 1024–65535」的说明')
+    ok(mem2.st.calls.filter((c) => c[0] === 'setSettings').length === before, '端口 80 在本地被拦下（没有打到宿主）', `setSettings 次数 ${before} → ${mem2.st.calls.filter((c) => c[0] === 'setSettings').length}`)
+    ok(textOf(t2).indexOf('1024') >= 0, '给出「端口要填 1024–65535」的说明', textOf(t2).slice(0, 120))
+
+    // ⑤b 轮询间隔：越界本地拦下；合法值写进 external.pollSeconds（2.26.1 新增的输入框）
+    const pollInput = nums[1]
+    ok(!!pollInput, '有轮询间隔输入框')
+    // 上一轮的错误提示要先被消化：这里只数 setSettings 次数，不看提示文案
+    const before2 = mem2.st.calls.filter((c) => c[0] === 'setSettings').length
+    pollInput.props.onChange({ target: { value: '5' } })
+    t2 = await rt2.settle(C2, {})
+    const pollRow = rowOf(t2, '轮询间隔')
+    ok(!!pollRow, '找得到「轮询间隔」那一行')
+    const pollSave = all(pollRow, (n) => n.type === 'button')[0]
+    if (pollSave) click(pollSave)
+    t2 = await rt2.settle(C2, {})
+    ok(mem2.st.calls.filter((c) => c[0] === 'setSettings').length === before2, '轮询 5 秒在本地被拦下')
+    ok(textOf(t2).indexOf('15') >= 0, '给出「轮询间隔要填 15–600」的说明', textOf(t2).slice(0, 120))
+    pollInput.props.onChange({ target: { value: '120' } })
+    t2 = await rt2.settle(C2, {})
+    const pollSave2 = all(rowOf(t2, '轮询间隔'), (n) => n.type === 'button')[0]
+    if (pollSave2) click(pollSave2)
+    t2 = await rt2.settle(C2, {})
+    const pollCall = mem2.st.calls.filter((c) => c[0] === 'setSettings').pop()
+    ok(!!pollCall && pollCall[1].external && pollCall[1].external.pollSeconds === 120, '合法间隔写进 external.pollSeconds', JSON.stringify(pollCall && pollCall[1]))
 
     // ⑥ 整屏只读：勾选与开关不该碰任何记忆文件
     ok(wrote(mem).length === 0 && wrote(mem2).length === 0, '整个过程没有任何写 / 删 / 归档调用', JSON.stringify(wrote(mem).concat(wrote(mem2)).slice(0, 3)))

@@ -7,7 +7,32 @@
 
 ---
 
-## 2.26.0
+## 2.26.1
+
+**主题：2.26.0 的收尾 —— 面板补上轮询间隔，补上从没被断言过的那个开关。**
+
+版本判定：2.26.1（PATCH）｜理由：补一个已有设置项的输入框 + 补验证缺口，**没有新的对外面**（`external.pollSeconds` 与 `acceptSubmissions` 都是 2.26.0 就已支持的设置项）｜运行时源文件：`client/68-external-settings.js`、`client/55-i18n-memory.js`（+ `lib/client.js` 生成物）｜一版一件事：2.26.0 的收尾。
+
+### 行为变更
+
+- 面板「外部访问」页多了 **轮询间隔** 输入框（15–600 秒，默认 45）：它是目录事件之外的第二道保险。越界在本地就拦下，不白跑一趟宿主。
+- 其余**无行为变化**：导出、端点、来件、归并器一行没动。
+
+### 不变
+
+- `external.pollSeconds` 从 2.26.0 起就能在 `settings.json` 和环境变量里配 —— 这一版只是把面板补上，不是新能力。
+- 端点仍默认关；`memory_submit` 仍受 `acceptSubmissions` 控制。
+
+### 新增测试
+
+- `test/mirror-mcp-test.mjs` 第 11 组（10 条）：`memory_submit` 的**开关三态** —— 没有 intake 依赖时拒、`acceptSubmissions=0` 时拒且队列不增、打开时落进 `pending/` 且主库一个文件都不多、开关打开但 `type=user` 仍在入口被拒。这三条此前**从未被断言过**（2.26.0 的验收靠实验室手测）。
+- `client-render-test` 第 29 组补 7 条：两个数字框都在、轮询 5 秒被本地拦下、合法间隔写进 `external.pollSeconds`。
+
+### 实测
+
+- 全量 `npm test` 全绿（见发布记录）。
+
+---
 
 **主题：写侧 —— 别的 agent 能提交了，但进不进主库由你一条条批。**
 
