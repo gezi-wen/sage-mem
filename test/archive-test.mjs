@@ -373,10 +373,10 @@ group('10. 归档文件的读 / 写：改正文但留痕不许丢')
   // 2.15.0 起加 `checkpoints`：待办看板聚合任务检查点，只读、不碰归档语义。
   const methods = Object.getOwnPropertyNames(mod.MemoryGateway.prototype).filter((n) => n !== 'constructor' && !n.startsWith('@')).sort()
   ok(JSON.stringify(methods) === JSON.stringify([
-    'archive', 'archiveCandidates', 'audit', 'checkUpdate', 'checkpoints', 'deleteArchived', 'deleteFile', 'getSettings', 'listArchived', 'listFiles', 'openMemoryDir',
+    'archive', 'archiveCandidates', 'audit', 'checkUpdate', 'checkpoints', 'deleteArchived', 'deleteFile', 'externalStatus', 'getSettings', 'listArchived', 'listFiles', 'openMemoryDir',
     'readArchived', 'readFile', 'readRaw', 'recallDebug', 'restore', 'setLocked', 'setSettings', 'writeArchived', 'writeFile', 'writeRaw',
   ]),
-    'memory 面恰好 21 个方法（2.15.0 多了只读的 checkpoints）：唯一不可逆入口是 deleteArchived（归档动作本身仍只移不删）', methods.join(','))
+    'memory 面恰好 22 个方法（2.15.0 多了只读的 checkpoints；2.25.0 多了只读的 externalStatus）：唯一不可逆入口是 deleteArchived（归档动作本身仍只移不删）', methods.join(','))
 
   // ⑤ 真实输出过一遍 manifest schema
   const { TYPERT } = await import(new URL('typert.host.js', LIB).href)

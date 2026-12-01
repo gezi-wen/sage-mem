@@ -7,6 +7,45 @@
 
 ---
 
+## 2.25.0
+
+**主题：读侧上线 —— 别的 agent 能读一份副本，碰不到主库。**
+
+版本判定：2.25.0（MINOR）｜理由：新增一整块能力（白名单导出 + 只读 MCP + 面板一页），全部默认关｜运行时源文件：`lib/mirror/policy.js`、`lib/mirror/export.js`、`lib/mirror/mcp.js`、`lib/assembly/mirror-mount.js`、`lib/settings.js`、`lib/typert.host.js`、`lib/typert/schemas.js`、`lib/index.js`、`lib/shared/int-spec.js`｜一版一件事：外部访问的读侧。
+
+### 行为变更
+
+- **新增「外部访问」一页**（设置页第 6 个页签）：总开关（默认**关**）、按前缀整类开关、按 tags、逐条勾选、当前暴露条数、只读端点状态、最近一轮导出的写入/未变/删除计数。
+- **开关打开后**，白名单内的记忆会被**增量导出**到 `<状态根>/mirror/`：内容没变就不写；退出白名单或主库删除的文件会从副本里同步删掉；副本 `MEMORY.md` 是**重新生成**的（不复制主库索引 —— 原索引列着 `user_*` 的条目名）。
+- **默认只暴露 `project_*` 与 `reference_*`**：`user_*`（关于你）与 `feedback_*`（工作方式）默认不给。优先级：逐条排除 > 逐条包含 > 前缀 > 标签 > 不暴露。
+- **只读 MCP 端点**：`http://127.0.0.1:7461/mcp`（端口可改），**只绑回环**、**默认关**。三个工具：`memory_search` / `memory_read` / `memory_list`；不返回绝对路径，没有任何写工具。
+- **触发**：轮询 45 秒（可改 15–600）+ `fs.watch` 非递归 + 10 秒防抖。延迟容忍到分钟级 —— 消费者是别的 agent，不需要秒级。
+- **改完立刻生效**：开关、白名单、端口都是现读现用，**不进**「需重启」。
+- **主库读不出来时一个字节都不动**：盘掉线 / 无权限 / 目录不存在一律只报错，不清副本 —— 把「扫描失败」当成「主库空了」会清空别的 agent 正在读的那份东西。
+- 设置文件新增 `external` 段；环境变量新增 `SAGE_MEM_EXTERNAL` / `SAGE_MEM_EXTERNAL_PORT` / `SAGE_MEM_EXTERNAL_POLL`。
+
+### 不变
+
+- 主库 `memory/` 的读写路径、注入链、工具面**一行没动**：这个功能只读主库、只写 `<状态根>/mirror/`。
+- 端点关着时零开销：`refresh()` 第一句就返回，不起 watcher、不起定时器、不开端口。
+- 老 `settings.json` 不需要迁移：缺 `external` 段就按默认（关）处理；旧版本插件读到这一段会忽略它。
+
+### 新增测试
+
+- `test/mirror-policy-test.mjs`（72 条）：白名单四条优先级与默认最小暴露、大小写与路径安全、补丁校验的严格性、环境变量与诊断、副本索引文本、与 typert schema 的字段对拍。
+- `test/mirror-export-test.mjs`（44 条）：真实临时目录上的首轮导出 / 增量 / 退出白名单 / 主库删除 / **主库不可读时零改动** / 副本被改坏后自愈 / 开关关着时零改动 / MCP 视图面 / 增量账。
+- `test/mirror-mcp-test.mjs`（50 条）：真起 HTTP 打 JSON-RPC —— 握手与协议版本回落、通知不回包、三个只读工具、越界名字、未知方法与未知工具、坏 JSON、方法不允许、体过大 413、端口占用、停服务后发现文件消失。
+- `client-render-test` 新增第 29 组：开关 / 前缀整类 / 逐条勾选各自写的是哪一段补丁、端点与暴露条数的显示、端口越界在本地拦下、整屏没有任何写调用。
+- 结构守卫：`lib/mirror/policy.js` 纳入「纯逻辑层不许 import `node:`」；`lib/mirror/**` 不许反向 import `assembly/` 与组合根；invocation 从 40 条变 41 条。
+- 界面快照重生成（`client-snapshot-test --update`）：**有意改界面** —— 设置页从 5 个页签变 6 个（新增「外部访问」），三屏的渲染树哈希因此变化。
+
+### 实测
+
+- 全量 `npm test` 全绿（见发布记录）。
+- 端到端：临时记忆库 + 真实 HTTP 客户端走完 `initialize → tools/list → memory_search → memory_read`，返回的名字与主库文件名一致、内容逐字节相同；同一份主库里 `user_*` 从未出现在副本目录。
+
+---
+
 ## 2.24.1
 
 **主题：致谢写具体了。**

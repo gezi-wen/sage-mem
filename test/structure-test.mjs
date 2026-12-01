@@ -98,6 +98,19 @@ group('2. 依赖方向：memory 不认识 autodream，recall 不认识组合根'
 
   const settingsImports = importsOf(read('settings.js'))
   ok(!settingsImports.some((i) => i.includes('index.js')), 'lib/settings.js 不依赖组合根')
+
+  // 2.25.0：mirror 层同样不许反向认识上层 —— 判据（policy）、写盘（export）、端点（mcp）
+  // 都只该被 assembly 与组合根调用；反过来 import 就是「把接线写进业务」。
+  const mirrorBad = []
+  for (const f of all.filter((x) => x.rel.startsWith('mirror/'))) {
+    for (const i of importsOf(f.src)) {
+      if (i.includes('assembly/') || i === './index.js' || i.includes('/index.js')) mirrorBad.push(`${f.rel} → ${i}`)
+    }
+  }
+  ok(mirrorBad.length === 0, 'lib/mirror/** 不 import assembly / 组合根（依赖方向单向）', mirrorBad.slice(0, 3).join('；'))
+  // 【反向对照】mirror 只认识 memory 层与 shared — 确认它确实 import 了低层而不是自成孤岛。
+  const mirrorImports = all.filter((x) => x.rel.startsWith('mirror/')).flatMap((f) => importsOf(f.src))
+  ok(mirrorImports.some((i) => i.includes('memory/') || i.includes('shared/')), '【反向对照】mirror/** 确实依赖低层模块（不是孤岛）', mirrorImports.filter((i) => i.startsWith('../')).slice(0, 3).join(','))
 }
 
 // ── 3. 组合根只通过 barrel 认识新模块 ────────────────────────────
@@ -121,16 +134,17 @@ group('3. 组合根接线：barrel + 直调 mountWriteGate')
 group('4. typert 契约：40 条 invocation 仍指 lib/index.js')
 {
   const { TYPERT } = await import(new URL('../lib/typert.host.js', import.meta.url).href)
-  // 40 = 1.9.2 的 33 + 2.0.0 的 6 条 conflict.* + 2.15.0 的 checkpoints（待办看板只读聚合）。
+  // 41 = 1.9.2 的 33 + 2.0.0 的 6 条 conflict.* + 2.15.0 的 checkpoints（待办看板只读聚合）
+  // + 2.25.0 的 externalStatus（外部访问读侧的运行状态，只读无入参）。
   // 数字变了要**同时**改 client-exec-test 里的对表计数 —— 两处一起红才是「漏了一边」的正确定位信号。
-  ok(TYPERT.invocations.length === 40, `40 条 invocation（实际 ${TYPERT.invocations.length}）`)
+  ok(TYPERT.invocations.length === 41, `41 条 invocation（实际 ${TYPERT.invocations.length}）`)
   const bad = TYPERT.invocations.filter((i) => !(i.sourceLocation?.file === 'lib/index.js' && i.sourceLocation?.line === 1 && i.sourceLocation?.column === 1))
   ok(bad.length === 0, '每条 sourceLocation 仍是 lib/index.js:1:1（搬 Gateway 类就必须同步改这里）', bad.slice(0, 3).map((i) => i.id).join(','))
   const src = read('index.js')
   for (const cls of ['MemoryGateway', 'StarmapGateway', 'AutodreamGateway', 'ConflictGateway']) {
     ok(new RegExp(`export class ${cls} extends TypertRemoteService`).test(src), `${cls} 仍定义在 lib/index.js（契约位置）`)
   }
-  ok((src.match(/^markRemote\(/gm) || []).length === 40, '40 条 markRemote 仍在组合根里')
+  ok((src.match(/^markRemote\(/gm) || []).length === 41, '41 条 markRemote 仍在组合根里')
   // 1.7.0：调试账必须是**只读**（无入参）—— 面板只许看，不许改账。
   const dbg = TYPERT.invocations.find((i) => i.id === 'sage-mem#memory/recallDebug')
   ok(!!dbg && dbg.parameters.length === 0, 'memory/recallDebug 存在且无入参（只读）')
@@ -162,7 +176,9 @@ group('5. 纯逻辑层：判据与切分不许 import fs')
   // 2.19.0 加入 `autodream/session-search-policy.js`：搜索的覆盖率口径、上限选择、
   // 命中窗口与文案全在它里面，而它必须能对着字符串与假对象断言 —— 会话搜索那套账
   // 之所以曾经算不清，就是因为「选谁 / 切多宽 / 怎么说」和 readdir / zstd 混在一个函数里。
-  const PURE = ['memory/size-policy.js', 'memory/trim-plan.js', 'autodream/session-search-policy.js']
+  // 2.25.0 加入 `mirror/policy.js`：白名单判据（「哪条记忆可以被外面看见」）必须能对着
+  // 字符串断言 —— 它的故障形态是「安静地导出一条本不该导的」，没有任何异常会把它喊出来。
+  const PURE = ['memory/size-policy.js', 'memory/trim-plan.js', 'autodream/session-search-policy.js', 'mirror/policy.js']
   for (const rel of PURE) {
     const f = all.find((x) => x.rel === rel)
     ok(!!f, `${rel} 存在（守卫的靶子）`)

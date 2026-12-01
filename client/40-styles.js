@@ -427,6 +427,13 @@
 			".smem-todo-cp-note{font-size:11px;color:var(--dsw-alias-label-secondary);}",
 			".smem-todo-done-state{display:flex;flex-direction:column;gap:6px;padding:16px 12px;}",
 			".smem-todo-done-title{font-weight:600;}",
+			// 2.25.0：「外部访问」逐条勾选清单 —— 只是一个带边框的滚动列表，
+			// 勾上的行用左侧强调条区分（不整行换底色，长列表里那样太吵）。
+			".smem-ext-list{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 8px;}",
+			".smem-ext-row{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:6px;border-left:2px solid transparent;cursor:pointer;font-size:12.5px;}",
+			".smem-ext-row:hover{background:var(--dsw-alias-bg-l2,transparent);}",
+			'.smem-ext-row--on{border-left-color:var(--dsw-alias-brand-primary,#4d76e6);}',
+			".smem-ext-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}",
 		].join("\n");
 
   

@@ -54,7 +54,7 @@ function stripComments(src) {
 /** 不属于本项目 code 命名空间的三类：Node errno / 宿主的码 / Error.code。 */
 const NOT_OURS = new Set([
   // Node errno
-  'ENOENT', 'EEXIST', 'EIO', 'EACCES', 'EPERM', 'ENOTDIR', 'EISDIR', 'ENOSPC', 'EBUSY', 'EMFILE', 'ENFILE', 'ELOOP', 'ENAMETOOLONG',
+  'ENOENT', 'EEXIST', 'EIO', 'EACCES', 'EPERM', 'ENOTDIR', 'EISDIR', 'ENOSPC', 'EBUSY', 'EMFILE', 'ENFILE', 'ELOOP', 'ENAMETOOLONG', 'EADDRINUSE',
   // 宿主（DSH）的码：我们在解读它，不改名
   'FS_SANDBOX_DENIED', 'FS_STALE_VERSION',
   // 挂在 Error 对象上的码（与 errno 区分而保留 UPPER 前缀）

@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.24.1`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `2.25.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -556,6 +556,39 @@ The **Initial memory** card at the top of Settings → Memory management → **L
 - It starts expanded on an empty library and collapsed on a full one; copying pops a reminder — the next step is yours.
 - Why this is not an install-time generator: see `docs/decisions.md` D46.
 
+## External access: let other agents read a copy (2.25.0)
+
+You probably run other agents on this machine (Claude Code, Cursor, Codex, Cline and friends). They cannot see your memories, so every session starts with you re-explaining the background. This release ships the **read side**: whitelisted memories are incrementally exported into a copy under `<state dir>/mirror/`, and a **read-only** endpoint hands that copy out. Your library itself is never touched by them - they read the copy, and the copy can be rebuilt at any time.
+
+It is **off** by default. Once enabled, point your local MCP config at `http://127.0.0.1:7461/mcp` (port configurable) - no token needed:
+
+```json
+{
+  "mcpServers": {
+    "sage-mem": { "url": "http://127.0.0.1:7461/mcp" }
+  }
+}
+```
+
+It exposes three tools: `memory_search` (keyword search over the copy), `memory_read` (read one entry in full), `memory_list` (what is in there). The endpoint binds to `127.0.0.1` only, returns no absolute paths, and has **no write tool at all**.
+
+### Whitelist: project and reference only, by default
+
+The exposed surface starts at its smallest setting: **`project_*` and `reference_*` only**. `user_*` (about you) and `feedback_*` (how I should work) stay private. Four granularities stack: prefix groups, `frontmatter.tags`, forced per-file include, forced per-file exclude. **The order is exclude > include > prefix > tag**, so unchecking one row in the panel wins over an enabled prefix group.
+
+Export is incremental and self-healing: unchanged content is not rewritten, entries that leave the whitelist or disappear from the library are deleted from the copy, and a copy that some outside process mangled is overwritten on the next round. The copy has its own `MEMORY.md` that is **regenerated** rather than copied from your index - the real index lists the names of files you are not sharing. When the library cannot be read (disk offline, no permission, directory missing) the copy is left **byte for byte untouched** and the failure is reported, so one failed scan is never mistaken for an empty library.
+
+Triggering is a 45 second poll plus a 10 second debounce on directory events, so the semantics are **eventual consistency**: an edit shows up in the copy after 10 to 55 seconds. The switch, the whitelist and the port are read on every round - changes take effect immediately, no restart.
+
+| Setting | Default | Description |
+|---|---|---|
+| `external.enabled` | `0` (off) | Master switch. While off there is no watcher, no timer and no open port |
+| `external.prefixes` | `["project_", "reference_"]` | Whole prefix groups; the panel shows four chips (`project_` / `reference_` / `user_` / `feedback_`) |
+| `external.tags` | `[]` | Expose by `frontmatter.tags`; empty means no tag-based exposure |
+| `external.port` | `7461` (1024-65535) | Read-only endpoint port, bound to `127.0.0.1`. If it is taken the endpoint reports why instead of drifting to another port |
+
+**Out of scope on purpose**: the write side (an `intake/` area and a merger for incoming submissions) belongs to 2.26.0; there is no per-agent tiered permission model (ACLs are useless under one OS user, so visibility replaces permissions); there is no endpoint auth and no cross-machine access - use an SSH port forward if you need that.
+
 ## Configuration Reference
 
 ### Environment Variables
@@ -572,6 +605,8 @@ The **Initial memory** card at the top of Settings → Memory management → **L
 | `SAGE_MEM_TASK_ID` | empty | scope of task checkpoints; empty falls back to the session id |
 | `SAGE_MEM_DEBUG` | off | debug logging; when on, the panel's **工具 ▾ → 注入调试** shows the last 8 injection attempts (read-only, never written to disk; it also lists any memory kept out of the body by an expired `invalid_at` or an unresolved contradiction, with the reason and the conflict id) |
 | `SAGE_MEM_VALIDITY` | on | master switch for invalidity filtering and contradiction suppression. **Only `0` / `false` / `off` turn it off** (empty or misspelled values count as on); off restores the 1.9.x injection behaviour |
+| `SAGE_MEM_EXTERNAL` | `0` (off) | external access (read side) master switch: `1` exports the copy and opens the read-only endpoint |
+| `SAGE_MEM_EXTERNAL_PORT` | `7461` (1024-65535) | read-only MCP endpoint port, bound to `127.0.0.1` |
 
 Value semantics: **out-of-range values are clamped to the boundary, illegal values (including pure whitespace) fall back to the default.**
 

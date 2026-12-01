@@ -94,6 +94,11 @@ const SUITES = [
   // 1.9.1：三份外部报告（issue #6 沙箱 / #7 队列膨胀 / #8 索引假阳性）各一条会红的断言。
   'issue-fixes-191.mjs',
   'watch-test.mjs',
+  // 2.25.0 外部访问（读侧）—— 纯判据 → 唯一写盘点 → 真 HTTP 端点，三层各一份套件。
+  // 顺序即依赖顺序：policy 是唯一判据，export 只写它，mcp 只读 export。
+  'mirror-policy-test.mjs',
+  'mirror-export-test.mjs',
+  'mirror-mcp-test.mjs',
   // 守卫放最后：它检查的是「上面这份名单完不完整」。
   'suite-registry-test.mjs',
   'checkpoint-test.mjs',

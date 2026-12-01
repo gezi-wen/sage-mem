@@ -1246,6 +1246,9 @@
 					// 2.9.0：实验性设置单开一页（只放会改变**选材**的开关；见 64-lab-settings.js 开头）。
 					// 排在库健康之后：先看「库有没有事」，再决定「要不要动实验性开关」。
 					h("button", { type: "button", className: "smem-tab" + (tab === "lab" ? " smem-tab--on" : ""), key: "l", role: "tab", "aria-selected": tab === "lab" ? "true" : "false", onClick: function () { setTab("lab"); } }, t("tab.lab")),
+					// 2.25.0：外部访问（读侧）—— 控制「谁能看见我的记忆」，与选材 / 预算都不是一回事，
+					// 所以单开一页而不是塞进实验性（见 68-external-settings.js 开头）。
+					h("button", { type: "button", className: "smem-tab" + (tab === "ext" ? " smem-tab--on" : ""), key: "x", role: "tab", "aria-selected": tab === "ext" ? "true" : "false", onClick: function () { setTab("ext"); } }, t("tab.external")),
 				]),
 				// 四个 tab 共用的一条头部带：我在哪 · 目录状态 · 活动/归档计数 · 体检徽标 · 待重启徽标 · 主操作。
 				// 层级形状固定：导航＝下划线（.smem-tabs）、筛选＝chip、动作＝按钮，三种不混用。
@@ -1524,6 +1527,9 @@
 						])
 					: tab === "lab"
 					? h("div", { className: "smem-stack smem-view", key: "lab" }, [guideCard, h(LabSettingsPanel, { key: "lab-card", ctx: props.ctx })])
+					: tab === "ext"
+					// 2.25.0 外部访问（读侧）：白名单 + 逐条勾选 + 只读端点状态。
+					? h("div", { className: "smem-stack smem-view", key: "ext" }, [h(ExternalAccessPanel, { key: "ext-card", ctx: props.ctx })])
 					: h("div", { className: "smem-view", key: "files" }, filesView),
 				// 2.8.0：第三方注入的视图（`settings.memory.starmap` 子槽）。没有占用者时是 null，
 				// 一个 div 都不出 —— 所以默认安装下界面与 2.7.0 逐像素相同。

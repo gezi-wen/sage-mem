@@ -256,11 +256,28 @@ function parseVerts(gl) {
   return out
 }
 
+/**
+ * 设置快照的默认值（宿主 2.25.0 起 `getSettings()` 必带 `external` 与 `externalDiagnostics`）。
+ * 抽成函数是因为 `setSettings` 里也要一份 —— 两处各写一遍就会漂成「读得到、写不回」。
+ */
+function DEFAULT_SETTINGS() {
+  return {
+    limits: {}, pendingLimits: {}, restartRequired: false,
+    reserved: ['memory.md', 'session-log.md'], reservedExtra: [],
+    ui: { entry: 'both', sidebarEntry: true },
+    external: { enabled: 0, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [], port: 7461, pollSeconds: 45 },
+    externalDiagnostics: [],
+  }
+}
+
 function makeMemoryRemote(active, archived, raw) {
   const st = {
     active: active.map((x) => ({ ...x })), archived: archived.map((x) => ({ ...x })),
     calls: [], raw: { ...(raw || {}) },
     audit: null, cand: null, settings: null, update: null,
+    // 2.25.0：外部访问（读侧）的运行状态。默认「关着 + 没导出过」——
+    // 既有断言（界面快照）因此只看得到那张卡在关闭态的样子。
+    externalStatus: null,
     // 「彻底删除」的拒绝分支开关（模拟宿主发现代次对不上）
     refuseDelete: false,
   }
@@ -285,7 +302,17 @@ function makeMemoryRemote(active, archived, raw) {
     },
     getSettings() {
       st.calls.push(['getSettings'])
-      return Promise.resolve(st.settings || { limits: {}, pendingLimits: {}, restartRequired: false, reserved: ['memory.md', 'session-log.md'], reservedExtra: [], ui: { entry: 'both', sidebarEntry: true } })
+      return Promise.resolve(st.settings || DEFAULT_SETTINGS())
+    },
+    // 2.25.0：外部访问的运行状态（只读）。默认关闭、没有导出过、端点没起来。
+    externalStatus() {
+      st.calls.push(['externalStatus'])
+      return Promise.resolve(st.externalStatus || {
+        enabled: 0, mirrorDir: '/tmp/.sage-mem/mirror', exposed: 0, exposedNames: [],
+        lastExportAt: 0, lastOk: true, written: 0, unchanged: 0, deleted: 0, indexed: false,
+        errors: [], pollSeconds: 45, watcher: { ok: false, reason: '未启动' },
+        endpoint: { listening: false, port: 0, url: '', since: 0, error: '' },
+      })
     },
     // 更新检查：默认「没有新版」，所以不进面板也不会让任何既有断言多出一条横幅
     checkUpdate() {
@@ -310,7 +337,7 @@ function makeMemoryRemote(active, archived, raw) {
     },
     setSettings(patch) {
       st.calls.push(['setSettings', patch])
-      const cur = st.settings || { limits: {}, pendingLimits: {}, restartRequired: false, reserved: ['memory.md', 'session-log.md'], reservedExtra: [], ui: { entry: 'both', sidebarEntry: true } }
+      const cur = st.settings || DEFAULT_SETTINGS()
       const next = JSON.parse(JSON.stringify(cur))
       if (patch && patch.limits) {
         next.pendingLimits = Object.assign({}, next.pendingLimits, patch.limits)
@@ -331,6 +358,11 @@ function makeMemoryRemote(active, archived, raw) {
             ? (patch.ui.sidebarEntry ? 'both' : 'settings')
             : curEntry
         next.ui = { entry: entry, sidebarEntry: entry !== 'settings' }
+      }
+      // 2.25.0：external 是**现读现用**的一层（挂载层每轮重读），所以写进去但同样不抬
+      // restartRequired；合并语义与宿主一致 —— 只覆盖这次给出的键。
+      if (patch && patch.external) {
+        next.external = Object.assign({}, next.external || DEFAULT_SETTINGS().external, patch.external)
       }
       st.settings = next
       const forced = !!(patch && (patch.limits || Array.isArray(patch.reserved)))
@@ -2001,8 +2033,8 @@ async function main() {
     // 能力降级路径只剩体检一张卡，页签数量与名字却不变（少一张卡 ≠ 少一个页签）。
     // 实验性排在最后：它是「选材」开关，先看库有没有事，再决定要不要动它。
     const tabLabels = all(tree, (n) => n.type === 'button' && byClass('smem-tab')(n)).map(textOf)
-    ok(JSON.stringify(tabLabels) === JSON.stringify(['文件列表', '时间线', '自动整理', '库健康', '实验性']),
-      `旧宿主（无 conflict 面）：五页签、实验性排在最后（实际：${tabLabels.join(' / ')}）`)
+    ok(JSON.stringify(tabLabels) === JSON.stringify(['文件列表', '时间线', '自动整理', '库健康', '实验性', '外部访问']),
+      `旧宿主（无 conflict 面）：六页签、外部访问排在最后（实际：${tabLabels.join(' / ')}）`)
     ok(!all(tree, (n) => n.type === 'button' && byClass('smem-tool-badge')(n) && textOf(n).indexOf('冲突') === 0)[0],
       '旧宿主（无 conflict 面）：凑不出一颗冲突徽标')
 
@@ -2356,8 +2388,8 @@ async function main() {
 
     const tabBtns = (t) => all(t, (n) => n.type === 'button' && byClass('smem-tab')(n))
     const tabs = tabBtns(tree).map(textOf)
-    ok(JSON.stringify(tabs) === JSON.stringify(['文件列表', '时间线', '自动整理', '库健康', '实验性']),
-      `五页签、实验性排在最后（实际：${tabs.join(' / ')}）`)
+    ok(JSON.stringify(tabs) === JSON.stringify(['文件列表', '时间线', '自动整理', '库健康', '实验性', '外部访问']),
+      `六页签、外部访问排在最后（实际：${tabs.join(' / ')}）`)
 
     // 自动归档与自动做梦现在同屏（两张模块卡堆叠），断言必须在**这张卡里**找，
     // 不能拿整棵树找 —— 否则「三个阈值输入框」会被隔壁自动做梦的数字框挤成 8 个。
@@ -2982,7 +3014,7 @@ async function main() {
 
     // 15b tab 语义与分组分隔
     ok((all(tree, byClass('smem-tabs'))[0] || { props: {} }).props.role === 'tablist', 'tab 栏有 role=tablist')
-    ok(all(tree, (n) => n.type === 'button' && n.props.role === 'tab').length === 5, '五个 tab 都带 role=tab')
+    ok(all(tree, (n) => n.type === 'button' && n.props.role === 'tab').length === 6, '六个 tab 都带 role=tab')
     ok(all(tree, byClass('smem-tabs-sep')).length === 1, 'tab 栏恰好一个分组分隔（看 ｜ 设置·自动化）')
 
     // 15c 动作分组：编辑 ｜ 其余；最后一个是危险动作
@@ -3554,8 +3586,8 @@ async function main() {
       const { rt, C, tree: t0, cf } = await mkRuntimes()
       let tree = t0
       const tabs = all(tree, (n) => n.type === 'button' && byClass('smem-tab')(n)).map(textOf)
-      ok(JSON.stringify(tabs) === JSON.stringify(['文件列表', '时间线', '自动整理', '库健康', '实验性']),
-        `五页签、实验性排在最后（实际：${tabs.join(' / ')}）`)
+      ok(JSON.stringify(tabs) === JSON.stringify(['文件列表', '时间线', '自动整理', '库健康', '实验性', '外部访问']),
+        `六页签、外部访问排在最后（实际：${tabs.join(' / ')}）`)
       // 先回文件列表再看徽标（徽标必须每个 tab 下都在，不能只在冲突页上有）
       click(all(tree, (n) => n.type === 'button' && byClass('smem-tab')(n) && textOf(n) === '文件列表')[0])
       tree = await rt.settle(C, {})
@@ -3829,8 +3861,8 @@ async function main() {
     const { comp: C } = await loadClient(rt, { memory: mem, autodream: ad, conflict: cf, locale: makeEnLocale() })
     let tree = await rt.settle(C, {})
     const tabs = all(tree, (n) => n.type === 'button' && byClass('smem-tab')(n)).map(textOf)
-    ok(JSON.stringify(tabs) === JSON.stringify(['Files', 'Timeline', 'Automation', 'Health', 'Lab']),
-      `五个页签全部是英文（实际：${tabs.join(' / ')}）`)
+    ok(JSON.stringify(tabs) === JSON.stringify(['Files', 'Timeline', 'Automation', 'Health', 'Lab', 'External']),
+      `六个页签全部是英文（实际：${tabs.join(' / ')}）`)
     const hasCjk = (s) => /[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(s)
 
     // 25a 自动整理 → 自动做梦 · 运行段
@@ -4057,6 +4089,107 @@ async function main() {
     const allWrites = [mem1, mem3, mem4, mem5].map(wrote).reduce((a, b) => a.concat(b), [])
     ok(allWrites.length === 0, '整个过程没有任何写 / 删 / 归档调用（插件从不碰记忆文件）', JSON.stringify(allWrites.slice(0, 3)))
     fakeClip.mode = 'ok'
+  }
+
+  // ── 29. 2.25.0 外部访问（读侧）─────────────────────────────────────────────
+  group('29. 2.25.0 外部访问：开关 / 前缀整类 / 逐条勾选 / 端点状态（只读）')
+  {
+    const tabTo = async (r, Comp, tree0, label) => {
+      click(all(tree0, (n) => n.type === 'button' && textOf(n) === label)[0])
+      return r.settle(Comp, {})
+    }
+    const wrote = (mem) => mem.st.calls.filter((c) => /^(write|delete|archive|restore|save|remove|edit|create)/i.test(String(c[0])))
+
+    // ① 关着时：卡片在、状态说「关闭」、端点说「未启动」，逐条清单按**实际暴露**显示（默认 0 条）
+    const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem.st.externalStatus = {
+      enabled: 0, mirrorDir: '/tmp/.sage-mem/mirror', exposed: 0, exposedNames: [],
+      lastExportAt: 0, lastOk: true, written: 0, unchanged: 0, deleted: 0, indexed: false,
+      errors: [], pollSeconds: 45, watcher: { ok: false, reason: '未启动' },
+      endpoint: { listening: false, port: 0, url: '', since: 0, error: '' },
+    }
+    const rt = makeReact()
+    const C = (await loadClient(rt, { memory: mem })).comp
+    let tree = await rt.settle(C, {})
+    ok(all(tree, byClass('smem-external')).length === 0, '【反向对照】文件列表那一屏没有这张卡')
+    tree = await tabTo(rt, C, tree, '外部访问')
+    const card = all(tree, byClass('smem-external'))[0]
+    ok(!!card, '「外部访问」那一屏出现卡片')
+    ok(textOf(card).indexOf('关闭（默认）') >= 0, '状态行说「关闭（默认）」')
+    ok(textOf(card).indexOf('未启动') >= 0, '端点行说「未启动」')
+    ok(textOf(card).indexOf('还没有导出过') >= 0, '没导出过时明说「还没有导出过」（不是 0 秒前）')
+    const rows = all(tree, byClass('smem-ext-row'))
+    ok(rows.length === ACTIVE.length, `逐条清单列出全部记忆（${rows.length} / ${ACTIVE.length}）`)
+    ok(all(tree, (n) => n.type === 'input' && n.props.type === 'checkbox' && n.props.checked === true).length === 0,
+      '默认一条都没勾（白名单里的 user_ 也不给）')
+
+    // ② 打开总开关 → setSettings({ external: { enabled: 1 } })，且不强制重启
+    const sw = all(card, (n) => n.type === 'button' && n.props && n.props.role === 'switch')[0]
+    ok(!!sw, '卡片里有开关（role=switch）')
+    click(sw)
+    tree = await rt.settle(C, {})
+    const onCall = mem.st.calls.filter((c) => c[0] === 'setSettings').pop()
+    ok(!!onCall && onCall[1] && onCall[1].external && onCall[1].external.enabled === 1,
+      '点开关写的是 setSettings({ external: { enabled: 1 } })', JSON.stringify(onCall && onCall[1]))
+    ok(!(onCall[1].limits || onCall[1].reserved || onCall[1].ui), '没有顺手带上别的设置段（补丁式）')
+
+    // ③ 前缀整类：project_ 默认就开着，点一下 → 从前缀表里摘掉
+    const projChip = all(tree, (n) => n.type === 'button' && textOf(n) === 'project_*')[0]
+    ok(!!projChip, '有 project_* 这颗前缀 chip')
+    click(projChip)
+    tree = await rt.settle(C, {})
+    const prefCall = mem.st.calls.filter((c) => c[0] === 'setSettings').pop()
+    ok(!!prefCall && JSON.stringify(prefCall[1].external.prefixes) === JSON.stringify(['reference_']),
+      '取消 project_ 后前缀表只剩 reference_', JSON.stringify(prefCall && prefCall[1].external.prefixes))
+
+    // ④ 逐条勾选：宿主说 exposedNames 里有 project_beta.md 时那一行才勾着；
+    //    取消它 → 记成 exclude（前缀整类开着时，只有 exclude 能压过它）
+    const mem2 = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem2.st.settings = DEFAULT_SETTINGS()
+    mem2.st.settings.external = { enabled: 1, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [], port: 7461, pollSeconds: 45 }
+    mem2.st.externalStatus = {
+      enabled: 1, mirrorDir: '/tmp/.sage-mem/mirror', exposed: 2, exposedNames: ['project_beta.md', 'reference_gamma.md'],
+      lastExportAt: Date.now() - 60000, lastOk: true, written: 2, unchanged: 0, deleted: 0, indexed: true,
+      errors: [], pollSeconds: 45, watcher: { ok: true, reason: '' },
+      endpoint: { listening: true, port: 7461, url: 'http://127.0.0.1:7461/mcp', since: Date.now() - 50000, error: '' },
+    }
+    const rt2 = makeReact()
+    const C2 = (await loadClient(rt2, { memory: mem2 })).comp
+    let t2 = await rt2.settle(C2, {})
+    t2 = await tabTo(rt2, C2, t2, '外部访问')
+    const card2 = all(t2, byClass('smem-external'))[0]
+    ok(textOf(card2).indexOf('已开启 · 暴露 2 条') >= 0, '状态行说出暴露条数', textOf(card2).slice(0, 120))
+    ok(textOf(card2).indexOf('http://127.0.0.1:7461/mcp') >= 0, '端点行显示地址')
+    ok(textOf(card2).indexOf('/tmp/.sage-mem/mirror') >= 0, '显示副本目录')
+    const checked = all(t2, (n) => n.type === 'input' && n.props.type === 'checkbox' && n.props.checked === true)
+    ok(checked.length === 2, `两条被勾上（实际 ${checked.length}）`)
+    const userRow = all(t2, byClass('smem-ext-row')).find((n) => textOf(n).indexOf('user_alpha.md') >= 0)
+    ok(!!userRow && all(userRow, (n) => n.type === 'input' && n.props.type === 'checkbox')[0].props.checked === false,
+      'user_alpha.md 没被勾（前缀里没有 user_）')
+    const betaRow = all(t2, byClass('smem-ext-row')).find((n) => textOf(n).indexOf('project_beta.md') >= 0)
+    // 勾选框走 onChange（真编辑器语义），不是 onClick。
+    all(betaRow, (n) => n.type === 'input' && n.props.type === 'checkbox')[0].props.onChange({ target: { checked: false } })
+    t2 = await rt2.settle(C2, {})
+    const fileCall = mem2.st.calls.filter((c) => c[0] === 'setSettings').pop()
+    ok(!!fileCall && JSON.stringify(fileCall[1].external.exclude) === JSON.stringify(['project_beta.md']),
+      '取消勾选 → 写进 exclude（压过前缀）', JSON.stringify(fileCall && fileCall[1].external))
+    ok(!!fileCall && Array.isArray(fileCall[1].external.include) && fileCall[1].external.include.length === 0,
+      '同时把 include 里的同名项摘掉（两份名单不同时记着同一个名字）')
+
+    // ⑤ 端口越界 → 本地就拦下，不白跑一趟宿主
+    const portInput = all(card2, (n) => n.type === 'input' && n.props.type === 'number')[0]
+    ok(!!portInput, '有端口输入框')
+    const before = mem2.st.calls.filter((c) => c[0] === 'setSettings').length
+    portInput.props.onChange({ target: { value: '80' } })
+    t2 = await rt2.settle(C2, {})
+    const saveBtn = all(t2, (n) => n.type === 'button' && textOf(n) === '保存').pop()
+    if (saveBtn) click(saveBtn)
+    t2 = await rt2.settle(C2, {})
+    ok(mem2.st.calls.filter((c) => c[0] === 'setSettings').length === before, '端口 80 在本地被拦下（没有打到宿主）')
+    ok(textOf(t2).indexOf('1024') >= 0, '给出「端口要填 1024–65535」的说明')
+
+    // ⑥ 整屏只读：勾选与开关不该碰任何记忆文件
+    ok(wrote(mem).length === 0 && wrote(mem2).length === 0, '整个过程没有任何写 / 删 / 归档调用', JSON.stringify(wrote(mem).concat(wrote(mem2)).slice(0, 3)))
   }
 
   console.log(`\n结果：${pass} passed, ${fail} failed`)

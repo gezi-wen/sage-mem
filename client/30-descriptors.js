@@ -224,6 +224,19 @@
 					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
 				},
 				{
+					// 2.25.0：外部访问读侧的**运行状态**（只读、无入参）。设置走 setSettings({ external })，
+					// 这里回答「现在跑成什么样」—— 暴露条目数 / 最近一轮的时间与错误 / 端点是否在听。
+					// 与 getSettings 同一个理由用 objCodec：顶层严格、内部宽松，host 加字段不用改这里。
+					id: "sage-mem#memory/externalStatus",
+					service: "memory",
+					namespace: "memory",
+					method: "externalStatus",
+					invocation: { kind: "direct" },
+					parameters: [],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#ExternalStatus", schema: objCodec, create: () => objCodec },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
+				{
 					id: "sage-mem#memory/readRaw",
 					service: "memory",
 					namespace: "memory",
