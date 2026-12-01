@@ -34,6 +34,8 @@
 
 ---
 
+## 2.26.0
+
 **主题：写侧 —— 别的 agent 能提交了，但进不进主库由你一条条批。**
 
 版本判定：2.26.0（MINOR）｜理由：新增一整块能力（外来提交 + 归并器 + 面板一张卡 + 1 个 MCP 工具 + 3 条 remote），默认关｜运行时源文件：`lib/intake/policy.js`、`lib/intake/store.js`、`lib/intake/merge.js`、`lib/mirror/mcp.js`、`lib/mirror/policy.js`、`lib/assembly/mirror-mount.js`、`lib/settings.js`、`lib/typert.host.js`、`lib/typert/schemas.js`、`lib/index.js`｜一版一件事：外部访问的写侧。
@@ -69,6 +71,8 @@
 - 端到端（实验室隔离实例）：`memory_submit` 提交 → `pending/` 出现文件 → `externalSubmissions` 给出 `create` 提案 → `intakeApprove` 落库并补索引 → 同名再次提交给出 `conflict` 且原文件不变。
 
 ---
+
+## 2.25.0
 
 **主题：读侧上线 —— 别的 agent 能读一份副本，碰不到主库。**
 
