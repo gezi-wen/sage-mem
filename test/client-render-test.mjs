@@ -304,6 +304,19 @@ function makeMemoryRemote(active, archived, raw) {
       st.calls.push(['getSettings'])
       return Promise.resolve(st.settings || DEFAULT_SETTINGS())
     },
+    // 2.26.0：外部来件的总览与两个动作。默认空列表 —— 既有断言（界面快照）因此只看得到空态。
+    externalSubmissions() {
+      st.calls.push(['externalSubmissions'])
+      return Promise.resolve(st.submissions || { pending: 0, items: [], scanError: '', reports: [] })
+    },
+    intakeApprove(id) {
+      st.calls.push(['intakeApprove', id])
+      return Promise.resolve({ ok: true, action: 'create', targetFile: 'project_new.md' })
+    },
+    intakeReject(id, reason) {
+      st.calls.push(['intakeReject', id, reason])
+      return Promise.resolve({ ok: true, id })
+    },
     // 2.25.0：外部访问的运行状态（只读）。默认关闭、没有导出过、端点没起来。
     externalStatus() {
       st.calls.push(['externalStatus'])
@@ -4190,6 +4203,89 @@ async function main() {
 
     // ⑥ 整屏只读：勾选与开关不该碰任何记忆文件
     ok(wrote(mem).length === 0 && wrote(mem2).length === 0, '整个过程没有任何写 / 删 / 归档调用', JSON.stringify(wrote(mem).concat(wrote(mem2)).slice(0, 3)))
+  }
+
+  // ── 30. 2.26.0 外部来件（写侧）─────────────────────────────────────────────
+  group('30. 2.26.0 外部来件：空态 / 三种提案 / 批准 / 复制建议 / 拒绝')
+  {
+    const tabTo = async (r, Comp, tree0, label) => {
+      click(all(tree0, (n) => n.type === 'button' && textOf(n) === label)[0])
+      return r.settle(Comp, {})
+    }
+    const intakeCard = (tree) => all(tree, byClass('smem-intake'))[0]
+
+    // ① 空态：卡在、说「没有待处理的来件」
+    const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    const rt = makeReact()
+    const C = (await loadClient(rt, { memory: mem })).comp
+    let tree = await rt.settle(C, {})
+    tree = await tabTo(rt, C, tree, '外部访问')
+    const card = intakeCard(tree)
+    ok(!!card, '「外部访问」页里有「外部来件」卡')
+    ok(textOf(card).indexOf('没有待处理的来件') >= 0, '空态说「现在没有待处理的来件」')
+
+    // ② 两条来件：一条可批准（new）、一条需人工（patch）
+    const mem2 = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem2.st.submissions = {
+      pending: 2, scanError: '', reports: [],
+      items: [
+        {
+          id: 'id-new', source: 'claude-code', kind: 'new', name: 'project_new', description: '新条目', type: 'project',
+          submittedAt: '2026-12-01T10:00:00.000Z', action: 'create', targetFile: 'project_new.md',
+          reason: '新条目；批准后会排他创建', excerpt: '来自别的 agent 的经验', suggestion: '',
+        },
+        {
+          id: 'id-patch', source: 'cursor', kind: 'patch', name: 'project_beta', description: '', type: '',
+          submittedAt: '2026-12-01T11:00:00.000Z', action: 'manual', targetFile: 'project_beta.md',
+          reason: '目标是已有记忆；建议需人工并入', excerpt: '要改的地方…', suggestion: '这一句应该改成那样',
+        },
+      ],
+    }
+    const rt2 = makeReact()
+    const C2 = (await loadClient(rt2, { memory: mem2 })).comp
+    let t2 = await rt2.settle(C2, {})
+    t2 = await tabTo(rt2, C2, t2, '外部访问')
+    const card2 = intakeCard(t2)
+    ok(all(t2, byClass('smem-intake-row')).length === 2, '两条来件都列出来')
+    ok(textOf(card2).indexOf('可批准') >= 0 && textOf(card2).indexOf('需人工') >= 0, '两条各带提案徽标')
+    ok(textOf(card2).indexOf('project_new.md') >= 0, '显示目标文件名')
+
+    // ③ 批准：只调 intakeApprove，参数是 id
+    click(btn(t2, '批准并写入')[0])
+    t2 = await rt2.settle(C2, {})
+    const approve = mem2.st.calls.filter((c) => c[0] === 'intakeApprove').pop()
+    ok(!!approve && approve[1] === 'id-new', '批准调的是 intakeApprove(id)', JSON.stringify(approve))
+    ok(textOf(t2).indexOf('已写入 project_new.md') >= 0, '批准后给出回执')
+
+    // ④ 复制建议：复制的是 patch 的「建议改成」那一段，不是整份
+    fakeClip.calls.length = 0
+    click(btn(t2, '复制建议')[0])
+    t2 = await rt2.settle(C2, {})
+    ok(fakeClip.calls.length === 1, '复制建议只写一次剪贴板')
+    ok(String(fakeClip.calls[0]) === '这一句应该改成那样', '剪贴板里只有建议那一段', String(fakeClip.calls[0]).slice(0, 60))
+
+    // ⑤ 拒绝：调 intakeReject，带 id
+    click(btn(t2, '拒绝')[0])
+    t2 = await rt2.settle(C2, {})
+    const reject = mem2.st.calls.filter((c) => c[0] === 'intakeReject').pop()
+    ok(!!reject && reject[1], '拒绝调的是 intakeReject(id)', JSON.stringify(reject))
+
+    // ⑥ 主库读不出来时：批准按钮禁用（不让人在「不知道有没有同名」时点下去）
+    const mem3 = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem3.st.submissions = {
+      pending: 1, scanError: '主库目录读不出来，本轮不判冲突', reports: [],
+      items: [{
+        id: 'id-x', source: 'cline', kind: 'new', name: 'project_x', description: '', type: 'project',
+        submittedAt: '', action: 'create', targetFile: 'project_x.md', reason: '新条目', excerpt: '', suggestion: '',
+      }],
+    }
+    const rt3 = makeReact()
+    const C3 = (await loadClient(rt3, { memory: mem3 })).comp
+    let t3 = await rt3.settle(C3, {})
+    t3 = await tabTo(rt3, C3, t3, '外部访问')
+    ok(textOf(t3).indexOf('主库目录读不出来') >= 0, '把主库读不出来的问题摊在卡里')
+    const okBtn = btn(t3, '批准并写入')[0]
+    ok(!!okBtn && okBtn.props.disabled === true, '这种情况批准按钮是禁用的')
   }
 
   console.log(`\n结果：${pass} passed, ${fail} failed`)

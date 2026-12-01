@@ -134,17 +134,17 @@ group('3. 组合根接线：barrel + 直调 mountWriteGate')
 group('4. typert 契约：40 条 invocation 仍指 lib/index.js')
 {
   const { TYPERT } = await import(new URL('../lib/typert.host.js', import.meta.url).href)
-  // 41 = 1.9.2 的 33 + 2.0.0 的 6 条 conflict.* + 2.15.0 的 checkpoints（待办看板只读聚合）
-  // + 2.25.0 的 externalStatus（外部访问读侧的运行状态，只读无入参）。
+  // 44 = 1.9.2 的 33 + 2.0.0 的 6 条 conflict.* + 2.15.0 的 checkpoints（待办看板只读聚合）
+  // + 2.25.0 的 externalStatus（读侧运行状态）+ 2.26.0 的 externalSubmissions / intakeApprove / intakeReject。
   // 数字变了要**同时**改 client-exec-test 里的对表计数 —— 两处一起红才是「漏了一边」的正确定位信号。
-  ok(TYPERT.invocations.length === 41, `41 条 invocation（实际 ${TYPERT.invocations.length}）`)
+  ok(TYPERT.invocations.length === 44, `44 条 invocation（实际 ${TYPERT.invocations.length}）`)
   const bad = TYPERT.invocations.filter((i) => !(i.sourceLocation?.file === 'lib/index.js' && i.sourceLocation?.line === 1 && i.sourceLocation?.column === 1))
   ok(bad.length === 0, '每条 sourceLocation 仍是 lib/index.js:1:1（搬 Gateway 类就必须同步改这里）', bad.slice(0, 3).map((i) => i.id).join(','))
   const src = read('index.js')
   for (const cls of ['MemoryGateway', 'StarmapGateway', 'AutodreamGateway', 'ConflictGateway']) {
     ok(new RegExp(`export class ${cls} extends TypertRemoteService`).test(src), `${cls} 仍定义在 lib/index.js（契约位置）`)
   }
-  ok((src.match(/^markRemote\(/gm) || []).length === 41, '41 条 markRemote 仍在组合根里')
+  ok((src.match(/^markRemote\(/gm) || []).length === 44, '44 条 markRemote 仍在组合根里')
   // 1.7.0：调试账必须是**只读**（无入参）—— 面板只许看，不许改账。
   const dbg = TYPERT.invocations.find((i) => i.id === 'sage-mem#memory/recallDebug')
   ok(!!dbg && dbg.parameters.length === 0, 'memory/recallDebug 存在且无入参（只读）')

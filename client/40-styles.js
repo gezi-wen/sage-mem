@@ -434,6 +434,20 @@
 			".smem-ext-row:hover{background:var(--dsw-alias-bg-l2,transparent);}",
 			'.smem-ext-row--on{border-left-color:var(--dsw-alias-brand-primary,#4d76e6);}',
 			".smem-ext-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}",
+			// 2.26.0「外部来件」：一条提交一块，动作按钮靠右；徽标用颜色区分「可批准 / 需人工 / 冲突」。
+			'.smem-intake-list{display:flex;flex-direction:column;gap:8px;}',
+			'.smem-intake-row{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;}',
+			'.smem-intake-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;}',
+			'.smem-intake-src{font-weight:600;color:var(--dsw-alias-label-primary);}',
+			'.smem-intake-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
+			'.smem-intake-badge{border:1px solid var(--dsw-alias-border-l2);border-radius:999px;padding:1px 8px;font-size:11px;color:var(--dsw-alias-label-secondary);}',
+			'.smem-intake-badge--create{border-color:var(--dsw-alias-brand-primary,#4d76e6);color:var(--dsw-alias-brand-primary,#4d76e6);}',
+			'.smem-intake-badge--conflict{border-color:var(--dsw-alias-static-red-600,#c62828);color:var(--dsw-alias-static-red-600,#c62828);}',
+			'.smem-intake-why{font-size:11.5px;color:var(--dsw-alias-label-secondary);}',
+			'.smem-intake-excerpt{font-size:12px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}',
+			'.smem-intake-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;}',
+			'.smem-intake-reports{display:flex;flex-direction:column;gap:8px;margin-top:8px;}',
+			'.smem-intake-report{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-l2,transparent);font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;}',
 		].join("\n");
 
   

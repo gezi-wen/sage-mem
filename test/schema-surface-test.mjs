@@ -46,7 +46,7 @@ console.log('== 2.15.6 · getSettings.limitDiagnostics ==')
     // Q04 的真实形态：坏设置 / 越界项 / 启动期告警各一条
     limitDiagnostics: ['settings.json 不是合法 JSON', 'maxResults 越界（1）', '启动期：SAGE_MEM_MAX_CHARS 非法'],
     // 2.25.0：外部访问（读侧）—— settings 快照必带这两项。
-    external: { enabled: 0, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [], port: 7461, pollSeconds: 45 },
+    external: { enabled: 0, acceptSubmissions: 0, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [], port: 7461, pollSeconds: 45 },
     externalDiagnostics: [],
   }
   const r = parse('sage-mem#memory/getSettings', payload)

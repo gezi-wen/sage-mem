@@ -7,7 +7,43 @@
 
 ---
 
-## 2.25.0
+## 2.26.0
+
+**主题：写侧 —— 别的 agent 能提交了，但进不进主库由你一条条批。**
+
+版本判定：2.26.0（MINOR）｜理由：新增一整块能力（外来提交 + 归并器 + 面板一张卡 + 1 个 MCP 工具 + 3 条 remote），默认关｜运行时源文件：`lib/intake/policy.js`、`lib/intake/store.js`、`lib/intake/merge.js`、`lib/mirror/mcp.js`、`lib/mirror/policy.js`、`lib/assembly/mirror-mount.js`、`lib/settings.js`、`lib/typert.host.js`、`lib/typert/schemas.js`、`lib/index.js`｜一版一件事：外部访问的写侧。
+
+### 行为变更
+
+- **MCP 端点多了一个工具 `memory_submit`**（全端点唯一的写入口）：别的 agent 可以把一条新记忆或一条修改建议提交进来。它**不会**直接写你的记忆库 —— 提交落进 `<状态根>/intake/agents/<来源>/pending/`，等你在面板里一条条批。
+- **新增开关 `external.acceptSubmissions`（默认 0）**：与「能不能读副本」是两件事。关着时 `memory_submit` 直接拒；端点照旧只读。
+- **面板「外部访问」页多一张「外部来件」卡**：待处理条数、每条提案（可批准 / 同名冲突 / 需人工 / 不建议收）、批准与拒绝、`patch` 的「复制建议」、最近 5 份报告。
+- **`kind: new`** 批准后**排他创建**（同名已存在就报冲突、不覆盖），并补上索引；`kind: patch` **永远不自动写主库**，只给一段「建议」让你复制过去。
+- **入口就拒**：`type` 只许 `project` / `reference`（外来 agent 写不了 `user_*` / `feedback_*`）；名字必须是单段 `.md` 且与类型前缀对上；正文不许自带 frontmatter；正文 ≤ 32 KB、整条 ≤ 64 KB。格式不对连 `pending/` 都进不去。
+- **拒绝不删**：原件留在 `intake/agents/<来源>/rejected/`；批准的原件删掉，但全文已写进报告。
+- **审计**：`intake/audit.jsonl` 一行一条（时间 · 来源 · 动作 · 目标 · 结果）。
+
+### 不变
+
+- 主库的注入链、工具面、写入门**一行没动**。归并器落库走的是既有的 `writeFileExclusive` 与 `ensureIndexEntry`，没有第二套写入协议。
+- 不打开 `acceptSubmissions` 时行为与 2.25.0 逐字相同：端点仍只读，`tools/list` 里多一个工具但调用会被拒。
+- 老设置不需要迁移：缺 `acceptSubmissions` 就按「不收」处理。
+
+### 新增测试
+
+- `test/intake-policy-test.mjs`（48 条）：来源归一、`user_*`/`feedback_*` 拒、前缀必须对上、自带 frontmatter 拒、体积拒、`patch` 两段缺一不可、提案四态、渲染与报告。
+- `test/intake-store-test.mjs`（29 条）：落盘带 frontmatter、审计追加、拒绝留档、幂等、坏账当空账、id 不撞。
+- `test/intake-merge-test.mjs`（35 条）：批准后 frontmatter/正文/索引/账/报告逐项验；同名冲突时**原文件逐字节不变**；`patch` 被拒且主库不动；主库目录不存在时不落库。
+- `client-render-test` 新增第 30 组：空态、三种提案徽标、批准调 `intakeApprove(id)`、复制建议只复制那一段、`scanError` 时批准按钮禁用。
+- 结构守卫：invocation 41 → 44；`lib/intake/policy.js` 复用 `shared/md-name.js` 的保留名常量（不复制字面量）。
+- 界面快照重生成（**有意改界面**：外部访问页多了来件卡）。
+
+### 实测
+
+- 全量 `npm test` 全绿（见发布记录）。
+- 端到端（实验室隔离实例）：`memory_submit` 提交 → `pending/` 出现文件 → `externalSubmissions` 给出 `create` 提案 → `intakeApprove` 落库并补索引 → 同名再次提交给出 `conflict` 且原文件不变。
+
+---
 
 **主题：读侧上线 —— 别的 agent 能读一份副本，碰不到主库。**
 

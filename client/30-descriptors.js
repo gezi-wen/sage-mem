@@ -237,6 +237,44 @@
 					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
 				},
 				{
+					// 2.26.0：外部来件（写侧）—— 待处理提交 + 每条现算的提案。只读。
+					id: "sage-mem#memory/externalSubmissions",
+					service: "memory",
+					namespace: "memory",
+					method: "externalSubmissions",
+					invocation: { kind: "direct" },
+					parameters: [],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#IntakeOverview", schema: objCodec, create: () => objCodec },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
+				{
+					// 2.26.0：批准一条 new 提交（只有 create 会被接受；patch 永远不自动写）。
+					id: "sage-mem#memory/intakeApprove",
+					service: "memory",
+					namespace: "memory",
+					method: "intakeApprove",
+					invocation: { kind: "direct" },
+					parameters: [
+						{ name: "id", wire: "id", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#SubId", schema: strSchema, create: () => strSchema } },
+					],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#IntakeApproveResult", schema: objCodec, create: () => objCodec },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
+				{
+					// 2.26.0：拒绝一条（原件留档在 intake/…/rejected/，不删）。
+					id: "sage-mem#memory/intakeReject",
+					service: "memory",
+					namespace: "memory",
+					method: "intakeReject",
+					invocation: { kind: "direct" },
+					parameters: [
+						{ name: "id", wire: "id", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#SubId", schema: strSchema, create: () => strSchema } },
+						{ name: "reason", wire: "reason", source: "json", acceptsUndefined: true, codec: { mode: "strict", typeSymbol: "sage-mem/types#SubReason", schema: strSchema, create: () => strSchema } },
+					],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#IntakeRejectResult", schema: objCodec, create: () => objCodec },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
+				{
 					id: "sage-mem#memory/readRaw",
 					service: "memory",
 					namespace: "memory",

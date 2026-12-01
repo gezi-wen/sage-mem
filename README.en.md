@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.25.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `2.26.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -589,6 +589,38 @@ Triggering is a 45 second poll plus a 10 second debounce on directory events, so
 
 **Out of scope on purpose**: the write side (an `intake/` area and a merger for incoming submissions) belongs to 2.26.0; there is no per-agent tiered permission model (ACLs are useless under one OS user, so visibility replaces permissions); there is no endpoint auth and no cross-machine access - use an SSH port forward if you need that.
 
+## Incoming submissions: other agents can submit, only you let them in (2.26.0)
+
+The read side solved "they cannot see your memories"; this release solves the other direction: **how what they want to tell you gets in**. The answer is a queue, and you approve it entry by entry.
+
+The endpoint gains one tool, `memory_submit` (the only write entry point it has). It does **not** write your library: the submission lands in `<state dir>/intake/agents/<source>/pending/` and shows up in the **Incoming submissions** card on the External access page. It is **off** by default: with `external.acceptSubmissions = 0` submissions are rejected outright - "can read the copy" and "can put things in" are two separate switches.
+
+```jsonc
+// roughly what they send to memory_submit
+{ "kind": "new", "source": "claude-code",
+  "name": "project_tile-cache", "description": "Tile cache hit-rate findings",
+  "type": "project", "tags": ["tiles"], "body": "...markdown..." }
+```
+
+Two kinds: `kind=new` is a complete new memory (`type` is limited to `project` / `reference`); `kind=patch` is an edit suggestion for an existing entry. Malformed submissions are rejected **at the entry point** and never reach the queue.
+
+### Only a new entry can be approved into the library
+
+Each pending item carries a proposal in one of four states: **approvable** (a new name), **name conflict** (the library already has that name; reject it or ask for a rename), **needs a human** (an edit suggestion - you get a snippet to copy over), **not applicable** (a suggestion pointing at a memory that does not exist). Approval is an **exclusive create**: if the name is taken it reports a conflict and overwrites nothing.
+
+`kind=patch` **never writes the library automatically** - a half-finished patch would destroy the target file. The panel offers a "Copy suggestion" button that copies just the "suggested" section, not the whole patch.
+
+Rejecting **does not delete**: the original stays in `intake/agents/<source>/rejected/`, and the reason goes into the report and the audit log (`intake/audit.jsonl`, one line each).
+
+| Setting | Default | Description |
+|---|---|---|
+| `external.acceptSubmissions` | `0` (off) | Whether submissions are accepted. While off `memory_submit` is rejected; anything already queued can still be reviewed |
+| Submission size | body <= 32 KB / whole item <= 64 KB | Larger is rejected at the entry point; the body may not carry its own frontmatter |
+| Allowed types | `project` / `reference` | Other agents cannot write `user_*` or `feedback_*` - those are about you, only the main session writes them |
+| After a rejection | original kept in `rejected/` | Never deleted; an approved original is removed, but its full text is already in the report |
+
+**Out of scope on purpose**: model-driven auto-merging, automatic rename deduplication, bulk approval (clicking one at a time is the physical guarantee behind "approve first, write later"); `intake/devices/` (cross-device) belongs to 4.0.0.
+
 ## Configuration Reference
 
 ### Environment Variables
@@ -607,6 +639,7 @@ Triggering is a 45 second poll plus a 10 second debounce on directory events, so
 | `SAGE_MEM_VALIDITY` | on | master switch for invalidity filtering and contradiction suppression. **Only `0` / `false` / `off` turn it off** (empty or misspelled values count as on); off restores the 1.9.x injection behaviour |
 | `SAGE_MEM_EXTERNAL` | `0` (off) | external access (read side) master switch: `1` exports the copy and opens the read-only endpoint |
 | `SAGE_MEM_EXTERNAL_PORT` | `7461` (1024-65535) | read-only MCP endpoint port, bound to `127.0.0.1` |
+| `SAGE_MEM_EXTERNAL_SUBMIT` | `0` (off) | whether submissions are accepted (`memory_submit`); a separate switch from the one above |`n| `SAGE_MEM_EXTERNAL_SUBMIT` | `0` (off) | whether submissions are accepted (`memory_submit`); a separate switch from the one above |
 
 Value semantics: **out-of-range values are clamped to the boundary, illegal values (including pure whitespace) fall back to the default.**
 

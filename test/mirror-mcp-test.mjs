@@ -77,7 +77,7 @@ group('1. 起服务：绑回环、报告端口、写发现文件')
   ok(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(started.url), '地址是 127.0.0.1 形式', started.url)
   const discovery = JSON.parse(readFileSync(join(STATE, 'mirror', MIRROR_MCP_NAME), 'utf8'))
   ok(discovery.url === started.url, '发现文件里的地址与运行状态一致')
-  ok(discovery.readOnly === true && discovery.tools.join(',') === 'memory_search,memory_read,memory_list', '发现文件写明只读与三个工具', discovery.tools.join(','))
+  ok(discovery.readOnly === true && discovery.tools.join(',') === 'memory_search,memory_read,memory_list,memory_submit', '发现文件写明「对主库只读」与四个工具（含提交口）', discovery.tools.join(','))
 }
 
 // ── 2. 握手 ─────────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ group('2. initialize：协议版本、能力、instructions')
   ok(r.json?.result?.capabilities?.tools !== undefined, '声明有 tools 能力')
   ok(/sage-mem/.test(r.json?.result?.serverInfo?.name ?? ''), 'serverInfo.name 带 sage-mem', JSON.stringify(r.json?.result?.serverInfo))
   const instr = r.json?.result?.instructions ?? ''
-  ok(instr.includes('只读'), 'instructions 说明这是只读端点')
+  ok(instr.includes('只能**读**') && instr.includes('memory_submit'), 'instructions 说明「读为主 + 可提交到队列」')
   ok(instr.includes('memory_read') && instr.includes('memory_search'), 'instructions 点出了工具名（不用等调工具才知道）')
   const unknown = await rpc({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } })
   ok(unknown.json?.result?.protocolVersion === '2025-06-18', '不认识的版本回落到最新受支持版本', unknown.json?.result?.protocolVersion)
@@ -104,14 +104,15 @@ group('3. 通知不回包、ping 回空对象')
 }
 
 // ── 4. tools/list ───────────────────────────────────────────────────
-group('4. tools/list：三个工具、都有入参 schema')
+group('4. tools/list：四个工具、都有入参 schema')
 {
   const r = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/list' })
   const tools = r.json?.result?.tools ?? []
-  ok(tools.length === 3, `三个工具（实际 ${tools.length}）`)
-  ok(tools.map((t) => t.name).sort().join(',') === 'memory_list,memory_read,memory_search', '名字就是那三个')
+  ok(tools.length === 4, `四个工具（实际 ${tools.length}）`)
+  ok(tools.map((t) => t.name).sort().join(',') === 'memory_list,memory_read,memory_search,memory_submit', '名字就是那四个')
   ok(tools.every((t) => t.inputSchema && t.inputSchema.type === 'object'), '每个工具都带 object 入参 schema')
-  ok(tools.every((t) => typeof t.description === 'string' && t.description.includes('只读')), '每个工具的说明都写了只读')
+  ok(tools.filter((t) => t.name !== 'memory_submit').every((t) => typeof t.description === 'string' && t.description.includes('只读')), '三个读工具的说明都写了只读')
+  ok(tools.find((t) => t.name === 'memory_submit').description.includes('不会直接写入'), '提交工具明说不会直接写入记忆库')
 }
 
 // ── 5. memory_list ──────────────────────────────────────────────────

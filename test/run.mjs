@@ -99,6 +99,10 @@ const SUITES = [
   'mirror-policy-test.mjs',
   'mirror-export-test.mjs',
   'mirror-mcp-test.mjs',
+  // 2.26.0 写侧 —— 提交校验（纯）→ intake 落盘（唯一写盘点）→ 归并器（唯一写主库的新入口）。
+  'intake-policy-test.mjs',
+  'intake-store-test.mjs',
+  'intake-merge-test.mjs',
   // 守卫放最后：它检查的是「上面这份名单完不完整」。
   'suite-registry-test.mjs',
   'checkpoint-test.mjs',

@@ -38,9 +38,9 @@ const on = (patch = {}) => resolveExternal({ enabled: 1, ...patch }, {}).externa
 group('0. 前置：解析器真的给出东西了')
 {
   ok(!!DEFAULT_EXTERNAL && typeof DEFAULT_EXTERNAL === 'object', 'DEFAULT_EXTERNAL 存在')
-  ok(Object.keys(MIRROR_SPECS).join(',') === 'enabled,port,pollSeconds', '三个整数项就是 enabled / port / pollSeconds', Object.keys(MIRROR_SPECS).join(','))
+  ok(Object.keys(MIRROR_SPECS).join(',') === 'enabled,acceptSubmissions,port,pollSeconds', '四个整数项：enabled / acceptSubmissions / port / pollSeconds', Object.keys(MIRROR_SPECS).join(','))
   const r = resolveExternal({}, {})
-  ok(Object.keys(r.external).sort().join(',') === 'enabled,exclude,include,pollSeconds,port,prefixes,tags', '解析结果覆盖全部七个字段', Object.keys(r.external).join(','))
+  ok(Object.keys(r.external).sort().join(',') === 'acceptSubmissions,enabled,exclude,include,pollSeconds,port,prefixes,tags', '解析结果覆盖全部八个字段', Object.keys(r.external).join(','))
 }
 
 // ── 1. 默认最小暴露 ─────────────────────────────────────────────────
