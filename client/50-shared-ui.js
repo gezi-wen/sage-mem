@@ -317,7 +317,7 @@
 					: null,
 				h("div", { className: "smem-card-foot", key: "foot" }, [
 					h("div", { className: "smem-actions", key: "acts" }, [
-						h("button", { type: "button", className: "smem-btn", key: "edit", onClick: function () { props.onEdit(item.file); } }, t("card.edit")),
+						h("button", { type: "button", className: "smem-btn smem-btn-xs", key: "edit", onClick: function () { props.onEdit(item.file); } }, t("card.edit")),
 						// 语义分组：左边只放「编辑」（安全、可逆），右边放「锁定 / 归档 / 删除」（对这条记忆的退役/保护决定）。
 						h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 						/**
@@ -330,7 +330,7 @@
 						 */
 						h("button", {
 							type: "button",
-							className: "smem-btn" + (item.locked ? " smem-btn-locked" : ""),
+							className: "smem-btn smem-btn-xs smem-btn-plain" + (item.locked ? " smem-btn-locked" : ""),
 							key: "lock",
 							title: item.locked
 								? t("card.lockedTitle")
@@ -340,14 +340,14 @@
 						}, item.locked ? t("card.locked") : t("card.lock")),
 						// 归档排在「锁定」和「删除」之间：比编辑轻、比删除温和，且随时可逆。
 						h("button", {
-							type: "button", className: "smem-btn", key: "arch",
+							type: "button", className: "smem-btn smem-btn-xs smem-btn-plain", key: "arch",
 							title: item.locked
 								? t("card.archiveLockedTitle")
 								: t("card.archiveTitle"),
 							disabled: props.busy || item.locked === true,
 							onClick: function () { props.onAskArchive(item.file); },
 						}, t("card.archive")),
-						h("button", { type: "button", className: "smem-btn smem-btn-danger-ghost", key: "del", onClick: function () { props.onAskDelete(item.file, item.revision); } }, t("card.delete")),
+						h("button", { type: "button", className: "smem-btn smem-btn-xs smem-btn-danger-ghost smem-btn-plain", key: "del", onClick: function () { props.onAskDelete(item.file, item.revision); } }, t("card.delete")),
 					]),
 					// 两个确认框都是**模态**（2.5.0）：DOM 里留在卡片内只是为了「状态跟着这一行走」，
 					// 视觉上是全屏一层 —— 列表被滚出视野时，按下去那一刻看到的东西还在眼前。
@@ -455,7 +455,7 @@
 					: h("div", { className: "smem-card-foot", key: "foot" },
 							h("div", { className: "smem-actions", key: "acts" }, [
 								h("button", {
-									type: "button", className: "smem-btn", key: "edit",
+									type: "button", className: "smem-btn smem-btn-xs", key: "edit",
 									disabled: props.busy,
 									onClick: function () { props.onEdit(item.file); },
 								}, t("card.edit")),

@@ -20,6 +20,9 @@
 			const sSet = react.useState(null); const memSet = sSet[0], setMemSet = sSet[1];
 			const sStatus = react.useState(null); const status = sStatus[0], setStatus = sStatus[1];
 			const sFiles = react.useState([]); const files = sFiles[0], setFiles = sFiles[1];
+			// 「读不到」与「没有」必须分开显示：把失败画成空态，用户会以为页面坏了（审计 P1-7）。
+			const sFilesErr = react.useState(""); const filesErr = sFilesErr[0], setFilesErr = sFilesErr[1];
+			const sStatusErr = react.useState(""); const statusErr = sStatusErr[0], setStatusErr = sStatusErr[1];
 			const sTags = react.useState(""); const tagDraft = sTags[0], setTagDraft = sTags[1];
 			const sPort = react.useState(""); const portDraft = sPort[0], setPortDraft = sPort[1];
 			const sPoll = react.useState(""); const pollDraft = sPoll[0], setPollDraft = sPoll[1];
@@ -33,6 +36,22 @@
 			const exposedNames = (status && status.exposedNames) || [];
 			const exposed = new Set(exposedNames);
 			const endpoint = (status && status.endpoint) || null;
+
+			/**
+			 * 标签切分（本页专用）。
+			 *
+			 * 为什么不调 `50-shared-ui.js` 里的 `parseTagInput`：那份在**另一个作用域**里，
+			 * 68 这个分片够不着 —— 直接调会 ReferenceError，整块面板渲染崩成空白（2026-12-04 实测）。
+			 * 三件事与它保持一致：认 `,` `，` `、` 三种分隔符、剥掉 YAML 有语法含义的字符、去空。
+			 */
+			function parseTagsOf(raw) {
+				return String(raw == null ? "" : raw)
+					.split(/[,，、]+/)
+					.map(function (s) { return s.replace(/[\[\]"'#:]/g, "").trim(); })
+					.filter(function (s) { return s !== ""; })
+					.slice(0, 20)
+					.map(function (s) { return s.slice(0, 40); });
+			}
 
 			/** 前缀候选：默认那两个 + 另外两类（面板把「不给」也画出来，免得以为漏了）。 */
 			const PREFIX_CHOICES = ["project_", "reference_", "user_", "feedback_"];
@@ -52,19 +71,31 @@
 				}, function (e) { setErr(String((e && e.message) || e)); });
 				if (typeof remote.externalStatus === "function") {
 					Promise.resolve(remote.externalStatus()).then(function (res) {
-						setStatus(unwrap(res) || {});
-					}, function () { /* 状态读不到不影响设置那一半 */ });
+						setStatus(unwrap(res) || {}); setStatusErr("");
+					}, function (e) { setStatusErr(String((e && e.message) || e)); });
 				}
 				if (typeof remote.listFiles === "function") {
 					Promise.resolve(remote.listFiles()).then(function (res) {
-						setFiles(Array.isArray(unwrap(res)) ? unwrap(res) : []);
-					}, function () { /* 列表读不到就只显示开关与端点 */ });
+						setFiles(Array.isArray(unwrap(res)) ? unwrap(res) : []); setFilesErr("");
+					}, function (e) { setFilesErr(String((e && e.message) || e)); });
 				}
 			}
 
 			function setTagsOf(list) { setTagDraft((Array.isArray(list) ? list : []).join(", ")); }
 
 			react.useEffect(function () { load(); }, []);
+
+			/**
+			 * 状态每 15 秒自刷一次。
+			 *
+			 * 「最近一轮」是宿主那边在写的（每 45 秒一轮），页面只在进页与保存后读一次 ——
+			 * 开着坐十分钟，卡上还写着「还没有导出过」（审计 P1-6）。
+			 */
+			react.useEffect(function () {
+				if (!enabled) return undefined;
+				const id = setInterval(function () { refreshStatus(); }, 15000);
+				return function () { clearInterval(id); };
+			}, [enabled]);
 
 			/** 保存一段 `external` 补丁。`setSettings` 自带 `{ok, settings}`，不要过 unwrap。 */
 			function saveExternal(patch, okMsg) {
@@ -76,9 +107,13 @@
 					if (out && out.settings) {
 						setMemSet(out.settings);
 						const cur = out.settings.external || {};
-						setTagsOf(cur.tags);
-						setPortDraft(String(typeof cur.port === "number" ? cur.port : ""));
-						setPollDraft(String(typeof cur.pollSeconds === "number" ? cur.pollSeconds : ""));
+						// 只回填**本次改动涉及**的字段。
+						// 早先无条件回填三份草稿：在标签框里打了字、还没保存，顺手点一个前缀 chip，
+						// 那半截标签就被服务端的旧值无声覆盖了（2026-12-04 审计报告 P1-2）。
+						const keys = Object.keys(patch || {});
+						if (keys.indexOf("tags") >= 0) setTagsOf(cur.tags);
+						if (keys.indexOf("port") >= 0) setPortDraft(String(typeof cur.port === "number" ? cur.port : ""));
+						if (keys.indexOf("pollSeconds") >= 0) setPollDraft(String(typeof cur.pollSeconds === "number" ? cur.pollSeconds : ""));
 					}
 					// 保存完立刻重读状态：暴露条数与端点都要马上反映出来（宿主那边已经 refresh 过）。
 					refreshStatus();
@@ -92,7 +127,7 @@
 			function refreshStatus() {
 				if (!remote || typeof remote.externalStatus !== "function") return;
 				Promise.resolve(remote.externalStatus()).then(function (res) {
-					setStatus(unwrap(res) || {});
+					setStatus(unwrap(res) || {}); setStatusErr("");
 				}, function () { /* 同上 */ });
 			}
 
@@ -111,11 +146,33 @@
 
 			/** 标签白名单：逗号分隔（中英文逗号都收）。空 = 不按标签开放。 */
 			function saveTags() {
-				const list = String(tagDraft == null ? "" : tagDraft)
-					.split(/[,，]/)
-					.map(function (s) { return s.trim(); })
-					.filter(function (s) { return s !== ""; });
-				saveExternal({ tags: list }, t("ext.notice.saved"));
+				// 走本页的 parseTagsOf：认半角逗号、全角逗号与顿号，并剥掉 YAML 里有语法含义的字符。
+				// 旧实现只切 `[,，]`，中文输入法敲出的「记忆系统、发布」会被当成一个标签（审计 P3-1）。
+				saveExternal({ tags: parseTagsOf(tagDraft) }, t("ext.notice.saved"));
+			}
+
+			/**
+			 * 失焦即保存（2.29.0）。
+			 *
+			 * 为什么去掉那三个「保存」按钮：同一屏三个同等权重的主按钮，等于没有主操作，
+			 * 用户不知道点哪个才对（2026-12-04 用户反馈）。改成「改完离开就存」，
+			 * 并**只在真的变了**才发请求 —— 否则点一下输入框再点走，就会白刷一次提示。
+			 */
+			function saveTagsIfChanged() {
+				const next = parseTagsOf(tagDraft);
+				const cur = (ext && Array.isArray(ext.tags) ? ext.tags : []).map(function (s) { return String(s).trim(); }).filter(function (s) { return s !== ""; });
+				if (next.join("\u0000") === cur.join("\u0000")) return;
+				saveTags();
+			}
+
+			/** 回车 = 立即保存并失焦（不用等用户点到别处）。 */
+			function submitOnEnter(handler) {
+				return function (e) {
+					if (e.key !== "Enter") return;
+					e.preventDefault();
+					handler();
+					if (e.target && typeof e.target.blur === "function") e.target.blur();
+				};
 			}
 
 			/**
@@ -135,7 +192,7 @@
 				const raw = String(portDraft == null ? "" : portDraft).trim();
 				const n = Number(raw);
 				if (raw === "" || !Number.isInteger(n) || n < 1024 || n > 65535) { setErr(t("ext.err.port")); return; }
-				saveExternal({ port: n }, t("ext.notice.port"));
+				saveExternal({ port: n }, enabled ? t("ext.notice.port") : t("ext.notice.saved"));
 			}
 
 			/** 轮询间隔（15–600 秒）。它是第二道保险：目录事件漏了也有它兜底。 */
@@ -144,6 +201,19 @@
 				const n = Number(raw);
 				if (raw === "" || !Number.isInteger(n) || n < 15 || n > 600) { setErr(t("ext.err.poll")); return; }
 				saveExternal({ pollSeconds: n }, t("ext.notice.poll"));
+			}
+
+			/** 只有值真的变了才发请求（失焦被触发得很频繁，空写一次会刷掉提示条）。 */
+			function savePortIfChanged() {
+				const n = Number(String(portDraft == null ? "" : portDraft).trim());
+				if (!Number.isInteger(n) || n === (ext && ext.port)) return;
+				savePort();
+			}
+
+			function savePollIfChanged() {
+				const n = Number(String(pollDraft == null ? "" : pollDraft).trim());
+				if (!Number.isInteger(n) || n === (ext && ext.pollSeconds)) return;
+				savePoll();
 			}
 
 			const statusText = busy
@@ -160,13 +230,17 @@
 					written: status.written, unchanged: status.unchanged, deleted: status.deleted,
 				});
 
-			const endpointLine = !endpoint
-				? t("ext.endpoint.off")
-				: (endpoint.listening
-					? t("ext.endpoint.on", { url: endpoint.url })
-					: (endpoint.error ? t("ext.endpoint.error", { error: endpoint.error }) : t("ext.endpoint.off")));
+			// 「读不到」不能画成「未启动」：后者会让用户以为端点真的没起来（审计 P1-7）。
+			const endpointLine = statusErr
+				? t("ext.endpoint.readFailed", { error: statusErr })
+				: (!endpoint
+					? t("ext.endpoint.off")
+					: (endpoint.listening
+						? t("ext.endpoint.on", { url: endpoint.url })
+						: (endpoint.error ? t("ext.endpoint.error", { error: endpoint.error }) : t("ext.endpoint.off"))));
 
-			return h("div", { className: "smem-external smem-module-card" }, [
+			return h("div", { className: "smem-external smem-stack" }, [
+				h("div", { className: "smem-module-card", key: "main" }, [
 				h("div", { className: "smem-modcard-head", key: "head" }, [
 					h(Switch, {
 						key: "sw",
@@ -210,11 +284,9 @@
 							disabled: busy || !memSet,
 							placeholder: t("ext.tagsPlaceholder"),
 							onChange: function (e) { setTagDraft(e.target.value); },
+							onBlur: saveTagsIfChanged,
+							onKeyDown: submitOnEnter(saveTagsIfChanged),
 						}),
-						h("button", {
-							type: "button", className: "smem-btn smem-btn-primary", key: "save",
-							disabled: busy || !memSet, onClick: saveTags,
-						}, busy ? t("lab.action.saving") : t("lab.action.save")),
 					]),
 					h("div", { className: "smem-autodream-note", key: "hint" }, t("ext.tagsHint")),
 				]),
@@ -223,21 +295,23 @@
 				h("div", { className: "smem-autodream-sec", key: "files" }, [
 					h("div", { className: "smem-autodream-key", key: "k" }, t("ext.files")),
 					h("div", { className: "smem-autodream-note", key: "hint" }, t("ext.filesHint")),
-					files.length === 0
-						? h("div", { className: "smem-muted", key: "empty" }, t("ext.filesEmpty"))
-						: h("div", { className: "smem-ext-list", key: "list" }, files.map(function (f) {
-							const name = String(f && f.file ? f.file : "");
-							const on = exposed.has(name);
-							return h("label", { className: "smem-ext-row" + (on ? " smem-ext-row--on" : ""), key: name, title: String((f && f.description) || "") }, [
-								h("input", {
-									type: "checkbox", key: "c", checked: on,
-									disabled: busy || !memSet,
-									onChange: function () { toggleFile(name); },
-								}),
-								h("span", { className: "smem-ext-name", key: "n" }, name),
-								h("span", { className: "smem-muted", key: "d" }, String((f && f.description) || "").slice(0, 60)),
-							]);
-						})),
+					filesErr
+						? h("div", { className: "smem-err", key: "readErr" }, "⚠ " + t("ext.filesReadFailed", { error: filesErr }))
+						: (files.length === 0
+							? h("div", { className: "smem-muted", key: "empty" }, t("ext.filesEmpty"))
+							: h("div", { className: "smem-ext-list", key: "list" }, files.map(function (f) {
+								const name = String(f && f.file ? f.file : "");
+								const on = exposed.has(name);
+								return h("label", { className: "smem-ext-row" + (on ? " smem-ext-row--on" : ""), key: name, title: String((f && f.description) || "") }, [
+									h("input", {
+										type: "checkbox", key: "c", checked: on,
+										disabled: busy || !memSet,
+										onChange: function () { toggleFile(name); },
+									}),
+									h("span", { className: "smem-ext-name", key: "n" }, name),
+									h("span", { className: "smem-muted", key: "d" }, String((f && f.description) || "").slice(0, 60)),
+								]);
+							}))),
 					exposed.size > 0
 						? h("div", { className: "smem-autodream-note", key: "count" }, t("ext.exposed", { count: exposed.size }))
 						: null,
@@ -252,11 +326,9 @@
 							value: portDraft,
 							disabled: busy || !memSet,
 							onChange: function (e) { setPortDraft(e.target.value); },
+							onBlur: savePortIfChanged,
+							onKeyDown: submitOnEnter(savePortIfChanged),
 						}),
-						h("button", {
-							type: "button", className: "smem-btn smem-btn-primary", key: "save",
-							disabled: busy || !memSet, onClick: savePort,
-						}, busy ? t("lab.action.saving") : t("lab.action.save")),
 					]),
 					h("div", { className: "smem-autodream-row", key: "poll" }, [
 						h("span", { className: "smem-autodream-key", key: "k" }, t("ext.poll")),
@@ -265,12 +337,10 @@
 							value: pollDraft,
 							disabled: busy || !memSet,
 							onChange: function (e) { setPollDraft(e.target.value); },
+							onBlur: savePollIfChanged,
+							onKeyDown: submitOnEnter(savePollIfChanged),
 						}),
 						h("span", { className: "smem-muted", key: "u" }, t("ext.unit.seconds")),
-						h("button", {
-							type: "button", className: "smem-btn smem-btn-primary", key: "save",
-							disabled: busy || !memSet, onClick: savePoll,
-						}, busy ? t("lab.action.saving") : t("lab.action.save")),
 					]),
 					h("div", { className: "smem-autodream-note", key: "ep" }, t("ext.endpointLabel") + " " + endpointLine),
 					h("div", { className: "smem-autodream-note", key: "last" }, lastLine),
@@ -285,8 +355,11 @@
 						: null,
 				]),
 
-				// ── 2.26.0 写侧：外部来件 ──
-				h(ExternalIntakeCard, { key: "intake", ctx: props.ctx }),
+			]),
+
+			// ── 2.26.0 写侧：外部来件 ──
+			// 与主卡**平级**：以前它嵌在主卡里面，三层边框（外卡 → 分区 → 内卡）挤在一起（审计 P2-3）。
+			h(ExternalIntakeCard, { key: "intake", ctx: props.ctx }),
 
 				err ? h("div", { className: "smem-err", key: "err" }, "⚠ " + err) : null,
 				notice ? h("div", { className: "smem-ok", key: "ok" }, "✓ " + notice) : null,

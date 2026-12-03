@@ -8,7 +8,34 @@
 		 * Client 插件：$mount strict remote contribution（第三方 remote 不在
 		 * 宿主的固定 remote 清单里，必须自己挂），再注册设置页签 / 侧栏入口。
 		 */
+		/**
+		 * 兜底红带（2.29.0）。
+		 *
+		 * React 的错误边界只认 class，而本插件的分片里不写 class —— 测试 harness 直接调用
+		 * 组件函数，class 组件在那里根本渲染不出来（2026-12-04 试过，`cannot be invoked without 'new'`）。
+		 * 所以退一步：挂 window 的未捕获异常，一旦渲染炸了，至少在页顶摊一条红带并写出错误原文，
+		 * 而不是让用户对着黑屏猜。
+		 */
+		function installFatalBanner() {
+			if (typeof window === "undefined" || typeof document === "undefined") return;
+			if (typeof window.addEventListener !== "function") return;
+			if (window.__smemFatalHooked) return;
+			window.__smemFatalHooked = true;
+			window.addEventListener("error", function (ev) {
+				try {
+					if (document.getElementById("smem-fatal-banner")) return;
+					const bar = document.createElement("div");
+					bar.id = "smem-fatal-banner";
+					bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99999;padding:8px 12px;"
+						+ "font:12px/1.5 system-ui,sans-serif;background:#7f1d1d;color:#fff;white-space:pre-wrap;";
+					bar.textContent = "sage-mem 面板渲染失败：" + ((ev && ev.message) || "未知错误") + " —— 刷新页面可重试。";
+					if (document.body) document.body.appendChild(bar);
+				} catch (e) { /* 兜底自己出错就不再兜 */ }
+			});
+		}
+
 		async function apply(ctx) {
+			installFatalBanner();
 			await ctx.remote.$mount(TYPERT_REMOTE);
 			// 样式注入（参照官方 client bundle 的 data-plugin-css 约定，幂等）
 			const tagId = "sage-mem/settings.css";

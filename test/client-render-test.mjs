@@ -4201,7 +4201,8 @@ async function main() {
     const portRow = rowOf(t2, '端点端口')
     ok(!!portRow, '找得到「端点端口」那一行')
     const portSave = all(portRow, (n) => n.type === 'button')[0]
-    if (portSave) click(portSave)
+    const portInput2 = all(portRow, (n) => n.type === 'input')[0]
+				if (portInput2 && typeof portInput2.props.onBlur === 'function') portInput2.props.onBlur()
     t2 = await rt2.settle(C2, {})
     ok(mem2.st.calls.filter((c) => c[0] === 'setSettings').length === before, '端口 80 在本地被拦下（没有打到宿主）', `setSettings 次数 ${before} → ${mem2.st.calls.filter((c) => c[0] === 'setSettings').length}`)
     ok(textOf(t2).indexOf('1024') >= 0, '给出「端口要填 1024–65535」的说明', textOf(t2).slice(0, 120))
@@ -4216,14 +4217,16 @@ async function main() {
     const pollRow = rowOf(t2, '轮询间隔')
     ok(!!pollRow, '找得到「轮询间隔」那一行')
     const pollSave = all(pollRow, (n) => n.type === 'button')[0]
-    if (pollSave) click(pollSave)
+    const pollInput2 = all(pollRow, (n) => n.type === 'input')[0]
+				if (pollInput2 && typeof pollInput2.props.onBlur === 'function') pollInput2.props.onBlur()
     t2 = await rt2.settle(C2, {})
     ok(mem2.st.calls.filter((c) => c[0] === 'setSettings').length === before2, '轮询 5 秒在本地被拦下')
     ok(textOf(t2).indexOf('15') >= 0, '给出「轮询间隔要填 15–600」的说明', textOf(t2).slice(0, 120))
     pollInput.props.onChange({ target: { value: '120' } })
     t2 = await rt2.settle(C2, {})
     const pollSave2 = all(rowOf(t2, '轮询间隔'), (n) => n.type === 'button')[0]
-    if (pollSave2) click(pollSave2)
+    const pollInput3 = all(rowOf(t2, '轮询间隔'), (n) => n.type === 'input')[0]
+				if (pollInput3 && typeof pollInput3.props.onBlur === 'function') pollInput3.props.onBlur()
     t2 = await rt2.settle(C2, {})
     const pollCall = mem2.st.calls.filter((c) => c[0] === 'setSettings').pop()
     ok(!!pollCall && pollCall[1].external && pollCall[1].external.pollSeconds === 120, '合法间隔写进 external.pollSeconds', JSON.stringify(pollCall && pollCall[1]))

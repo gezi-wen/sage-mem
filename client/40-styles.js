@@ -1,5 +1,8 @@
 		const CSS = [
-			".smem-root{display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary);max-width:760px;}",
+			// ── 动效基线（2.29.0）──
+			// 时长与缓动只在这里定一次：交互反馈 120–160ms、只动颜色/transform/opacity。
+			// 不做自动播放入场（那是「AI 做的页面」最强的信号），也不动 width/height/top/left。
+			".smem-root{display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.55;color:var(--dsw-alias-label-primary);max-width:760px;--smem-dur-fast:120ms;--smem-dur:160ms;--smem-dur-slow:220ms;--smem-ease:cubic-bezier(.2,0,0,1);}",
 			// 2.5.0：一屏两张卡（自动整理 = 做梦 + 归档；库健康 = 冲突 + 体检）。
 			// `.smem-root` 本身是 gap 12 的列，但这两张卡中间有标题层级差，间距给大一点。
 			".smem-stack{display:flex;flex-direction:column;gap:18px;}",
@@ -28,17 +31,30 @@
 			".smem-taglist{display:flex;gap:4px;flex-wrap:wrap;}",
 			".smem-tag{font-size:11px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2));border-radius:5px;padding:1px 6px;white-space:nowrap;}",
 			".smem-search{flex:1;min-width:160px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:inherit;padding:5px 10px;font-size:12px;outline:none;font-family:inherit;}",
-			".smem-search:focus{border-color:var(--dsw-alias-brand-primary,#4d76e6);}",
-			".smem-btn{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 12px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap;}",
-			".smem-btn:hover{border-color:var(--dsw-alias-brand-primary,#4d76e6);color:var(--dsw-alias-brand-primary,#4d76e6);}",
-			".smem-btn:disabled{opacity:.5;cursor:default;}",
-			".smem-btn-primary{background:var(--dsw-alias-brand-primary,#4d76e6);border-color:var(--dsw-alias-brand-primary,#4d76e6);color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base,#10131a));}",
-			".smem-btn-primary:hover{color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base,#10131a));opacity:.88;}",
+			".smem-search:focus{border-color:var(--dsw-alias-brand-primary);}",
+			// ── 按钮三态（2.29.0 重做）──
+			// 旧版 hover 改的是 `color: brand-primary` —— 而深色主题下 brand 就是近白，
+			// 与默认文字色几乎相同，于是「hover 一点反应都没有」（审计 P0-3 / P2-2）。
+			// 现在 hover 动**背景**（宿主的 interactive-bg-hover 自带浅/深两版），按下给 1px 下沉。
+			".smem-btn{border:1px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);border-radius:8px;padding:4px 12px;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap;transition:background-color var(--smem-dur-fast) var(--smem-ease),border-color var(--smem-dur-fast) var(--smem-ease),color var(--smem-dur-fast) var(--smem-ease),transform var(--smem-dur-fast) var(--smem-ease);}",
+			".smem-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3);}",
+			".smem-btn:active:not(:disabled){transform:translateY(.5px);}",
+			".smem-btn:focus-visible{outline:2px solid var(--dsw-alias-border-selected);outline-offset:2px;}",
+			".smem-btn:disabled{opacity:.45;cursor:not-allowed;}",
+			// 紧凑尺寸 + 无框变体（2.29.0）：卡片里四个操作如果都给边框，一行会冒出四个方框，
+			// 层级全平。现在「编辑」保留边框，锁定/归档/删除用无框变体，只靠文字与 hover 提示。
+			".smem-btn-xs{padding:2px 8px;font-size:11.5px;border-radius:6px;}",
+			".smem-btn.smem-btn-plain{border-color:transparent;background:transparent;}",
+			".smem-btn-primary{background:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary-foreground,var(--dsw-alias-bg-base,#10131a));}",
+			".smem-btn-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-brand-primary));border-color:var(--dsw-alias-button-primary-hover,var(--dsw-alias-brand-primary));}",
 			".smem-btn-danger-ghost{color:var(--dsw-alias-state-error-primary,#ef4444);border-color:var(--dsw-alias-border-l2);}",
-			".smem-btn-danger{background:var(--dsw-alias-state-error-primary,#dc2626);border-color:var(--dsw-alias-state-error-primary,#dc2626);color:#fff;}",
-			".smem-btn-danger:hover{color:#fff;opacity:.9;}",
+			".smem-btn-danger-ghost:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 12%,transparent);border-color:var(--dsw-alias-state-error-primary,#ef4444);}",
+			".smem-btn-danger{background:var(--dsw-alias-state-error-primary,#dc2626);border-color:var(--dsw-alias-state-error-primary,#dc2626);color:var(--dsw-static-neutral-bluish-00,#fff);}",
+			".smem-btn-danger:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 86%,#000);}",
 			".smem-list{display:flex;flex-direction:column;gap:10px;}",
-			".smem-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px 12px;display:flex;flex-direction:column;gap:6px;}",
+			".smem-card{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px 12px;display:flex;flex-direction:column;gap:6px;transition:border-color var(--smem-dur-fast) var(--smem-ease),background-color var(--smem-dur-fast) var(--smem-ease);}",
+			// 卡片要有 hover 反馈：旧版边框 1.19:1，鼠标扫过去完全看不出「这是可以操作的区域」（审计 P2-2）。
+			".smem-card:hover{border-color:var(--dsw-alias-border-l3);}",
 			".smem-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
 			".smem-card-title{font-weight:600;flex:1;min-width:120px;overflow-wrap:anywhere;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}",
 			".smem-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:1px 6px;white-space:nowrap;}",
@@ -70,7 +86,7 @@
 			// 抽屉方案能成立的前提（否则三个能力就退回「藏起来」了）。
 			".smem-drawer{position:relative;flex:none;}",
 			".smem-drawer-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:6;min-width:236px;max-width:min(320px,calc(100vw - 24px));background:var(--dsw-alias-bg-base);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.10);padding:6px;display:flex;flex-direction:column;gap:2px;}",
-			".smem-drawer-item{display:flex;align-items:center;gap:8px;border:0;background:transparent;font-family:inherit;font-size:12.5px;color:var(--dsw-alias-label-primary);text-align:left;padding:6px 8px;border-radius:8px;cursor:pointer;}",
+			".smem-drawer-item{display:flex;align-items:center;gap:8px;border:0;background:transparent;transition:background-color 120ms cubic-bezier(.2,0,0,1);font-family:inherit;font-size:12.5px;color:var(--dsw-alias-label-primary);text-align:left;padding:6px 8px;border-radius:8px;cursor:pointer;}",
 			".smem-drawer-item:hover{background:var(--dsw-alias-bg-layer-2);}",
 			'.smem-drawer-item[data-on="1"]{background:var(--dsw-alias-bg-layer-2);font-weight:600;}',
 			".smem-drawer-item .smem-status{margin-left:auto;}",
@@ -81,7 +97,7 @@
 			".smem-dbg-time{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);font-size:12px;}",
 			".smem-dbg-sess{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--dsw-alias-label-secondary);}",
 			".smem-dbg-out{font-size:12px;font-weight:600;}",
-			".smem-dbg-ok{color:var(--dsw-alias-brand-primary,#4d76e6);}",
+			".smem-dbg-ok{color:var(--dsw-alias-brand-primary);}",
 			".smem-dbg-warn{color:var(--dsw-alias-state-warn-primary,#d97706);}",
 			".smem-dbg-dim{color:var(--dsw-alias-label-secondary);}",
 			".smem-dbg-query{font-size:12.5px;color:var(--dsw-alias-label-primary);white-space:pre-wrap;overflow-wrap:anywhere;}",
@@ -148,8 +164,8 @@
 			// 遮罩压暗全屏并**吃掉**背景的点击；卡片居中，键盘焦点被 Tab 圈不住时
 			// 至少还有 Esc / 点遮罩 / 取消三条出口（Esc 由调用方的 effect 挂）。
 			".smem-modal-host{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;}",
-			".smem-modal-scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);animation:smem-fade 220ms cubic-bezier(.2,0,0,1);}",
-			".smem-modal{position:relative;width:min(460px,92vw);max-height:calc(100vh - 48px);overflow:auto;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.34);animation:smem-pop 220ms cubic-bezier(.2,0,0,1);}",
+			".smem-modal-scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);animation:smem-fade 160ms cubic-bezier(.2,0,0,1);}",
+			".smem-modal{position:relative;width:min(460px,92vw);max-height:calc(100vh - 48px);overflow:auto;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.34);animation:smem-pop 160ms cubic-bezier(.2,0,0,1);}",
 			"@keyframes smem-pop{from{opacity:0;transform:translateY(6px) scale(.985);}to{opacity:1;transform:none;}}",
 			".smem-modal-title{font-weight:600;font-size:13.5px;margin-bottom:8px;}",
 			".smem-modal-body{font-size:12.5px;line-height:1.65;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;}",
@@ -170,10 +186,10 @@
 			// 抽屉从右侧滑入，遮罩自带淡入。两处都用 `animation` 而不是 transition：mount 即播，
 			// 不依赖二次渲染（页面不可见时 rAF 不触发）。
 			".smem-drawer-host{position:fixed;inset:0;z-index:40;display:flex;justify-content:flex-end;}",
-			".smem-drawer-scrim{position:absolute;inset:0;background:rgba(0,0,0,.42);animation:smem-fade 220ms cubic-bezier(.2,0,0,1);}",
+			".smem-drawer-scrim{position:absolute;inset:0;background:rgba(0,0,0,.42);animation:smem-fade 160ms cubic-bezier(.2,0,0,1);}",
 			"@keyframes smem-fade{from{opacity:0;}to{opacity:1;}}",
 			"@keyframes smem-slide{from{transform:translateX(100%);}to{transform:none;}}",
-			".smem-drawer-panel{position:relative;display:flex;flex-direction:column;width:min(560px,94vw);height:100%;background:var(--dsw-alias-bg-layer-1);border-left:1px solid var(--dsw-alias-border-l2);box-shadow:-18px 0 42px rgba(0,0,0,.28);animation:smem-slide 220ms cubic-bezier(.2,0,0,1);}",
+			".smem-drawer-panel{position:relative;display:flex;flex-direction:column;width:min(560px,94vw);height:100%;background:var(--dsw-alias-bg-layer-1);border-left:1px solid var(--dsw-alias-border-l2);box-shadow:-18px 0 42px rgba(0,0,0,.28);animation:smem-slide 160ms cubic-bezier(.2,0,0,1);}",
 			".smem-drawer-head{display:flex;align-items:flex-start;gap:10px;padding:14px 16px;border-bottom:1px solid var(--dsw-alias-border-l2);}",
 			".smem-drawer-title{font-weight:600;font-size:13.5px;}",
 			".smem-drawer-x{margin-left:auto;flex:none;width:26px;height:26px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);font-size:15px;line-height:1;font-family:inherit;cursor:pointer;}",
@@ -183,12 +199,15 @@
 			"@media (prefers-reduced-motion:reduce){.smem-drawer-scrim,.smem-drawer-panel{animation:none;}}",
 			".smem-label{font-size:12px;color:var(--dsw-alias-label-secondary);}",
 			".smem-input,.smem-textarea{width:100%;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);color:inherit;padding:6px 10px;font-size:13px;outline:none;font-family:inherit;}",
-			".smem-input:focus,.smem-textarea:focus{border-color:var(--dsw-alias-brand-primary,#4d76e6);}",
+			".smem-input:focus,.smem-textarea:focus{border-color:var(--dsw-alias-border-l4);outline:none;}",
 			".smem-textarea{resize:vertical;min-height:72px;}",
 			".smem-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}",
-			".smem-chip{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:999px;padding:3px 12px;font-size:12px;cursor:pointer;font-family:inherit;}",
-			".smem-chip:hover{border-color:var(--dsw-alias-border-l2);}",
-			'.smem-chip[data-on="1"]{border-color:var(--dsw-alias-brand-primary,#4d76e6);color:var(--dsw-alias-brand-primary,#4d76e6);}',
+			".smem-chip{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:999px;padding:3px 12px;font-size:12px;cursor:pointer;font-family:inherit;transition:background .16s ease-out,border-color .16s ease-out,color .16s ease-out;}",
+			".smem-chip:hover{border-color:var(--dsw-alias-border-l3);background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.04));}",
+			// 选中态（2.29.0）：从「只改边框与文字色」改成**淡蓝填充 + 蓝边 + 主文字**。
+			// 旧写法在深色主题下几乎看不出差别 —— 用户点了 chip 以为没生效（2026-12-04）。
+			'.smem-chip[data-on="1"]{border-color:var(--dsw-static-blue-450,#4d93f8);background:color-mix(in srgb,var(--dsw-static-blue-450,#4d93f8) 18%,transparent);color:var(--dsw-alias-label-primary);font-weight:510;}',
+			'.smem-chip[data-on="1"]:hover{background:color-mix(in srgb,var(--dsw-static-blue-450,#4d93f8) 26%,transparent);}',
 			".smem-chips{display:flex;gap:6px;flex-wrap:wrap;}",
 			// ── 模块卡头（2.5.0，D39）────────────────────────────────────────────
 			// 一屏两张模块卡，就必须看得出「这张卡到哪儿为止」——
@@ -226,12 +245,24 @@
 			".smem-autodream-sec{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px 12px;display:flex;flex-direction:column;gap:9px;}",
 			".smem-autodream-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;}",
 			".smem-autodream-key{font-size:12px;color:var(--dsw-alias-label-secondary);flex:none;min-width:78px;}",
-			".smem-switch{border:1px solid var(--dsw-alias-border-l2);background:transparent;border-radius:999px;width:38px;height:21px;position:relative;cursor:pointer;flex:none;padding:0;}",
-			'.smem-switch::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--dsw-alias-label-secondary);transition:left .15s,background .15s;}',
-			'.smem-switch[data-on="1"]{border-color:var(--dsw-alias-brand-primary,#4d76e6);background:var(--dsw-alias-brand-primary,#4d76e6);}',
-			'.smem-switch[data-on="1"]::after{left:19px;background:#fff;}',
+			/**
+			 * 开关（2.29.0 重做）。
+			 *
+			 * ⚠️ 滑块**不许写死 `#fff`**：宿主 `--dsw-alias-brand-primary` 在深色主题下是近白
+			 * `rgb(249,250,251)`，白底加白滑块 = 滑块消失，开关看起来「没打开」（2026-12-04 用户实测）。
+			 *
+			 * 现在轨道用宿主蓝（全页唯一彩色），滑块分两态：
+			 *   关闭 = 中灰（在深轨道上看得见）
+			 *   开启 = `--dsw-alias-bg-base`（深色下是深色、浅色下是白色，自动与轨道反色）
+			 */
+			".smem-switch{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2));border-radius:999px;width:38px;height:21px;position:relative;cursor:pointer;flex:none;padding:0;transition:background .16s ease-out,border-color .16s ease-out;}",
+			'.smem-switch::after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));transition:left .16s ease-out,background .16s ease-out;}',
+			".smem-switch:hover:not(:disabled){border-color:var(--dsw-alias-border-l3);}",
+			'.smem-switch[data-on="1"]{border-color:var(--dsw-static-blue-450,#4d93f8);background:var(--dsw-static-blue-450,#4d93f8);}',
+			'.smem-switch[data-on="1"]::after{left:calc(100% - 16px);background:var(--dsw-alias-bg-base,#fff);}',
+			".smem-switch:disabled{opacity:.45;cursor:not-allowed;}",
 			".smem-num{width:66px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);color:inherit;padding:4px 8px;font-size:12px;font-family:inherit;outline:none;}",
-			".smem-num:focus{border-color:var(--dsw-alias-brand-primary,#4d76e6);}",
+			".smem-num:focus{border-color:var(--dsw-alias-brand-primary);}",
 			".smem-status{font-size:12px;color:var(--dsw-alias-label-secondary);}",
 			".smem-autodream-note{font-size:11.5px;color:var(--dsw-alias-label-secondary);line-height:1.5;}",
 			// 2.7.1（Q04）：上限设置的诊断清单 —— 逐条列宿主的原话，缩进浅一点、行距紧一点。
@@ -241,7 +272,7 @@
 			".smem-autodream-list{display:flex;flex-direction:column;gap:6px;}",
 			".smem-report{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 9px;font-size:12px;cursor:pointer;background:transparent;color:inherit;text-align:left;font-family:inherit;}",
 			".smem-report:hover{border-color:var(--dsw-alias-border-l2);}",
-			'.smem-report[data-on="1"]{border-color:var(--dsw-alias-brand-primary,#4d76e6);}',
+			'.smem-report[data-on="1"]{border-color:var(--dsw-alias-brand-primary);}',
 			".smem-report-pre{max-height:320px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;background:var(--dsw-alias-bg-layer-2);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.6;}",
 			".smem-autodream-adv>summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);}",
 			".smem-autodream-adv>div{display:flex;flex-direction:column;gap:8px;padding-top:9px;}",
@@ -259,21 +290,21 @@
 			".smem-ad-rb{font-size:12px;line-height:1.5;overflow-wrap:anywhere;}",
 			".smem-ad-run{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 9px;background:transparent;color:inherit;text-align:left;font-family:inherit;font-size:12px;cursor:pointer;}",
 			".smem-ad-run:hover{border-color:var(--dsw-alias-border-l2);}",
-			'.smem-ad-run[data-on="1"]{border-color:var(--dsw-alias-brand-primary,#4d76e6);}',
+			'.smem-ad-run[data-on="1"]{border-color:var(--dsw-alias-brand-primary);}',
 			".smem-ad-md{max-height:360px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;background:var(--dsw-alias-bg-layer-2);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;line-height:1.6;}",
 			// ── 注入参数 / 保留名名单（自动做梦 tab）──
 			".smem-ad-warn{color:var(--dsw-alias-state-warn-primary,#d97706);}",
 			".smem-chip--fixed{opacity:.72;cursor:default;}",
 			".smem-chip-x{border:0;background:transparent;color:inherit;cursor:pointer;font-size:11px;font-family:inherit;padding:0 0 0 5px;}",
 			// ── 更新提示（有新版本才出现的一条窄横幅）──
-			".smem-update{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--dsw-alias-brand-primary,#4d76e6);border-radius:8px;padding:6px 10px;font-size:12px;background:var(--dsw-alias-bg-layer-1);}",
-			".smem-update-link{color:var(--dsw-alias-brand-primary,#4d76e6);text-decoration:underline;}",
+			".smem-update{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--dsw-alias-brand-primary);border-radius:8px;padding:6px 10px;font-size:12px;background:var(--dsw-alias-bg-layer-1);}",
+			".smem-update-link{color:var(--dsw-alias-brand-primary);text-decoration:underline;}",
 			".smem-update-x{margin-left:auto;border:0;background:transparent;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 2px;}",
 			// ── 1.5.1：筛选汇总行（有筛选才出现）──
 			".smem-filter-summary{width:100%;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);}",
 			".smem-sum-item{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;padding:1px 8px;}",
 			".smem-sum-x{border:0;background:transparent;color:inherit;cursor:pointer;font-size:12px;line-height:1;padding:0 0 0 2px;}",
-			".smem-sum-clear{border:0;background:transparent;color:var(--dsw-alias-brand-primary,#4d76e6);font-size:12px;font-family:inherit;cursor:pointer;padding:2px 4px;}",
+			".smem-sum-clear{border:0;background:transparent;color:var(--dsw-alias-brand-primary);font-size:12px;font-family:inherit;cursor:pointer;padding:2px 4px;}",
 			// ── 1.5.0：动作分组 / 长文 clamp / 空态骨架 / 窄窗口 ──
 			".smem-actions-sep{width:1px;height:16px;background:var(--dsw-alias-border-l2);margin:0 2px;align-self:center;}",
 			".smem-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}",
@@ -289,14 +320,14 @@
 			// 首次打开也播一次：在用户看来那就是切了一页（D39）。
 			"@keyframes smem-enter{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}",
 			"@keyframes smem-under{from{transform:scaleX(.35);opacity:0;}to{transform:scaleX(1);opacity:1;}}",
-			".smem-view{animation:smem-enter 220ms cubic-bezier(.2,0,0,1);}",
-			".smem-tab--on:after{animation:smem-under 220ms cubic-bezier(.2,0,0,1);}",
+			".smem-view{animation:smem-enter 160ms cubic-bezier(.2,0,0,1);}",
+			".smem-tab--on:after{animation:smem-under 160ms cubic-bezier(.2,0,0,1);}",
 			"@media (prefers-reduced-motion:reduce){.smem-view{animation:none;}.smem-tab--on:after{animation:none;}}",
 			// 窄窗口（≤420px）：头部带与筛选条各让一行，卡片动作允许换行、分隔符隐藏。
 			"@media (max-width:420px){.smem-root{gap:10px;}.smem-head{gap:6px;}.smem-head-actions{flex-wrap:wrap;}.smem-card-title{min-width:0;word-break:break-word;}.smem-actions{flex-wrap:wrap;}.smem-actions-sep{display:none;}.smem-num{width:56px;}.smem-search{min-width:100px;}}",
 			// ── 1.8.0：侧栏入口（设置开关 + 中央主区整页）──
 			".smem-check{display:flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer;user-select:none;}",
-			".smem-check input{margin:0;cursor:pointer;accent-color:var(--dsw-alias-brand-primary,#4d76e6);}",
+			".smem-check input{margin:0;cursor:pointer;accent-color:var(--dsw-alias-brand-primary);}",
 			".smem-page{display:flex;flex-direction:column;gap:10px;padding:14px 16px 18px;box-sizing:border-box;min-height:0;overflow:auto;}",
 			".smem-page-top{display:flex;align-items:center;}",
 			".smem-page-back{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-family:inherit;font-size:12.5px;line-height:1.4;padding:3px 6px 3px 2px;border-radius:6px;cursor:pointer;}",
@@ -306,8 +337,8 @@
 			// 2.7.0 起默认收起：收起时只露标题 + 当前状态，展开才是三选一。
 			".smem-plugin-card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:12px 14px;background:var(--dsw-alias-bg-layer-1,#fafbfc);box-sizing:border-box;}",
 			".smem-entry-summary{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:0;margin:0;font-family:inherit;text-align:left;cursor:pointer;color:inherit;}",
-			".smem-entry-summary:hover .smem-plugin-card-title{color:var(--dsw-alias-brand-primary,#4d76e6);}",
-			".smem-entry-summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4d76e6);outline-offset:3px;border-radius:6px;}",
+			".smem-entry-summary:hover .smem-plugin-card-title{color:var(--dsw-alias-brand-primary);}",
+			".smem-entry-summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:3px;border-radius:6px;}",
 			".smem-entry-chevron{flex:none;margin-left:auto;color:var(--dsw-alias-label-tertiary,#8b93a1);transition:transform 180ms cubic-bezier(.2,0,0,1);}",
 			".smem-entry-body{display:flex;flex-direction:column;gap:8px;padding-top:2px;}",
 			".smem-entry-opts{display:flex;flex-direction:column;gap:6px;}",
@@ -385,18 +416,18 @@
 			".smem-todo-count{font-size:11px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);}",
 			// 顶部统计条右侧的图标按钮（撤销 / 重做）：无边框、跟文字同色、栈空时半透明。
 			".smem-todo-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;padding:0;border:0;border-radius:6px;background:none;color:currentColor;cursor:pointer;}",
-			".smem-todo-icon-btn:hover:not(:disabled){background:var(--dsw-alias-bg-l2);}",
+			".smem-todo-icon-btn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);}",
 			".smem-todo-icon-btn:disabled{opacity:.35;cursor:default;}",
 			".smem-todo-list{display:flex;flex-direction:column;gap:6px;}",
 			".smem-todo-item{display:flex;gap:8px;align-items:flex-start;border-radius:8px;padding:4px 2px;}",
-			".smem-todo-item:hover{background:var(--dsw-alias-bg-l2);}",
+			".smem-todo-item:hover{background:var(--dsw-alias-bg-layer-2);}",
 			".smem-todo-box{flex:0 0 auto;width:16px;height:16px;margin-top:1px;border-radius:5px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:transparent;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;}",
 			".smem-todo-box-on{background:var(--dsw-alias-brand-primary,#3b82f6);border-color:transparent;color:#fff;}",
 			".smem-todo-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}",
 			".smem-todo-title{font-weight:600;overflow-wrap:anywhere;}",
 			".smem-todo-text{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;white-space:pre-wrap;}",
-			".smem-todo-ref{border-radius:4px;padding:0 3px;background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-secondary);font-size:11.5px;}",
-			".smem-todo-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;border-radius:4px;padding:0 3px;background:var(--dsw-alias-bg-l2);}",
+			".smem-todo-ref{border-radius:4px;padding:0 3px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11.5px;}",
+			".smem-todo-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;border-radius:4px;padding:0 3px;background:var(--dsw-alias-bg-layer-2);}",
 			".smem-todo-item-done .smem-todo-title{text-decoration:line-through;opacity:.6;}",
 			".smem-todo-item-done .smem-todo-text{opacity:.6;}",
 			".smem-todo-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}",
@@ -408,7 +439,7 @@
 			".smem-todo-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 0 2px;}",
 			".smem-todo-tools > span[data-spring]{flex:1;}",
 			".smem-todo-filter{border:1px solid transparent;border-radius:6px;padding:1px 6px;}",
-			".smem-todo-filter-on{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-primary);}",
+			".smem-todo-filter-on{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);}",
 			".smem-todo-depth{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--dsw-alias-label-secondary);}",
 			".smem-todo-depth-select{width:auto;padding:0 2px;font-size:11.5px;}",
 			// 「搬进流水」是待删除块的主动作（清空是丢弃、这条是留档），给品牌色。
@@ -430,9 +461,9 @@
 			// 2.25.0：「外部访问」逐条勾选清单 —— 只是一个带边框的滚动列表，
 			// 勾上的行用左侧强调条区分（不整行换底色，长列表里那样太吵）。
 			".smem-ext-list{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:6px 8px;}",
-			".smem-ext-row{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:6px;border-left:2px solid transparent;cursor:pointer;font-size:12.5px;}",
-			".smem-ext-row:hover{background:var(--dsw-alias-bg-l2,transparent);}",
-			'.smem-ext-row--on{border-left-color:var(--dsw-alias-brand-primary,#4d76e6);}',
+			".smem-ext-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;border-left:2px solid transparent;cursor:pointer;font-size:12.5px;transition:background-color var(--smem-dur-fast) var(--smem-ease),border-color var(--smem-dur-fast) var(--smem-ease);}",
+			".smem-ext-row:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));}",
+			'.smem-ext-row--on{border-left-color:var(--dsw-alias-brand-primary);}',
 			".smem-ext-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}",
 			// 2.26.0「外部来件」：一条提交一块，动作按钮靠右；徽标用颜色区分「可批准 / 需人工 / 冲突」。
 			'.smem-intake-list{display:flex;flex-direction:column;gap:8px;}',
@@ -441,13 +472,13 @@
 			'.smem-intake-src{font-weight:600;color:var(--dsw-alias-label-primary);}',
 			'.smem-intake-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;}',
 			'.smem-intake-badge{border:1px solid var(--dsw-alias-border-l2);border-radius:999px;padding:1px 8px;font-size:11px;color:var(--dsw-alias-label-secondary);}',
-			'.smem-intake-badge--create{border-color:var(--dsw-alias-brand-primary,#4d76e6);color:var(--dsw-alias-brand-primary,#4d76e6);}',
-			'.smem-intake-badge--conflict{border-color:var(--dsw-alias-static-red-600,#c62828);color:var(--dsw-alias-static-red-600,#c62828);}',
+			'.smem-intake-badge--create{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary);}',
+			'.smem-intake-badge--conflict{border-color:var(--dsw-static-red-600,#c62828);color:var(--dsw-static-red-600,#c62828);}',
 			'.smem-intake-why{font-size:11.5px;color:var(--dsw-alias-label-secondary);}',
 			'.smem-intake-excerpt{font-size:12px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;}',
 			'.smem-intake-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px;}',
 			'.smem-intake-reports{display:flex;flex-direction:column;gap:8px;margin-top:8px;}',
-			'.smem-intake-report{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-l2,transparent);font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;}',
+			'.smem-intake-report{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2,transparent);font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;}',
 		].join("\n");
 
   
