@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.27.1`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `2.28.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -646,6 +646,30 @@ Configure it in `settings.json`, or pass the values per call:
 The remote side runs a single `find … -exec sha256sum {} +`; transport uses the ssh you already have - no new resident process.
 
 The **baseline** lives in `<state root>/sync/base.json`, **local only, never synced**. Without it you can only compare two sides blindly, which cannot tell "I changed it" from "it was always different". Once the differences are handled, run with `updateBase: true` to record the current state as the new baseline.
+
+## Cross-device pull: fetch it in one ssh round trip (2.28.0)
+
+`memory_sync_pull` moves files where **one side changed and the other did not** into the local main library. It **defaults to a dry run** - omit `apply` and nothing is touched:
+
+```
+memory_sync_pull({})               // dry run: report only, no content fetched, no writes, baseline untouched
+memory_sync_pull({ apply: true })  // execute
+```
+
+| Class | What happens |
+|---|---|
+| remote new | created, plus one index line |
+| remote changed only | local original **backed up first**, then overwritten under a version guard |
+| both changed / both added with different content / locally deleted but remotely changed | **nothing is overwritten**: both bodies go into one conflict record, the remote body is kept in `<state root>/sync/incoming/` |
+| local new / remote deleted / local deleted / inconsistent | reported only - **deletion is never automated** |
+
+Three hard limits:
+
+- **At most 50 files per run.** When the local library is nearly empty every remote file classifies as "remote new", which amounts to a first full migration - use `scp -r` explicitly for that.
+- **Conflict items never advance the baseline.** Otherwise the next check would classify them as "local changed only" and the difference would become invisible. The cost is that the same conflict keeps being reported; the queue does not grow a duplicate (deduplicated by "is this the same conflict").
+- **Pulled files get a fresh mtime.** They just arrived from the other machine, so counting them as fresh is fair.
+
+Remote bodies are fetched in **a single ssh call** (`length line + raw bytes`, split by byte count), not one round trip per file - on a slow link that is the difference between "usable" and "timed out". Remote paths starting with `~` work as written.
 
 ## Configuration Reference
 

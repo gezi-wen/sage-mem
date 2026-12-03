@@ -153,15 +153,15 @@ group('2. ctx.inject 注册（宿主有 tools）')
   new MemoryGateway(ctx)
   ok(Array.isArray(ctx.injectedDeps) && ctx.injectedDeps.includes('tools'),
     '用 ctx.inject(["tools"], …) 挂子 fiber（不是 static inject）', JSON.stringify(ctx.injectedDeps))
-  ok(ctx.registered.length === 4, '注册了四个工具（2.27.0：多了 memory_sync_check）', String(ctx.registered.length))
+  ok(ctx.registered.length === 5, '注册了五个工具（2.28.0：多了 memory_sync_pull）', String(ctx.registered.length))
   // ⚠️ 下面这条的**名字**被 docs/1.0.0-contract.md 的 3.1 钉着（contract-binding-test 按名字找回断言）。
   // 2.10.1 多了第三个工具，但「两个检索工具都注册了」这句话仍然成立 —— 所以名字不改，
   // 判据拆成「两个检索工具都在」+ 下面另一条「集合正好是这三个」。
   const registeredNames = ctx.registered.map((d) => d.name)
   ok(registeredNames.includes('search_memory') && registeredNames.includes('read_memory'),
     '注册的正是 search_memory 与 read_memory', JSON.stringify(registeredNames))
-  ok(registeredNames.slice().sort().join(',') === 'memory_sync_check,read_memory,search_memory,trim_memory',
-    '注册的集合是 search_memory / read_memory / trim_memory / memory_sync_check 四个（不多不少）', JSON.stringify(registeredNames))
+  ok(registeredNames.slice().sort().join(',') === 'memory_sync_check,memory_sync_pull,read_memory,search_memory,trim_memory',
+    '注册的集合是 search_memory / read_memory / trim_memory / memory_sync_check / memory_sync_pull 五个（不多不少）', JSON.stringify(registeredNames))
   ok(ctx.warns.length === 0, '健康路径不刷警告', JSON.stringify(ctx.warns))
 }
 

@@ -135,12 +135,16 @@ group('5. buildRemoteCommand：转义与拒绝')
   const cmd = buildRemoteCommand('~/mem')
   ok(cmd.includes('sha256sum'), '用 sha256sum 算哈希')
   ok(cmd.includes("-maxdepth 1"), '只扫根目录')
-  ok(cmd.startsWith("cd '"), '路径被单引号包裹')
+  // 2026-12-03 真机踩到：`cd '~/mem'` 里单引号会**阻止** shell 展开 `~`，真机上直接
+  // 「没有那个文件或目录」。所以开头的 `~` 换成留在引号外的 `$HOME`。
+  ok(cmd.includes(`cd "$HOME"'/mem'`), '路径开头的 ~ 展开成引号外的 $HOME', cmd.split(' &&')[0])
+  ok(buildRemoteCommand('/abs/path').startsWith("cd '/abs/path'"), '绝对路径仍整体单引号包裹')
   ok(buildRemoteCommand("/a b/c").includes("'/a b/c'"), '含空格的路径整体加引号')
   const quoted = buildRemoteCommand("/it's/x")
   ok(quoted.includes(`'/it'\\''s/x'`), '路径里的单引号被正确断开', quoted.split(' &&')[0])
   ok((await rejects(async () => buildRemoteCommand(''))) !== null, '空路径抛错')
   ok((await rejects(async () => buildRemoteCommand('/a\nb'))) !== null, '含换行抛错')
+  ok((await rejects(async () => buildRemoteCommand('~someone/mem'))) !== null, '~用户 形式明确拒绝（不猜）')
 }
 
 // ── 6. 端到端：四类分类 + 一个字节都不写 ────────────────────────────

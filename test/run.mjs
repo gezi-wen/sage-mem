@@ -106,6 +106,8 @@ const SUITES = [
   // 2.27.0 跨设备只读检查 —— 三方比对（纯）→ 本地清单/基线（IO）→ 串起来的 wiring，三层各一份。
   'sync-policy-test.mjs',
   'sync-check-test.mjs',
+  // 2.28.0 跨设备拉取 —— 计划（纯）→ 远端正文（IO）→ 搬入/覆盖/留两份/基线（wiring）。
+  'sync-pull-test.mjs',
   // 守卫放最后：它检查的是「上面这份名单完不完整」。
   'suite-registry-test.mjs',
   'checkpoint-test.mjs',
