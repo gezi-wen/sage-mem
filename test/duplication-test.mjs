@@ -85,6 +85,75 @@ group('3. lib/ 根目录只剩组合根与再导出层')
     'lib/ 根只有 index / autodream / settings / update / typert.host（client.js 是构建产物已排除）', root.join(','))
 }
 
+/**
+ * 从一份**已剥注释**的源码里抠出所有具名函数体（按大括号配对）。
+ *
+ * 只用于「两个函数是不是逐字相同」这一件事，所以不追求完整解析：
+ * 字符串里出现大括号会让配对偏，偏了的结果是**漏报**（拿不到干净的函数体就被长度阈值挡掉），
+ * 不会误报 —— 这个方向是刻意的。
+ */
+function extractFns(src) {
+  const out = []
+  const re = /function\s+([A-Za-z0-9_$]+)\s*\(/g
+  let m
+  while ((m = re.exec(src)) !== null) {
+    const open = src.indexOf('{', m.index)
+    if (open < 0) continue
+    let depth = 0
+    let i = open
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++
+      else if (src[i] === '}') { depth--; if (depth === 0) break }
+    }
+    if (depth !== 0) continue
+    out.push({ name: m[1], body: src.slice(open, i + 1) })
+  }
+  return out
+}
+
+/** 两个**不同文件**里出现逐字相同的函数体 → 返回人类可读的对照串。 */
+function findCrossFileDups(shards) {
+  const seen = new Map()
+  const dups = []
+  for (const s of shards) {
+    for (const fn of extractFns(s.src)) {
+      const key = fn.body.replace(/\s+/g, '')
+      // 太短的函数天然长得一样（`return false`、`return null`），不参与比较。
+      if (key.length < 160) continue
+      const prev = seen.get(key)
+      if (!prev) seen.set(key, { file: s.rel, name: fn.name })
+      else if (prev.file !== s.rel) dups.push(`${prev.file}:${prev.name} ≡ ${s.rel}:${fn.name}`)
+    }
+  }
+  return dups
+}
+group('3.5 client 分片之间没有逐字相同的函数（2026-12-04 新增）')
+{
+  // 为什么这条要单独存在：client 分片拼成**同一个作用域**，复制粘贴一份函数就能跑，
+  // 什么都不会红。2026-12-04 的 `parseTagsOf`（`parseTagInput` 的复制品）就是这么活下来的，
+  // 直到它漏掉 `tags` 维度造成「界面显示未勾、后端照导」才被发现。
+  //
+  // 判据是**逐字相同**（去掉空白后比较），不是相似 —— 相似的那类（星图的 `parseInline` 与
+  // 待办看板的 `todoInline`）是 StarmapRuntime 的 IIFE 墙逼出来的，报出来也没法改，会变成噪音。
+  const CLIENT = new URL('../client/', import.meta.url)
+  const shards = readdirSync(CLIENT, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.js'))
+    .map((e) => ({ rel: e.name, src: strip(readFileSync(new URL(e.name, CLIENT), 'utf8')) }))
+  const dups = findCrossFileDups(shards)
+
+  ok(dups.length === 0, 'client 分片之间没有逐字相同的函数（复制粘贴会在这里红）', dups.join('; '))
+  ok(shards.length >= 20, `扫到的分片数合理（${shards.length}）`)
+  // 反向对照：判据自己得能抓到一份复制品。
+  const fake = extractFns('function alpha(a, b) { const x = a + b; const y = x * 2; const z = y - 1; return z + a + b + x + y }')
+  ok(fake.length === 1 && fake[0].name === 'alpha', '【反向对照】函数提取器能抠出函数体', String(fake.length))
+  // 判据本身也得能抓到一份复制品：同一份函数体出现在两个"文件"里 → 必须命中。
+  const twin = `function alpha(a, b) { const x = a + b * 2; const y = x * 3 - a; const z = y / (b || 1) + 7; const w = [x, y, z].reduce(function (p, q) { return p + q }, 0); const v = Object.keys({ a: 1, b: 2 }).map(function (k) { return k + x + y }); return w + v.join('') + a + b + x + y + z }`
+  const hit = findCrossFileDups([{ rel: 'a.js', src: twin }, { rel: 'b.js', src: twin }])
+  ok(hit.length === 1 && hit[0].startsWith('a.js:alpha'), '【反向对照】两个文件里同一份函数 → 判据命中', hit.join(','))
+  const self = findCrossFileDups([{ rel: 'a.js', src: twin + twin }])
+  ok(self.length === 0, '【反向对照】同一个文件里调用两次不算（只比跨文件）', self.join(','))
+}
+
 group('4. 【反向对照】判据本身会红')
 {
   const fake = [

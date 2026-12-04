@@ -4264,6 +4264,10 @@ async function main() {
     // ⑤c 按名字搜索并加入（2.29.0）：输入框在；空查询不铺开列表
 		const findInput = all(t2, (n) => n.type === 'input' && String((n.props && n.props.type) || '') === 'search')[0]
 		ok(!!findInput, '有「按名字搜索并加入」的输入框')
+
+  // 2.31.0：接入片段 —— MCP 推不进对方上下文，能做的「被动」只有 instructions 与贴规则文件。
+  const guideBtn = all(tree, (n) => n.type === 'button' && textOf(n).indexOf('复制接入片段') >= 0)[0]
+  ok(!!guideBtn, '有「复制接入片段」按钮（贴进别的 agent 的规则文件）')
 		ok(findInput && String(findInput.props.value || '') === '', '空查询时不铺开列表')
 
 		// ⑥ 整屏只读：勾选与开关不该碰任何记忆文件

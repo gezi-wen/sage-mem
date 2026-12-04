@@ -44,6 +44,8 @@ export const CLIENT_PARTS = [
   'client/66-initial-guide.js', // 2.12.0：初始记忆提示词的正文（唯一真相源，纯字符串组装）
   'client/67-initial-guide-card.js', // 2.12.0：上面那段提示词的卡片（展开 / 复制 / 下载 / 复制提醒）
   'client/68-external-settings.js', // 2.25.0：「外部访问」一屏（白名单 + 逐条勾选 + 只读端点状态）
+  'client/69-ext-guide.js', // 2.31.0：接入片段（贴进别的 agent 的规则文件）
+  'client/69-ext-intake.js', // 2.30.0：外部来件（写侧）—— 2.30.0 从 68 拆出：读侧与写侧本来就是两件事
   'client/72-files-view.js', // 1.5.3：文件列表这一屏（纯渲染，状态在上层）
   'client/74-filter-bar.js', // 1.5.2：筛选条（只吃 props，语义在 Section）
   'client/70-memory-panel.js', // 记忆管理 Section：文件列表 / 筛选 / 归档 / 工具面板 / tab

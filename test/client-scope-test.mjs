@@ -128,6 +128,28 @@ group('5. 每个作用域内的顶层声明不许重名（2026-11-03：原 14 �
   ok(crossHits.length === 0, '【反向对照】跨作用域同名（CSS）不报')
 }
 
+group('5.1 StarmapRuntime 的对外出口只有一个（2026-12-04 新增）')
+{
+  // `10..13` 是**唯一一个**真正的作用域墙：它们在一个 IIFE 里，外面看不见里面的任何东西。
+  // 别的分片之间只是拼接顺序不同、同属一个 factory，互相能看见 —— 所以「跨分片复用危险」
+  // 这个说法只对这一堵墙成立（2026-12-04 曾把一次白屏错误归因成「分片间作用域」，已更正）。
+  //
+  // 这条判据守的是出口面：IIFE 只许 `return { StarMap }`。多导出一样东西不会立刻出错，
+  // 但它意味着有人开始把星图的内部当作公共 API —— 那才是耦合的起点。
+  const panelKey = [...SOURCES.keys()].find((k) => k.endsWith('13-starmap-panel.js'))
+  const tail = panelKey ? SOURCES.get(panelKey) : ''
+  const at = tail.lastIndexOf('return {')
+  const m = at >= 0 ? tail.slice(at).match(/^return\s*\{([^}]*)\}/) : null
+  ok(!!m, '13 分片末尾能找到 IIFE 的 return')
+  const exported = m ? m[1].split(',').map((s) => s.split(':')[0].trim()).filter(Boolean).sort() : []
+  ok(JSON.stringify(exported) === JSON.stringify(['StarMap']), 'IIFE 只导出 StarMap（多导出一个 = 有人在拿内部当 API）', exported.join(','))
+  // 反向对照：出口面一变，判据必须红。
+  const wide = '{ StarMap: StarMap, utils: helpers }'
+  const m2 = wide.match(/return\s*\{([^}]*)\}\s*;?\s*$/) || wide.match(/\{([^}]*)\}/)
+  const exported2 = m2 ? m2[1].split(',').map((s) => s.split(':')[0].trim()).filter(Boolean).sort() : []
+  ok(JSON.stringify(exported2) !== JSON.stringify(['StarMap']), '【反向对照】多导出一样东西 → 判据报红', exported2.join(','))
+}
+
 group('6. 体检分类表只许一处（2.6.0：面板分节与「复制修复提示词」共用）')
 {
   // 这张表描述的是「体检有哪些类、每类怎么渲染一行」。面板（50）与提示词（56）各抄一份，
