@@ -7,6 +7,91 @@
 
 ---
 
+## 2.33.1
+
+**主题：一次技术债清扫 —— 把「已经坏了但没人发现」的地方修好。**
+
+版本判定：2.33.1（PATCH）｜理由：**零新增对外面**（无新工具 / 新参数 / 新 remote / 新设置项 / 新界面元素），全部是修复 + 纯搬迁 + 补守卫 + 对齐文档｜护栏：运行时源文件 12 个、有效改动约 400 行，**超 PATCH 护栏 3 倍，这是有意的例外**（见文末「为什么合成一版」）。
+
+这一版不是「一天里随手攒的补丁」，而是**先做了六路并行审计、再按清单修的**。审计覆盖 host 侧 99 个模块、client 侧 29 个分片、113 个测试套件、构建与发布面、文档与路线图，以及那条「代码改了但界面还是旧文案」的红带。
+
+### 行为变更
+
+**一、深色主题下三处「看起来没坏、其实整条失效」的样式**
+
+- **待办看板的勾选框在深色主题下是白底白勾**（`✓` 对比只有 1.02:1，等于没勾）。根因是勾选态写死 `color:#fff`，而 `--dsw-alias-brand-primary` 是**反色语义**（深色下是近白 `rgb(249,250,251)`）。改用 `--dsw-alias-label-primary-foreground`（深色下近黑、浅色下白，自动与 brand 反色）。**这与 2.29.0 修的开关「白底白滑块」是同一个根因 —— 那次只清了开关，漏了勾选框。**
+- **「待删除块」的红边框 / 红标题 / 红按钮一直是灰的**。四处写了 `--dsw-alias-state-danger-primary`，而宿主 state 族里叫 **`error`** 不是 `danger`（宿主 token 清单：business / done / error / idle / success / warn）。写错的 token 不报错、只是整条声明失效。
+- **待办看板顶部吸顶条的背景是透明的**，滚起来正文从字后面穿过去。`--dsw-alias-bg-l1` 宿主从未定义，正确名是 `bg-layer-1`。
+
+顺带清掉三处「两条同名规则互相覆盖」：`.smem-empty`（1.5.0 写左对齐、2.32.0 写居中，**后者从未生效过**，现在合成一条并统一居中）、`.smem-num`（`width:88px` 被后面的 `66px` 整条覆盖，删死的那条）、`.smem-todo-mini`（它的 `background:none;border:0;padding:0` 把待办卡里「保存」主按钮的外观整条抹掉，按钮退化成一行字；现在 reset 收窄，并补上 `.smem-link` —— 那个类**被 4 处引用但从来没定义过**）。
+
+**二、桌面版那条红带：代码早就改了，界面上还是旧文案**
+
+- 如果你在桌面版顶部见过「sage-mem 面板渲染失败：ResizeObserver loop…」，那是 **2.30.0 的闭包一直挂在 `window` 上**。DSH 的 client-hmr 是**模块热替换**（不重载页面），而兜底红带原实现用 `window.__smemFatalHooked` 布尔守卫「只挂一次」——新模块再 `apply()` 时直接 `return`，旧监听器留着。2.33.0 换了文案也没用，因为跑的根本不是它。
+- 现在把 handler 存进 `window.__smemFatalHandler`，**先摘旧的再挂新的**，并顺手摘掉旧版留下的红带。
+- 处置建议也改了：「刷新页面可重试」在桌面版是**错的** —— Electron 主进程只在启动时收集一次注入表，插件刚更新过时刷新反而可能拉不到旧批次的 bundle，让整批插件加载失败。改成「关掉并重开 DSH 可重试」。
+
+**三、两处「静默失败」改成「失败必须出声」**
+
+- **用户声明的保护名单会在文件坏掉时整份消失，而且不留痕迹**。`reserved.json` 坏一个字节 → `readReservedFile()` 的 `catch` 直接 `return []` → `writeFile` / `deleteFile` / 自动整理的保护判据全部照常放行。现在：ENOENT 仍当正常（没设过），**坏文件 / 非数组 / 含非法项一律进诊断并上屏**，能用的那部分照常生效。同一形状在 `memory/lock.js` 早已改成 fail-closed，这里只修了一半。
+- **待办看板「某个检查点坏了」这条信息从 2.15.2 起就没打出来过**。`warnLog(ctx, msg, sessionId)` 是三个参数，两处只传了一个字符串 → `ctx` 收到消息、`msg` 是 `undefined`，日志里永远是 `sage-mem: undefined`。
+
+**四、两处传输契约错配（会静默吃掉数据）**
+
+- **`setSettings({ sync })` 永远存不进去**。`lib/settings.js` 的写侧明确处理 `p.sync`，但 `lib/typert/schemas.js` 的 patch schema 从 2.27.0 起就没声明它 —— zod 对未声明键是**剥掉**不是拒绝，于是 `p.sync` 恒为 `undefined`，最后被判成 `empty patch`（报错说「没改任何东西」，而真因是「同步设置存不进去」）。result 侧同样缺 `sync` / `syncDiagnostics`。两侧都已补齐，逐字段对齐 `resolveSync()` 的真实返回。
+- **`intakeReject` 的拒绝理由被砍到 80 字**，而业务侧按 1000 字设计（`intake/policy.js` 就是 `slice(0,1000)`）。那个参数 `typeSymbol` 写的是 `SubReason`，schema 却挂了 `subIdSchema`（max 80）。真正的 `subReasonSchema`（max 1000）存在但**此前零引用**。
+
+### 不变
+
+- 记忆文件格式、工具名与参数、MCP 协议面、设置项语义：**一个字节没动**。
+- 44 条 typert invocation 与 44 处 `sourceLocation: lib/index.js:1:1`：未动（`structure-test` 第 4 组守着）。
+- 用户可见的交互流程不变；没有新增按钮、没有改文案口径（只改了那句错误建议）。
+
+### 结构（不改变行为）
+
+- **组合根 `lib/index.js`：987 → 868 行，本地 import 20 → 17 条**。上一版它已顶到两条硬线（1000 行 / 20 条），下一个功能想加任何东西都会直接撞线。这次删掉 2 条整条零引用的 import（7 个符号），并把四段整段搬进**已有模块**：`deleteFile` → `memory/write-protocol.js`、`listArchived` → `memory/archive.js`、`archiveCandidates` → `memory/access.js`、`setLocked` → `memory/lock.js`、`__testables` 的内容物 → 新建的 `memory/testables.js`（`index.js` 保留导出名，只搬内容）。
+  - `listArchived` 落 `archive.js` 而不是 `scan.js`：它唯一的外部符号 `archivedRevisionOf` 在 `archive.js`，而 `archive.js` 已经 import 了 `scan.js` —— 挂 `scan.js` 会造出 `scan ↔ archive` 模块环。
+  - 现在 `lib/` 最大文件不是组合根了，是 `autodream/tools.js`（940/1160）。
+
+### 新增测试与守卫
+
+- **界面快照从 3 屏扩到 19 屏**。原来只守 `files-list` / `autodream-settings` / `audit`，其余 14 屏结构改了没有任何守卫会发现。更重要的是**「外部访问」与「待办看板」当时连屏定义都没有** —— 不是没进守名单，是压根没被拍过。现在补了这两屏（打开态夹具，关闭态的空壳看不出排布），并把守名单改成**从 manifest 派生 + 8 屏显式点名 + 反向孤儿检查**（基线里有、manifest 里没有 → 红）。
+- **三处「选择器找不到 → 断言恒过」的真空断言补了正向判据**。历史同形已经犯过一次（`rowChecked(rowOfName(...))`）。每处都做了「改坏 → 红、改回 → 绿」的对照，证明新判据真的会红。
+- **8 条 `ok(true)` 逐条处置**：4 条改 `skip()`（不计 PASS，与仓库既有惯例一致）、3 条改真断言、1 条保留并在紧邻注释里说明「为什么它只能是恒真」（没接住 error 的后果是进程当场死，这一行执行不到，真正的红是汇总行缺席）。其中 `review-211-q17` 那对最有意思：同一 `if/else` 的两个分支各 `ok(true)`，**无论跑在哪平台，永远有一条是空的**。
+- **`.release-notes.md` 加了版本守卫**。它是 GitHub Release 正文的唯一来源，此前**零守卫** —— `v2.33.0` 这个 tag 里的第一节还是 `## 2.32.0`（2.33.0 的发布提交没碰这个文件），下次从 tag 取模板会取到上一版文案。
+- 修了 `client-render-test.mjs` 内联迷你 react 的**假 `useMemo`/`useCallback`**（`(fn) => fn`，等于没记）：它让依赖它的 effect 每轮都重跑，`settle` 永远不收敛，待办看板因此**根本拍不出来**。补齐后既有的三屏哈希一个字节没变，证明只让该收敛的收敛了。
+
+### 文档
+
+- **`docs/status.md` 删掉「唯一锚点」这个自我定位，改成「发版流程的一环」**。它此前同时满足三个不该留的条件：自称权威、**全仓库引用数 0**、内容停在 2.28.0（落后 6 版）。现在顶部是一条可执行的规矩：「每次 `git tag` 之前，把 `npm view` / `git tag` / 两端装机现查一遍，改对这张表再发」。
+- **`docs/roadmap.md` 补上 2.29.0 – 2.33.0 六个小节**（此前断档六版），修正三处会误导下一次决策的陈旧数字，并给 3.0.0 段**加注**（D61：历史条目只许加注、不许改写）。
+- **README 双语**：目录补 6 节（最近六个功能章节全在目录外）、新增「接入片段」一节（2.31.0 已发但 README 一字未提）、修正一个事实错误（待办看板写「2.11.0 起」，而 **`v2.11.0` 不存在**，tag 从 v2.10.2 直跳 v2.11.1）。
+
+### 实测
+
+- 全量 **6538 passed / 0 failed**（113 套件 + 1 个新套件，约 110 秒）。基线是 6473。
+- `structure-test` 40 passed：`index.js` 868/1000、构造函数 39/60、`lib/` 单文件最大 940/1160、import 17/20、44 条 invocation 与 `sourceLocation` 全在。
+- `client-render-test` 685（原 679）、`client-snapshot-test` 32（原 6，19 屏）、`doc-consistency-test` 55、`release-test` 35（原 33）。
+
+### 已知未做（写在这里，免得下次重开）
+
+- **`docs/images/*.png` 13 张图落后三轮 UI 改版**（最后一次提交 2026-11-22，而 2.29.0 / 2.32.0 / 本版都改过界面）。重做要跑 `npm run images`，属独立一次动作。
+- **`lib/memory/scan.js` 等工作树里有 CRLF/LF 混用**（`.gitattributes` 是 `* text=auto eol=lf`）。已顺手统一 `test/archive-test.mjs` 一处，其余留待 `git add --renormalize .` 一次性处理 —— 那会产生一个纯行尾的巨大 diff，不适合混进本版。
+- **`package.json` 的 `devDependencies` 钉 `@deepseek-ai/cordis@4.0.4`，而宿主与本地开发环境实装的是 4.1.0**。CI 走 `npm ci` 会用锁里的 4.0.4 —— 开发环境与 CI 跑的不是同一棵依赖树。升级要连带重生成 `package-lock.json` 并观察三个 Node 版本。
+- **`revisionOf` 同名不同物**（`memory/write-protocol.js` 返回 64 位裸 hex、`memory/chunks.js` 返回 `sha256:<12位>`），两处都进接口，值域完全不同。跨模块复制调用点会让 `stale_revision` 永远失配而不是报错。
+- **`sha256` 手写在 7 个地方、`nameKey` 被 30+ 处绕过**（直接 `.toLowerCase()` 丢了 `basename` 那一半，而那一半正是挡 `..\..\` 的）。收敛这些要动 `autodream/**` 与 `intake/**`，风险高于本版边界。
+
+### 为什么合成一版而不是拆成五个 PATCH
+
+按 SemVer 的性质判据，这批改动**没有一条能进 MINOR**（零新增能力），全部落在 PATCH 的定义里（修缺陷 / 内部重构 / 文档 / 测试）。但按护栏它超了三倍。两种做法都违反规范的某一条：
+
+- **拆成 2.33.1 – 2.33.5**：版本号在一天内膨胀五格，而每一版单独看都「用户完全感知不到」——拆版的信息价值为零，只是把同一个审计结论切成五份。
+- **合成 2.33.1**：违反改动量护栏，但**保住了一件事一件事说清楚**（本节的六个小节就是那五件事），且 CHANGELOG 的读者能一次看完整次清扫。
+
+选了后者，并把例外记在这里。下次如果又攒出这么大的量，**应该是审计完就分批发，而不是修完再拆**。
+
+---
+
 ## 2.33.0
 
 **主题：「保存」这个动作从界面上再拿掉一处。**

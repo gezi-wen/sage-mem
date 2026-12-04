@@ -124,8 +124,9 @@
 			".smem-tool-panel--full{width:100%;align-self:stretch;box-sizing:border-box;}",
 			// 已锁定的记忆：卡片上那个按钮要一眼看出「这条现在拒绝归档」，用警示色
 			".smem-btn-locked{border-color:var(--dsw-alias-state-warn-primary);color:var(--dsw-alias-state-warn-primary);}",
-			// 「自动归档」页签里的天数输入框：窄一点，别让三个数字各占一整行
-			".smem-num{width:88px;}",
+			// 「自动归档」页签里的天数输入框：窄一点，别让三个数字各占一整行。
+			// ⚠️ 完整皮肤在下面 `.smem-num`（width:66px）—— 这里原先还有一条 `width:88px`，
+			// 被后者整条覆盖，是死规则；删掉它，只留下面那处唯一真相（2.33.1 清理）。
 			// 体检 / 候选是「翻清单」的面板：定高 + 内部滚动，列表不被顶出首屏。
 			// 原样编辑器（.smem-ar-editor）不设上限 —— 那是专心改一份文件的界面，给它完整高度。
 			".smem-tool-panel--cap{max-height:320px;overflow-y:auto;}",
@@ -239,7 +240,11 @@
 			".smem-modcard-off{margin:6px 0 10px;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.6;color:var(--dsw-alias-state-warn-primary);background:var(--dsw-alias-bg-layer-2);}",
 			".smem-err{border:1px solid var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary);border-radius:8px;padding:6px 10px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;}",
 			".smem-ok{color:var(--dsw-alias-state-success-primary);font-size:12px;}",
-			".smem-empty{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2);padding:22px 14px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:12.5px;}",
+			// 空态：**唯一定义处**（2.33.1 合并）。原来有两条同名单类规则 —— 1.5.0 那条写
+			// `display:flex;align-items:flex-start`，2.32.0 那条写 `text-align:center`，后者在文件里更早、
+			// 单类同权重被前一条覆盖 → 实际渲染是靠左的，`text-align:center` 从来没生效过（flex 子项不吃它）。
+			// 现在合成一条：多行空态（标题 + 引导按钮）竖排居中，与「空仓库引导页」的惯例一致。
+			".smem-empty{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2);padding:22px 14px;color:var(--dsw-alias-label-secondary);font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;}",
 			".smem-tabs{display:flex;gap:20px;border-bottom:1px solid var(--dsw-alias-border-l2);margin-bottom:4px;}",
 			".smem-tab{background:none;border:0;padding:8px 2px 10px;font-size:13px;font-family:inherit;color:var(--dsw-alias-label-secondary);cursor:pointer;position:relative;}",
 			'.smem-tab--on{color:var(--dsw-alias-label-primary);}',
@@ -319,7 +324,7 @@
 			".smem-clamp-2--open{-webkit-line-clamp:unset;display:block;}",
 			".smem-skeleton{display:flex;flex-direction:column;gap:10px;padding:6px 0;}",
 			".smem-skeleton-row{height:44px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);opacity:.55;}",
-			".smem-empty{display:flex;flex-direction:column;align-items:flex-start;gap:8px;}",
+			// （`.smem-empty` 的定义在上面 1.5.0 那一组里，2.33.1 已合并为唯一一条，此处不再重复声明。）
 			".smem-tabs-sep{width:1px;align-self:stretch;margin:6px 2px;background:var(--dsw-alias-border-l2);}",
 			// ── 切页签的进场动画（2.5.0，D39）──────────────────────────────────────
 			// 只在**换页签**时播一次：`.smem-view` 带 key={tab}，换页签＝换 key＝换 DOM 节点，
@@ -403,22 +408,37 @@
 			// 所以根节点必须**自己吃满高度并滚**，不能指望宿主代滚。
 			".smem-todo{height:100%;max-height:100%;min-height:0;flex:1 1 auto;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:8px;padding:0 10px 12px;font-size:12.5px;line-height:1.55;color:var(--dsw-alias-label-primary);}",
 			// 顶部统计条吸顶：滚到第 20 条时仍然知道总数。
-			".smem-todo-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-l1);backdrop-filter:blur(8px);padding:10px 0 8px;border-bottom:1px solid var(--dsw-alias-border-l1);}",
+			// ⚠️ 吸顶底色用 `--dsw-alias-bg-layer-1`，**不是** `--dsw-alias-bg-l1`：后者宿主从未定义过
+			// （宿主的 bg 族只有 base / layer-1..3 / mask-* / overlay / skeleton 等）。写错的声明会
+			// 静默失效 → 计算值回落 transparent + backdrop-filter 模糊 → 正文从吸顶条后面穿过去（2.33.1 修）。
+			".smem-todo-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1);backdrop-filter:blur(8px);padding:10px 0 8px;border-bottom:1px solid var(--dsw-alias-border-l1);}",
 			".smem-todo-stat{font-variant-numeric:tabular-nums;}",
 			".smem-todo-head > span[data-spring]{flex:1;}",
-			".smem-todo-mini{font-size:11.5px;background:none;border:0;padding:0;cursor:pointer;color:var(--dsw-alias-brand-primary);}",
+			// `.smem-todo-mini` 只负责**字号与手型**，不负责「去掉按钮外观」。
+			// 原来它自带 `background:none;border:0;padding:0`，而它在文件里的位置**晚于** `.smem-btn-primary`
+			// 且同为单类权重 → 待办卡里的「保存」主按钮背景/边框/内距被整条抹掉，退化成一行文字（2.33.1 修）。
+			// 「无框文字按钮」的语义收进 `.smem-link`（下面那条），有框的按钮继续由 `.smem-btn*` 管。
+			".smem-todo-mini{font-size:11.5px;cursor:pointer;}",
 			".smem-todo-mini:disabled{opacity:.45;cursor:default;}",
+			// `.smem-link`：无框文字按钮（4 处引用：更多/收起、编辑、删除）。**之前根本没有定义**，
+			// 全靠 `.smem-todo-mini` 里那串 reset 撑着；reset 一收窄就必须把它补上，否则那些按钮会变回带框的默认按钮。
+			".smem-link{background:none;border:0;padding:0;color:var(--dsw-alias-brand-primary);font-family:inherit;cursor:pointer;text-align:left;}",
+			".smem-link:hover:not(:disabled){text-decoration:underline;}",
+			".smem-link:disabled{opacity:.45;cursor:default;text-decoration:none;}",
 			".smem-todo-groups{display:flex;flex-direction:column;gap:10px;}",
 			".smem-todo-search-row{display:flex;align-items:center;gap:8px;padding:0 0 2px;}",
 			".smem-todo-search{flex:1;min-width:0;font-size:12px;}",
 			".smem-todo-group{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:8px 9px;display:flex;flex-direction:column;gap:6px;flex:0 0 auto;}",
 			// 待删除块整块走红色系：它是**队列**不是结论，看得见的红提醒「这些该搬走了」。
-			".smem-todo-group-done{border-color:var(--dsw-alias-state-danger-primary);}",
-			".smem-todo-group-done .smem-todo-group-title{color:var(--dsw-alias-state-danger-primary);}",
+			// ⚠️ 宿主的危险色叫 `--dsw-alias-state-**error**-primary`，没有 `state-danger-primary`
+			// （宿主 state 族：business / done / error / idle / success / warn，无 danger）。
+			// 写错的名字不会报错，只会让整条声明失效 → 「待删除块」的红边框 / 红标题 / 红按钮静默全灰（2.33.1 修）。
+			".smem-todo-group-done{border-color:var(--dsw-alias-state-error-primary);}",
+			".smem-todo-group-done .smem-todo-group-title{color:var(--dsw-alias-state-error-primary);}",
 			// 2.11.1：标题行改成「行」—— 右侧要放「清空全部」，按钮不能套按钮。
 			".smem-todo-group-head{display:flex;align-items:center;gap:6px;width:100%;min-width:0;}",
 			".smem-todo-group-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:none;border:0;padding:0;cursor:pointer;color:inherit;text-align:left;}",
-			".smem-todo-del{color:var(--dsw-alias-state-danger-primary);}",
+			".smem-todo-del{color:var(--dsw-alias-state-error-primary);}",
 			".smem-todo-chev{color:var(--dsw-alias-label-secondary);font-size:10px;width:10px;}",
 			".smem-todo-group-title{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}",
 			".smem-todo-count{font-size:11px;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);}",
@@ -430,7 +450,12 @@
 			".smem-todo-item{display:flex;gap:8px;align-items:flex-start;border-radius:8px;padding:4px 2px;}",
 			".smem-todo-item:hover{background:var(--dsw-alias-bg-layer-2);}",
 			".smem-todo-box{flex:0 0 auto;width:16px;height:16px;margin-top:1px;border-radius:5px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:transparent;font-size:11px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;}",
-			".smem-todo-box-on{background:var(--dsw-alias-brand-primary);border-color:transparent;color:#fff;}",
+			// ⚠️ 勾选态的字色必须走 `--dsw-alias-label-primary-foreground`，**不许写死 `#fff`**。
+			// `--dsw-alias-brand-primary` 是**反色语义**：浅色主题 = 近黑 rgb(15,17,21)，深色主题 = 近白
+			// rgb(249,250,251)。写死白字 → 深色下白底白勾，对比 1.02:1，`✓` 完全消失，勾选框看起来
+			// 永远未勾选。这与 2.29.0 修的 `.smem-switch` 白底白滑块是同一个根因（那次只清了开关）。
+			// `label-primary-foreground` 在深色下是近黑、浅色下是白，自动与 brand 反色 —— 就是为这个场景定义的。
+			".smem-todo-box-on{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-label-primary-foreground);}",
 			".smem-todo-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;}",
 			".smem-todo-title{font-weight:600;overflow-wrap:anywhere;}",
 			".smem-todo-text{color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;white-space:pre-wrap;}",
@@ -456,7 +481,7 @@
 			".smem-todo-tab-title{display:inline-flex;align-items:center;gap:5px;}",
 			// 2.15.5：确认条独占一行，与「搬进流水」那颗按钮不在同一位置（双击打不到它）。
 			".smem-todo-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0 2px;border-top:1px dashed var(--dsw-alias-border-l1);}",
-			".smem-todo-confirm .smem-todo-archive{color:var(--dsw-alias-state-danger-primary);}",
+			".smem-todo-confirm .smem-todo-archive{color:var(--dsw-alias-state-error-primary);}",
 			// 检查点聚合块：只读、来源是别的文件 —— 用虚线边框和正文色区分开。
 			".smem-todo-group-cp{border-style:dashed;}",
 			".smem-todo-cp-task{display:flex;flex-direction:column;gap:2px;padding:2px 0;}",

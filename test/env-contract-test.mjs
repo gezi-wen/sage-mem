@@ -50,6 +50,13 @@ const SPEC = {
 }
 
 /**
+ * 子进程要打回来的常量名单（`readConfig` 里的那段子进程代码与第 0 组的前置断言共用这一份）。
+ * 抽出来是为了让「打回来了几个」可断言 —— 名单在两边各写一遍，就又会变回「看起来验了」。
+ */
+const KEPT = ['MEMORY_DIR', 'STATE_ROOT', 'SESSIONS_ROOT', 'MAX_RESULTS', 'MAX_CHARS_PER_FILE',
+  'MAX_BASELINE', 'MAX_SESSION_BYTES', 'STALE_DAYS', 'STATUS_RESERVE', 'CONTENT_BUDGET']
+
+/**
  * 起一个**干净**子进程加载 `config.js`，把常量原样打回来。
  * `overrides` 里给的值会在清空之后注入（所以 `{ SAGE_MEM_MAX_RESULTS: '' }` 是合法的空值场景）。
  */
@@ -72,8 +79,7 @@ function readConfig(overrides = {}, extraEnv = {}) {
   const code = `
     const c = await import(${JSON.stringify(CONFIG)})
     const out = {}
-    for (const k of ['MEMORY_DIR','STATE_ROOT','SESSIONS_ROOT','MAX_RESULTS','MAX_CHARS_PER_FILE',
-                     'MAX_BASELINE','MAX_SESSION_BYTES','STALE_DAYS','STATUS_RESERVE','CONTENT_BUDGET']) {
+    for (const k of ${JSON.stringify(KEPT)}) {
       out[k] = c[k]
     }
     console.log('@@' + JSON.stringify(out))
@@ -92,7 +98,12 @@ group('0. 前置：能在一个干净子进程里读到配置')
   let base = null
   try { base = readConfig() } catch (e) { ok(false, '子进程能加载 lib/memory/config.js 并打印常量', e.message) }
   if (base) {
-    ok(true, '子进程能加载 lib/memory/config.js 并打印常量')
+    // 原先这里是 `ok(true, '子进程能加载 lib/memory/config.js 并打印常量')` —— 走到这一行
+    // 本身就等于「加载成功」，所以它一个字都没验（恒真）。改成数**打回来了几个常量**：
+    // 少一个（模块里没导出 / 拼错名）JSON 里就没有那个键，这句当场红。
+    const missingKeys = KEPT.filter((k) => base[k] === undefined)
+    ok(missingKeys.length === 0,
+      `子进程打回全部 ${KEPT.length} 个常量（缺：${missingKeys.join(', ') || '无'}）`)
     ok(base.MAX_SESSION_BYTES > 0 && base.MEMORY_DIR.length > 0,
       '打回来的是一份像样的配置（不是空对象）')
     // 反向对照：本进程明明带着沙箱的 SAGE_MEM_DIR，但子进程读到的不该是它。

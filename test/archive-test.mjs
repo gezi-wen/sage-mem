@@ -33,6 +33,14 @@ const ok = (cond, name, extra = '') => {
   else { fail++; console.log(`  FAIL ${name}${extra ? ' — ' + extra : ''}`) }
 }
 const group = (t) => console.log(`== ${t} ==`)
+/**
+ * 「这条断言在这台机器上测不了」——**不计 PASS**。
+ *
+ * 与仓库里其余 19 处 `skip()` 同一形状（见 `race-guards-test.mjs` / `reader-test.mjs` 等）：
+ * 原来这些分支写的是 `ok(true, '…跳过…')`，那会把「没测」记成「通过」，
+ * 看上去永远绿、实际上一个字都没验。
+ */
+const skip = (name, why) => console.log(`  SKIP ${name}（${why}）`)
 
 // ── 沙箱与夹具 ────────────────────────────────────────────────
 /** 写一条记忆（description 是检索入口，frontmatter 走宿主同一套解析）。 */
@@ -450,7 +458,7 @@ group('10b. 彻底删除归档件：代次判据 + 闸门 + 不误伤活记忆')
     await fsp.symlink(outside, join(mem2, 'archive'), 'junction')
   } catch (e) {
     junctionable = false
-    ok(true, `（跳过目录联接断言：本机建不出 junction，${e?.code}）`)
+    skip('归档区是目录联接 → 拒绝删除（不删外部文件）', `本机建不出 junction：${e?.code}`)
   }
   const archiveMod = await import(new URL('memory/archive.js', LIB).href)
   if (junctionable) {

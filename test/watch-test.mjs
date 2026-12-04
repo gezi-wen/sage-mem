@@ -141,13 +141,22 @@ console.log('== 1. createDirWatcher：起表 / 去抖 / 失败不抛 / dispose =
   await sleep(180)
   ok(n === before, `dispose 之后不再回调（${before} → ${n}）`)
   w.dispose()
-  ok(true, 'dispose 幂等：重复调用不抛')
+  // 原先这里是 `ok(true, 'dispose 幂等：重复调用不抛')` —— 恒真：第二次 dispose 若真的抛，
+  // 这一句根本轮不到执行（进程先带着 uncaughtException 死了），所以「没抛」从来没有被观测过。
+  // 用 try/catch 把「抛没抛」变成可观测的值，这句话才是一次断言。
+  let disposeTwiceThrew = null
+  try { w.dispose() } catch (e) { disposeTwiceThrew = String((e && e.message) || e) }
+  ok(disposeTwiceThrew === null, 'dispose 幂等：重复调用不抛', disposeTwiceThrew || '')
 }
 {
   const w = createDirWatcher(join(world, 'w-missing'), () => {})
   ok(w.ok === false && typeof w.reason === 'string' && w.reason.length > 0, '目录不存在 → ok:false + reason（不抛）', JSON.stringify({ ok: w.ok, r: w.reason }))
   w.dispose()
-  ok(true, '起表失败的句柄也能 dispose')
+  // 同上一处：`ok(true, '起表失败的句柄也能 dispose')` 恒真 —— 抛了的话进程先死，
+  // 这句话照样「通过」过不了目。包一层 try/catch 才真的在看。
+  let failedDisposeThrew = null
+  try { w.dispose() } catch (e) { failedDisposeThrew = String((e && e.message) || e) }
+  ok(failedDisposeThrew === null, '起表失败的句柄也能 dispose', failedDisposeThrew || '')
 }
 {
   fs.watch = () => { throw Object.assign(new Error('假装这个平台不支持'), { code: 'EFAKE' }) }
@@ -361,6 +370,16 @@ console.log('== 5. 目录被删掉之后不抛（watcher 会收到事件 / 错�
   }
   ok(threw2 === null, '目录仍不存在时再扫也不抛（watcher 每轮重试起表，失败只是失败）')
   await sleep(80)
+  /**
+   * 这一条**只能是恒真的**，保留它并写清原因（不写假断言）：
+   *
+   * 它要证的是「watcher 的 error 事件被接住了」。没接住的后果是 uncaughtException ——
+   * 进程当场死掉，这一行根本执行不到，所以「走到这里」与「抛没抛」是同一件事，
+   * 没有任何可读的状态能拿来判。真正的红是**汇总行缺席**：`test/run.mjs`
+   * 把「没读到 `结果：N passed, M failed`」直接记为该套件失败（见 run.mjs 里 bad 的判据），
+   * 所以这条的守护是有效的 —— 只是它不在本文件的 PASS/FAIL 里。
+   * 用 `process.on('uncaughtExceptionMonitor')` 也不行：它只在崩溃前报一声，进程照样死。
+   */
   ok(true, '睡过一个 watcher 错误窗口后进程还活着 —— 说明 error 事件被接住了（没接住这里是 uncaughtException）')
 }
 

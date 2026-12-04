@@ -9,19 +9,29 @@
 		 * 宿主的固定 remote 清单里，必须自己挂），再注册设置页签 / 侧栏入口。
 		 */
 		/**
-		 * 兜底红带（2.29.0）。
+		 * 兜底红带（2.29.0；2.33.2 修热替换）。
 		 *
 		 * React 的错误边界只认 class，而本插件的分片里不写 class —— 测试 harness 直接调用
 		 * 组件函数，class 组件在那里根本渲染不出来（2026-12-04 试过，`cannot be invoked without 'new'`）。
 		 * 所以退一步：挂 window 的未捕获异常，一旦渲染炸了，至少在页顶摊一条红带并写出错误原文，
 		 * 而不是让用户对着黑屏猜。
+		 *
+		 * ⚠️ **热替换必须换得掉旧监听器**（2.33.2）。原实现用 `window.__smemFatalHooked` 布尔守卫
+		 * 「只挂一次」，而 DSH 的 client-hmr 走的是**模块热替换**（`entries.reload()`，不重载页面）：
+		 * 新模块再 apply 一遍时这个守卫直接 return，**上一版注册的闭包继续挂在 window 上**。
+		 * 后果是 2026-12-04 那次「代码已经改了、界面上还是旧文案」—— 2.30.0 的闭包一直报着
+		 * 「sage-mem 面板渲染失败：ResizeObserver loop…」，直到用户整机重启桌面版才换掉。
+		 * 现在把 handler 存进 `window.__smemFatalHandler`，先摘旧的再挂新的；顺带摘掉旧版留下的红带
+		 * （它写的是旧代码的错误，留着只会误导）。
 		 */
 		function installFatalBanner() {
 			if (typeof window === "undefined" || typeof document === "undefined") return;
 			if (typeof window.addEventListener !== "function") return;
-			if (window.__smemFatalHooked) return;
-			window.__smemFatalHooked = true;
-			window.addEventListener("error", function (ev) {
+			const prev = window.__smemFatalHandler;
+			if (typeof prev === "function" && typeof window.removeEventListener === "function") {
+				window.removeEventListener("error", prev);
+			}
+			const handler = function (ev) {
 				try {
 					const msg = String((ev && ev.message) || "");
 					// **良性警告名单**（2.32.0）。这条红带本意是「渲染炸了别让用户对着黑屏」，
@@ -38,11 +48,19 @@
 					// 文案**不归因**给本插件：`window.onerror` 是全局的，抓到的是整个页面（宿主 +
 					// 所有插件）的错误。写成「sage-mem 面板渲染失败」会把别人的锅扣在自己头上 ——
 					// 2026-12-04 就是这么把宿主的 ResizeObserver 警告报成了「面板渲染失败」。
+					// 处置建议也不能乱给：桌面版里「刷新页面」拿的是宿主**启动那一刻**的注入表
+					// （Electron 主进程只收集一次），插件刚更新过时刷新反而可能拉不到旧批次的 bundle，
+					// 让整批插件加载失败。真正可靠的是重开桌面版（新进程重新扫盘）。
 					bar.textContent = "页面脚本报错：" + (msg || "未知错误")
-						+ "（sage-mem 的全局兜底）—— 刷新页面可重试；与记忆面板无关的话可以忽略。";
+						+ "（sage-mem 的全局兜底）—— 关掉并重开 DSH 可重试；与记忆面板无关的话可以忽略。";
 					if (document.body) document.body.appendChild(bar);
 				} catch (e) { /* 兜底自己出错就不再兜 */ }
-			});
+			};
+			window.__smemFatalHandler = handler;
+			window.addEventListener("error", handler);
+			// 旧版本留下的红带一并摘掉（热替换后它描述的已不是当前代码）。
+			const stale = document.getElementById("smem-fatal-banner");
+			if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
 		}
 
 		async function apply(ctx) {

@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.33.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `2.33.1`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -29,8 +29,14 @@ If it is useful to you, a Star is the most direct feedback.
 - [Write Safety](#write-safety)
 - [Size Governance: What to Do When a Memory Grows Too Big](#size-governance-what-to-do-when-a-memory-grows-too-big)
 - [Autodream](#autodream)
-- [Initial memory](#initial-memory-scaffold-the-library-with-an-agent-2120)
 - [Migrating from Claude Code](#migrating-from-claude-code)
+- [Memory Reminder Before Compaction](#memory-reminder-before-compaction-experimental--2170)
+- [To-do Board](#to-do-board-experimental--since-2111-wrapped-up-in-2150)
+- [Initial memory](#initial-memory-scaffold-the-library-with-an-agent-2120)
+- [External access](#external-access-let-other-agents-read-a-copy-2250)
+- [Incoming submissions](#incoming-submissions-other-agents-can-submit-only-you-let-them-in-2260)
+- [Cross-device check](#cross-device-check-see-clearly-before-touching-anything-2270)
+- [Cross-device pull](#cross-device-pull-fetch-it-in-one-ssh-round-trip-2280)
 - [Configuration Reference](#configuration-reference)
 - [Stability and Versioning Policy](#stability-and-versioning-policy)
 - [Permissions and Privacy](#permissions-and-privacy)
@@ -530,9 +536,9 @@ Each tier fires once per session and re-arms after a compaction; **subagent sess
 
 **Cost**: when off it does nothing at all — it does not even measure the context. When on, each step reads a switch and a window projection (cheap); only past half the window does it take one precise measurement (on the same waterfall as the compaction engine, where the cache is already warm). **It cannot make the model comply** — it is a reminder, not a guarantee.
 
-## To-do Board (experimental · since 2.11.0; wrapped up in 2.15.0)
+## To-do Board (experimental · since 2.11.1; wrapped up in 2.15.0)
 
-`project_session-state.md` in the memory directory has always been a to-do list you keep for yourself: injected into every session, but you still have to open the file to see what is left. 2.11.0 puts it in the **right sidebar**: Settings → Memory management → Lab → enable "To-do board", and the sidebar's Start page gains a card that opens a tab.
+`project_session-state.md` in the memory directory has always been a to-do list you keep for yourself: injected into every session, but you still have to open the file to see what is left. 2.11.1 puts it in the **right sidebar**: Settings → Memory management → Lab → enable "To-do board", and the sidebar's Start page gains a card that opens a tab.
 
 - **Ticking = moving**: a finished item is removed from its group and appended to the "Done, pending deletion" block (created at the end of the file on first use); un-ticking moves it back to the end of its original group. "Clear all" is what actually deletes rows.
 - **Edit it**: add an item at the end of a group, edit one in place, undo / redo **3–5 steps** (5 by default).
@@ -586,6 +592,14 @@ Triggering is a 45 second poll plus a 10 second debounce on directory events, so
 | `external.prefixes` | `["project_", "reference_"]` | Whole prefix groups; the panel shows four chips (`project_` / `reference_` / `user_` / `feedback_`) |
 | `external.tags` | `[]` | Expose by `frontmatter.tags`; empty means no tag-based exposure |
 | `external.port` | `7461` (1024-65535) | Read-only endpoint port, bound to `127.0.0.1`. If it is taken the endpoint reports why instead of drifting to another port |
+
+### Integration snippet: tell other agents when to look things up
+
+MCP is **client-driven**: an endpoint has no way at all to push memory into someone else's context, it can only answer when it is called. So the discipline of "when to look" has to be pasted into that agent's own rules file. The External access page has a **Copy integration snippet** button (since 2.31.0) that copies a ready-made block to the clipboard, through the same fallback path as "copy fix prompt" - so it also works over plain http on a LAN, where there is no secure context.
+
+Paste it into `CLAUDE.md`, `AGENTS.md` or `.cursorrules`. The block states the endpoint URL, the four tools it offers, and **when to use them**: `memory_list` before starting work, `memory_search` when a proper noun comes up, `memory_submit` once a conclusion settles - plus the rule "if the library does not have it, say so; never invent content from a filename".
+
+The `instructions` the endpoint returns on `initialize` now carries the same three rules (they are read on every connection). Those two are the **only** passive channels available - beyond them, whether to read at all is still the other model's call.
 
 **Out of scope on purpose**: the write side (an `intake/` area and a merger for incoming submissions) belongs to 2.26.0; there is no per-agent tiered permission model (ACLs are useless under one OS user, so visibility replaces permissions); there is no endpoint auth and no cross-machine access - use an SSH port forward if you need that.
 

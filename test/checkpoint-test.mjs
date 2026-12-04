@@ -53,6 +53,14 @@ const ok = (cond, name, extra = '') => {
   }
 }
 
+/**
+ * 「这条断言在这台机器上测不了」——**不计 PASS**，与仓库里其余 `skip()` 同一形状。
+ *
+ * 原来这些分支写的是 `ok(true, '…按平台跳过')`：那会把「没测」记成「通过」，
+ * 在 Windows 上（建不出文件符号链接 / junction）就等于永远绿、一个字都没验。
+ */
+const skip = (name, why) => console.log(`  SKIP ${name}（${why}）`)
+
 /** 断言一段调用不抛，且返回值的形状对（「绝不抛」这类契约要单独测）。 */
 const noThrow = (fn, name) => {
   try {
@@ -583,7 +591,7 @@ console.log('== 12b. 检查点读路径：闸门、体积、截断 ==')
     ok(!rLink.tasks.some((x) => x.taskId === 'task-link'), 'WORKING.md 是符号链接时**不读**（名字在目录里 ≠ 内容在目录里）')
     ok(typeof rLink.skipped === 'number' && rLink.skipped >= 1, '链接被跳过时同样计入 skipped')
   } catch (err) {
-    ok(true, `本机建不出文件符号链接（${err?.code ?? err}），这条按平台跳过`)
+    skip('WORKING.md 是符号链接时**不读** + 计入 skipped', `本机建不出文件符号链接（${err?.code ?? err}）`)
   }
 
   // 4) 一切正常时不给 skipped（避免「总有个数字」变成噪音）

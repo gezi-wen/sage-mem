@@ -42,6 +42,14 @@ const ok = (cond, name, extra = '') => {
 }
 const group = (t) => console.log(`== ${t} ==`)
 const j = (v) => JSON.stringify(v)
+/**
+ * 「这条面板在这台机器上测不了」——**不计 PASS**，与仓库里其余 `skip()` 同一形状。
+ *
+ * 这份套件按卷的大小写敏感性分两支跑，两支各自只需跑其中一半：
+ * 原来两侧写的都是 `ok(true, '…不适用')`，于是**无论跑在哪台机器上，这两条里永远有一条是
+ * 空 PASS** —— 一个平台的成绩单上多出来的那一分，是假的。
+ */
+const skip = (name, why) => console.log(`  SKIP ${name}（${why}）`)
 
 const root = await mkdtemp(join(tmpdir(), 'sage-mem-q17-'))
 const memDir = join(root, 'memory')
@@ -121,7 +129,7 @@ if (caseInsensitive) {
   ok(String(r.indexFile).toLowerCase() === 'memory.md', `真实索引名仍是原目录项（实际 ${r.indexFile}）`)
 } else {
   // 只在区分大小写的卷上才说明「这里测不了」—— 不静默跳过，也不假装通过。
-  ok(true, '本卷区分大小写：不敏感卷的那条分支不适用（冲突场景在下面单独测）')
+  skip('不敏感卷：索引变体冲突为 0（这一支只在大小写不敏感卷上跑）', '本卷区分大小写')
 }
 
 group('3. 大小写敏感卷：两个变体并存要单独报冲突')
@@ -148,7 +156,7 @@ if (!caseInsensitive) {
   ok((after.indexConflicts ?? []).length === 0 && after.problems === 0,
     '删掉多余变体后冲突消失、problems 回到 0', j({ conflicts: after.indexConflicts, problems: after.problems }))
 } else {
-  ok(true, '本卷不区分大小写：双变体场景无法构造（上面的「写不出两个变体」那条已覆盖）')
+  skip('敏感卷：两个变体并存各报一条冲突（这一支只在大小写敏感卷上跑）', '本卷不区分大小写，双变体场景无法构造')
 }
 
 group('4. 反向对照：索引识别变了，但其他检查没有被顺手删掉')

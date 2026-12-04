@@ -55,6 +55,13 @@ function makeReact(nodeFactory = makeFakeNode) {
   const stateStore = new Map()
   const effectStore = new Map()
   const refStore = new Map()
+  // useMemo / useCallback 必须**真的记住**（按 hook 路径 + 依赖比对）。
+  // 原先写成「直接返回入参」：于是每次渲染 `useCallback` 都给出新函数 → 依赖它的 effect
+  // 每次都重跑 → load() 每次都 setState → `settle` 永远不收敛。待办看板（右栏页签）就是
+  // 被这一点挡在预览之外的（`test/_client-vm-harness.mjs` 在 2.15.0 已经改成记住，
+  // 这份内联 runtime 当时没跟着改）。真实 React 是记住的 —— 这里是量具向真实语义看齐，
+  // 不是给被测代码开后门。
+  const memoStore = new Map()
   const nodeCache = new Map() // 宿主节点（canvas 之类）按渲染路径复用，避免 ref 反复换对象
   let n = 0
   let dirty = false
@@ -65,6 +72,11 @@ function makeReact(nodeFactory = makeFakeNode) {
   // 状态当成 `data`，报 `Cannot read properties of undefined (reading 'filter')`。
   let hookCtx = 'root'
   const hookKey = () => hookCtx + '#' + (n++)
+
+  const depsEqual = (a, b) => {
+    if (!a || !b || a.length !== b.length) return false
+    return a.every((v, k) => v === b[k])
+  }
 
   const api = {
     // `props.children` 是 React 的语义，宿主的 `h()` 也一样：组件里想拿到「调用方塞进来的
@@ -88,8 +100,23 @@ function makeReact(nodeFactory = makeFakeNode) {
       return [stateStore.get(i), set]
     },
     useEffect(fn, deps) { pending.push({ i: hookKey(), fn, deps }) },
-    useMemo: (fn) => fn(),
-    useCallback: (fn) => fn,
+    useMemo: (fn, deps) => {
+      const i = hookKey()
+      const prev = memoStore.get(i)
+      if (prev && !deps && !prev.deps) return prev.value
+      if (prev && depsEqual(prev.deps, deps)) return prev.value
+      const value = fn()
+      memoStore.set(i, { deps: deps || null, value })
+      return value
+    },
+    useCallback: (fn, deps) => {
+      const i = hookKey()
+      const prev = memoStore.get(i)
+      if (prev && !deps && !prev.deps) return prev.value
+      if (prev && depsEqual(prev.deps, deps)) return prev.value
+      memoStore.set(i, { deps: deps || null, value: fn })
+      return fn
+    },
     // ref 必须跨渲染保持同一个对象（真实 react 语义）：星图的 visBox/drawBox 靠它传状态
     useRef(init) {
       const i = hookKey()
@@ -992,6 +1019,35 @@ const RAW_RESERVED = {
   'memory.md': '// 这份索引是手写的，注释也要留住\n---\nname: "MEMORY"\nbaseline: true\ncustom_field: keep-me\narchived_at: 2026-01-02 03:04\n---\n\n# 记忆索引\n\n- [[user_alpha]]\n- [[project_beta]]\n',
 }
 
+/**
+ * 待办看板（2.11.0 右栏页签）的正文夹具。
+ *
+ * 为什么要有它：看板此前**没有屏定义**，于是既没有 README 图、也没有快照守卫 ——
+ * 结构（分组卡 / 勾选框 / 检查点聚合 / 统计行）改了只有 hand-written 断言那一份会响，
+ * 而它读的是文案，读不出「摆在哪」。这里喂一份带富文本（行内代码 / [[双链]]）、
+ * 三个分组（含一个「已完成，待删除」组）与一个检查点任务（两条条目）的稿子，
+ * 让快照能盯住整块结构。
+ */
+const TODO_DEMO = [
+  '---',
+  'name: session-state',
+  'description: 跨会话【代办清单】',
+  '---',
+  '',
+  '# 代办清单',
+  '',
+  '## ⏳ 等你一句话',
+  '- **甲任务** —— 说明一。',
+  '- **乙任务** —— 说明二，带 `SAGE_MEM_DIR` 与 [[project_beta]] 两个标记。',
+  '',
+  '## 长期约束（不是待办，别删）',
+  '- ⚠️ **约束一** —— 别动这一节。',
+  '',
+  '## 已完成，待删除',
+  '- **丙任务** —— 已经做完，等着搬进流水。',
+  '',
+].join('\n')
+
 const AUDIT_WITH_PROBLEMS = {
   dir: '/tmp/memory', fileCount: 12, skipped: ['session-log.md'], archivedCount: 2, indexEntries: 9, problems: 4,
   dangling: [{ file: 'dangling_one.md' }, { file: 'dangling_two.md' }],
@@ -1394,6 +1450,99 @@ async function emitPreview() {
     click(btn(tree, 'session-log.md')[0])
     tree = await rt.settle(C, {})
     S('raw-new', null, '', '⑧ 保留名还不存在时：明确标注「保存会新建它」（原样编辑器不变）', serHtml(tree))
+  }
+
+  // ⑨ 外部访问（2.25.0 读侧 + 2.26.0 写侧同屏）—— 这一屏此前**连屏定义都没有**。
+  //    于是它既没有 README 图、也不在快照里：卡片顺序、状态行与逐条清单的相对位置、
+  //    来件卡与它的分隔，改了只有那一大段文案断言还在跑，而文案断言读不出「摆在哪」。
+  //    两份夹具都取**打开态**：关闭态（默认）下的空壳看不出排布，等于没守住。
+  {
+    const rt = makeReact()
+    const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem.st.settings = DEFAULT_SETTINGS()
+    mem.st.settings.external = { enabled: 1, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [], port: 7461, pollSeconds: 45 }
+    // 时间戳一律取**冻结的现在**（FIXED_NOW）：画面里有「最后导出 N 秒前」这类相对时间，
+    // 用墙钟取基准会让每次跑出来的哈希都不一样。
+    mem.st.externalStatus = {
+      enabled: 1, mirrorDir: '/tmp/.sage-mem/mirror', exposed: 2, exposedNames: ['project_beta.md', 'reference_gamma.md'],
+      lastExportAt: FIXED_NOW - 60000, lastOk: true, written: 2, unchanged: 1, deleted: 0, indexed: true,
+      errors: [], pollSeconds: 45, watcher: { ok: true, reason: '' },
+      endpoint: { listening: true, port: 7461, url: 'http://127.0.0.1:7461/mcp', since: FIXED_NOW - 50000, error: '' },
+    }
+    mem.st.submissions = {
+      pending: 2, scanError: '', reports: [],
+      items: [
+        {
+          id: 'id-new', source: 'claude-code', kind: 'new', name: 'project_new', description: '新条目', type: 'project',
+          submittedAt: '2026-12-01T10:00:00.000Z', action: 'create', targetFile: 'project_new.md',
+          reason: '新条目；批准后会排他创建', excerpt: '来自别的 agent 的经验', suggestion: '',
+        },
+        {
+          id: 'id-patch', source: 'cursor', kind: 'patch', name: 'project_beta', description: '', type: '',
+          submittedAt: '2026-12-01T11:00:00.000Z', action: 'manual', targetFile: 'project_beta.md',
+          reason: '目标是已有记忆；建议需人工并入', excerpt: '要改的地方…', suggestion: '这一句应该改成那样',
+        },
+      ],
+    }
+    const { comp: C } = await loadClient(rt, { memory: mem })
+    let tree = await rt.settle(C, {})
+    click(btn(tree, '外部访问')[0])
+    tree = await rt.settle(C, {})
+    // 出图前先自检「这一屏真的画出来了」：空屏拍成快照，守护的是一张白纸。
+    if (!all(tree, byClass('smem-external')).length) throw new Error('外部访问：卡片没渲染出来（快照会拍成空屏）')
+    if (!all(tree, byClass('smem-intake')).length) throw new Error('外部访问：来件卡没渲染出来（快照会少半边）')
+    S('ext', null, '', '⑨ 外部访问（读侧白名单 + 端点状态 / 写侧来件同屏；整屏只读）', serHtml(tree))
+  }
+  // ⑩ 待办看板（2.11.0 右栏页签）—— 同样此前没有屏定义。它住在**右栏页签**而不是设置页，
+  //    所以正文要从注册表里取：`experimental.todoBoard` 打开时 apply 才把正文挂进
+  //    `sidebar.right.pane.tab` 槽（key = sage-mem-todo）。这也正是「这一屏没人守」的原因：
+  //    它不在设置页那棵树里，任何从设置页渲染的屏都拍不到它。
+  {
+    const rt = makeReact()
+    const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    // 看板的唯一真相是 project_session-state.md；搬进流水的落点是保留名 session-log.md。
+    mem.readFile = (name) => Promise.resolve({
+      content: name === 'project_session-state.md' ? TODO_DEMO : '# x',
+      revision: '4f3d2c1b0a998877@sha256:555555555555',
+    })
+    mem.st.raw['session-log.md'] = '# 会话日志\n\n## 2026-12-01 22:29 · 上一段\n\n**做法**：啥也没干。\n'
+    // 检查点聚合是可选能力（宿主没有 memory/checkpoints 就整块不出现）—— 这一屏要它出现，
+    // 所以给它一个**带信封**的返回值：真宿主回的是 typert 的 `{ok, value}`，
+    // 直接回裸对象的话 `unwrap()` 会把它当成 `value` 取出来 → undefined → 整块被当成「读不到」。
+    mem.checkpoints = () => Promise.resolve({
+      ok: true,
+      value: {
+        ok: true, truncated: false, skipped: 0,
+        tasks: [
+          { taskId: 'task-a', project: '合成项目', revision: 2, items: ['把看板接上', '补一条断言'] },
+        ],
+      },
+    })
+    mem.st.settings = DEFAULT_SETTINGS()
+    mem.st.settings.experimental = { todoBoard: 1 }
+    const loadedTodo = await loadClient(rt, {
+      memory: mem,
+      // 宿主侧的右栏注册表：没有它，apply 里那句 registerTodoBoardDefinition 直接返回 false，
+      // 正文槽同样不会挂 —— 缺了它这一屏渲染不出来，且失败得很安静。
+      sidebarRightTabs: { register: () => () => {} },
+    })
+    const reg = loadedTodo.regs.find((r) => r.spec && r.spec.key === 'sage-mem-todo')
+    if (!reg) throw new Error('待办看板：正文组件没注册（experimental.todoBoard 没生效？）')
+    let tree = await rt.settle(reg.comp, {})
+    // 分组默认是收起的（看板的设计：先看组、再点开）。要拿来当结构守卫，条目本身也得在场 ——
+    // 否则快照守住的只有「组标题卡」这一层，勾选框 / 行内标记 / 那几个小按钮一个都没守。
+    click(btn(tree, '全部展开')[0])
+    tree = await rt.settle(reg.comp, {})
+    // 检查点那块同样是收起的（标题 + 条数）。展开它，快照才有「任务名 · 条目」这两层可守。
+    const cpToggle = all(tree, (n) => n.type === 'button' && byClass('smem-todo-group-toggle')(n)
+      && textOf(n).indexOf('检查点') >= 0)[0]
+    if (!cpToggle) throw new Error('待办看板：检查点那块没渲染出来（夹具的信封形状又不对了？）')
+    click(cpToggle)
+    tree = await rt.settle(reg.comp, {})
+    if (!all(tree, byClass('smem-todo-cp-item')).length) throw new Error('待办看板：检查点条目没画出来（快照会少一层）')
+    if (!all(tree, byClass('smem-todo-group')).length) throw new Error('待办看板：一组都没画出来（快照会拍成空看板）')
+    if (!all(tree, byClass('smem-todo-item')).length) throw new Error('待办看板：展开后一条待办都没画出来（快照会拍成空看板）')
+    S('todo', null, '', '⑩ 待办看板（右栏页签：分组 / 勾选即搬家 / 检查点聚合）', serHtml(tree))
   }
 
   const head = `<!doctype html>
@@ -2361,6 +2510,12 @@ async function main() {
     const isBanner = (n) => n.props && n.props.className === 'smem-update'
 
     const none = await mk({ current: '0.9.6', latest: '0.9.6', updateAvailable: false, rateLimited: false, error: '', releasesUrl: '' })
+    // 正向判据先行：横幅挂在**头部带之后**（见 70-memory-panel.js 的 `smem-head` 与 `smem-update`）。
+    // 「没找到横幅」这句话只有在「头部带与列表都在」时才有意义 —— 否则整棵树没渲染出来
+    // 同样是「一条横幅都不出现」，而那种情况下这句会静静地绿（真空断言）。
+    ok(!!all(none.tree, byClass('smem-head'))[0], '这一屏的头部带真的渲染出来了（否则「没有横幅」是空断言）')
+    ok(all(none.tree, byClass('smem-card')).length >= ACTIVE.length,
+      `文件列表照常列出全部活动记忆（${all(none.tree, byClass('smem-card')).length} 张卡 ≥ ${ACTIVE.length}）`)
     ok(!all(none.tree, isBanner)[0], '没有新版 → 一条横幅都不出现（查版本失败同理）')
     ok(none.mem.st.calls.some((c) => c[0] === 'checkUpdate'), '进面板会静默查一次版本')
 
@@ -2377,6 +2532,11 @@ async function main() {
 
     click(all(banner, (n) => n.type === 'button')[0])
     const after = await some.rt.settle(some.C, {})
+    // 同理的正向判据：关闭动作发生在「横幅与头部带同时在」的那棵树上，所以这一轮里
+    // 「头部带还在」是「横幅走了」的必要背景 —— 少了它，整屏变空也会让下面那句绿。
+    ok(!!all(after, byClass('smem-head'))[0], '点「×」之后头部带还在（证明走的是横幅，不是整屏）')
+    ok(all(after, byClass('smem-card')).length >= ACTIVE.length,
+      `点「×」之后文件列表还在（${all(after, byClass('smem-card')).length} 张卡）`)
     ok(!all(after, isBanner)[0], '点「×」→ 横幅消失（这次不看）')
     ok(!!all(after, byClass('smem-star-cta'))[0], '头部那枚「点个★star」不受横幅关闭影响')
   }
@@ -4162,9 +4322,20 @@ async function main() {
     const checkedCount = checkedNames.length
     ok(checkedCount >= 1, '默认勾选反映白名单前缀（reference_ 那条在默认白名单里）', String(checkedCount))
     const rowOfName = (frag) => rows.filter((r) => textOf(r).indexOf(frag) >= 0)[0]
-    const rowChecked = (row) => !!row && !!all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0]
-      && all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0].props.checked === true
-    ok(rowChecked(rowOfName('user_alpha.md')) === false, 'user_ 不在白名单 → 不勾')
+    /**
+     * ⚠️ 这里是**真空断言**的老窝：原来只有一句
+     *     `ok(rowChecked(rowOfName('user_alpha.md')) === false, 'user_ 不在白名单 → 不勾')`
+     * 而 `rowChecked` 在「取不到那一行」时返回 false —— 于是「渲染树里根本没有 user_alpha
+     * 这一行」与「这一行没被勾」被压成同一个结果，`false === false` 恒过。
+     * 同一个形状在 2.11 已经犯过一次。所以现在拆成三步：先证**行在**、再证**框在**、
+     * 最后才断言框的属性 —— 前两步是后一步的落点，缺了它们那句「不勾」什么也没说。
+     */
+    const rowBoxOf = (row) => (row ? all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0] : undefined)
+    const userRow0 = rowOfName('user_alpha.md')
+    ok(!!userRow0, 'user_alpha.md 那一行确实渲染出来了（取不到行时下面两条都无从谈起）')
+    const userBox0 = rowBoxOf(userRow0)
+    ok(!!userBox0, 'user_alpha.md 那一行带勾选框（没有框的话「不勾」恒真）')
+    ok(!!userBox0 && userBox0.props.checked === false, 'user_ 不在白名单 → 不勾')
 
     // ② 打开总开关 → setSettings({ external: { enabled: 1 } })，且不强制重启
     const sw = all(card, (n) => n.type === 'button' && n.props && n.props.role === 'switch')[0]

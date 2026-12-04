@@ -171,6 +171,28 @@ group('5. 版本一致性：package.json ↔ CHANGELOG ↔ 双语 README')
   const mutated = versionOf(en.replace(pkg.version, '9.9.9'), CUR_EN)
   ok(mutated === '9.9.9' && mutated !== pkg.version,
     '【反向对照】改掉当前版本，比较判据确实会报不一致')
+
+  // ── `.release-notes.md`：GitHub Release 正文的唯一来源，此前**零守卫** ──────
+  //
+  // 2026-12-04 实测的欠账：`v2.33.0` 这个 tag 里，`.release-notes.md` 的第一行还是
+  // `## 2.32.0`，而工作区那份已经是 2.33.0 —— 也就是说发布说明的来源文件与 tag 脱钩了：
+  // 下次从 tag 取模板会取到上一版文案。原因是 2.33.0 的发布提交 `27226cb` 根本没碰这个文件，
+  // 而 2.32.0 的 `98fcc31` 是随版本一起改的。**同一件事两次做法不同，说明流程里没有这一步。**
+  //
+  // 这条守卫只做一件事：它的第一节版本号必须等于 `package.json.version`。
+  // 不校验正文质量（那归人），只校验「它说的是这一版」。
+  if (existsSync(join(ROOT, '.release-notes.md'))) {
+    const notes = readRoot('.release-notes.md')
+    const notesVer = versionOf(notes, CHG)
+    ok(notesVer === pkg.version,
+      `.release-notes.md 的第一节版本 = package.json.version（读「${notesVer}」，包「${pkg.version}」）`,
+      '发版前把 .release-notes.md 换成这一版的说明；它和 CHANGELOG 不一样，是一版一份、会被 Release 直接当正文')
+    // 【反向对照】同样用「改一个数字」证明这条判据不是恒真。
+    ok(versionOf(notes.replace(pkg.version, '0.0.1'), CHG) === '0.0.1',
+      '【反向对照】改动 .release-notes.md 的版本号，比较判据会报出来')
+  } else {
+    ok(false, '.release-notes.md 存在（它是 GitHub Release 正文的唯一来源）')
+  }
 }
 
 // ── 3. 兼容表对拍（COMP-01） ────────────────────────────────────
