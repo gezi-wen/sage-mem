@@ -39,21 +39,12 @@
 			const exposed = new Set(exposedNames);
 			const endpoint = (status && status.endpoint) || null;
 
-			/**
-			 * 标签切分（本页专用）。
-			 *
-			 * 为什么不调 `50-shared-ui.js` 里的 `parseTagInput`：那份在**另一个作用域**里，
-			 * 68 这个分片够不着 —— 直接调会 ReferenceError，整块面板渲染崩成空白（2026-12-04 实测）。
-			 * 三件事与它保持一致：认 `,` `，` `、` 三种分隔符、剥掉 YAML 有语法含义的字符、去空。
-			 */
-			function parseTagsOf(raw) {
-				return String(raw == null ? "" : raw)
-					.split(/[,，、]+/)
-					.map(function (s) { return s.replace(/[\[\]"'#:]/g, "").trim(); })
-					.filter(function (s) { return s !== ""; })
-					.slice(0, 20)
-					.map(function (s) { return s.slice(0, 40); });
-			}
+			// 标签切分直接用 `50-shared-ui.js` 的 `parseTagInput`（认 `,` `，` `、`，剥 YAML 字符，截断）。
+			//
+			// 这里曾经复制过一份 `parseTagsOf`，理由写的是「50 在内层作用域、68 够不着」——**那是错的**。
+			// `client/*.js` 拼成的是**同一个 factory 作用域**（`scripts/build-client.mjs` 只是逐字节拼接），
+			// `50` 与 `68` 的顶层声明同级。2026-12-04 那次白屏的真凶是另一次全局替换（`enabled` 未定义），
+			// 与这里无关。2026-12-04 晚（2.29.1）删掉复制品、改回调用。
 
 			/** 前缀候选：默认那两个 + 另外两类（面板把「不给」也画出来，免得以为漏了）。 */
 			const PREFIX_CHOICES = ["project_", "reference_", "user_", "feedback_"];
@@ -172,9 +163,9 @@
 
 			/** 标签白名单：逗号分隔（中英文逗号都收）。空 = 不按标签开放。 */
 			function saveTags() {
-				// 走本页的 parseTagsOf：认半角逗号、全角逗号与顿号，并剥掉 YAML 里有语法含义的字符。
+				// 走共享的 parseTagInput：认半角逗号、全角逗号与顿号，并剥掉 YAML 里有语法含义的字符。
 				// 旧实现只切 `[,，]`，中文输入法敲出的「记忆系统、发布」会被当成一个标签（审计 P3-1）。
-				saveExternal({ tags: parseTagsOf(tagDraft) }, t("ext.notice.saved"));
+				saveExternal({ tags: parseTagInput(tagDraft) }, t("ext.notice.saved"));
 			}
 
 			/**
@@ -185,7 +176,7 @@
 			 * 并**只在真的变了**才发请求 —— 否则点一下输入框再点走，就会白刷一次提示。
 			 */
 			function saveTagsIfChanged() {
-				const next = parseTagsOf(tagDraft);
+				const next = parseTagInput(tagDraft);
 				const cur = (ext && Array.isArray(ext.tags) ? ext.tags : []).map(function (s) { return String(s).trim(); }).filter(function (s) { return s !== ""; });
 				if (next.join("\u0000") === cur.join("\u0000")) return;
 				saveTags();
@@ -506,12 +497,17 @@
 				}, function (e) { setBusy(""); setErr(String((e && e.message) || e)); });
 			}
 
-			/** patch 的「复制建议」：只复制「建议改成」那一段，不复制整份 patch。 */
+			/**
+			 * patch 的「复制建议」：只复制「建议改成」那一段，不复制整份 patch。
+			 *
+			 * 走 `56-health-prompt.js` 的 `copyPromptText`：它带 `execCommand` 降级。
+			 * 只认 `navigator.clipboard` 的写法在**局域网 http 部署（非安全上下文）下必然失败** ——
+			 * 同一个产品里两处复制行为不同，用户只会觉得「这里坏了」（2.29.1 统一）。
+			 */
 			function copySuggestion(text) {
-				const clip = typeof navigator !== "undefined" ? navigator.clipboard : null;
-				if (!clip || typeof clip.writeText !== "function") { setErr(t("ext.intake.err.noClipboard")); return; }
-				Promise.resolve(clip.writeText(String(text || ""))).then(function () {
-					setNotice(t("ext.intake.notice.copied"));
+				Promise.resolve(copyPromptText(String(text == null ? "" : text))).then(function (ok) {
+					if (ok === true) setNotice(t("ext.intake.notice.copied"));
+					else setErr(t("ext.intake.err.noClipboard"));
 				}, function () { setErr(t("ext.intake.err.noClipboard")); });
 			}
 
