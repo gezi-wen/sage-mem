@@ -1170,7 +1170,7 @@
 						h("span", { key: "l", className: "smem-todo-depth-label" }, t("todo.undoDepth.label")),
 						h("select", {
 							key: "sel",
-							className: "smem-input smem-todo-depth-select",
+							className: "smem-select smem-todo-depth-select",
 							value: String(undoDepth),
 							disabled: busy,
 							onChange: function (e) { changeDepth(e.target.value); },

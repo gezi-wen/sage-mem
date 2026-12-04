@@ -202,6 +202,12 @@
 			".smem-label{font-size:12px;color:var(--dsw-alias-label-secondary);}",
 			".smem-input,.smem-textarea{width:100%;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-base);color:inherit;padding:6px 10px;font-size:13px;outline:none;font-family:inherit;}",
 			".smem-input:focus,.smem-textarea:focus{border-color:var(--dsw-alias-border-l4);outline:none;}",
+			// 原生 <select>（2.32.0）：两处下拉框（模型选择、待办看板的排序）一直用浏览器默认皮肤，
+			// 深色下边框与字号都跟面板不搭。不改 appearance（保留系统箭头，免得各平台各画一套），
+			// 只统一边框 / 底色 / 字号；color-scheme 继承宿主，展开的 option 列表才跟着主题走。
+			".smem-select{box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);padding:4px 8px;font:inherit;font-size:12.5px;cursor:pointer;transition:border-color var(--smem-dur-fast) var(--smem-ease);}",
+			".smem-select:hover{border-color:var(--dsw-alias-border-l3);}",
+			".smem-select:focus{border-color:var(--dsw-alias-border-l4);outline:none;}",
 			".smem-textarea{resize:vertical;min-height:72px;}",
 			".smem-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}",
 			".smem-chip{border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-secondary);border-radius:999px;padding:3px 12px;font-size:12px;cursor:pointer;font-family:inherit;transition:background .16s ease-out,border-color .16s ease-out,color .16s ease-out;}",

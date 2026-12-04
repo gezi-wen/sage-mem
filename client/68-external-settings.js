@@ -261,24 +261,12 @@
 					? t("ext.status.on", { count: exposedNames.length })
 					: t("ext.status.off"));
 
-			/** 最近一轮那一行：没有导出过就明说「还没跑过」，不要显示成 0 秒前。 */
-			const lastLine = !status || !status.lastExportAt
-				? t("ext.lastExport.never")
-				: t("ext.lastExport", {
-					time: new Date(status.lastExportAt).toLocaleTimeString(),
-					written: status.written, unchanged: status.unchanged, deleted: status.deleted,
-				});
+			// 端点那两行是纯派生，搬到 69-ext-endpoint.js（措辞里有三条产品规则，放一起才看得见）。
+			const epLines = endpointLinesOf(status, statusErr);
+			const lastLine = epLines.lastLine;
+			const endpointLine = epLines.endpointLine;
 
-			// 「读不到」不能画成「未启动」：后者会让用户以为端点真的没起来（审计 P1-7）。
-			const endpointLine = statusErr
-				? t("ext.endpoint.readFailed", { error: statusErr })
-				: (!endpoint
-					? t("ext.endpoint.off")
-					: (endpoint.listening
-						? t("ext.endpoint.on", { url: endpoint.url })
-						: (endpoint.error ? t("ext.endpoint.error", { error: endpoint.error }) : t("ext.endpoint.off"))));
-
-			return h("div", { className: "smem-external smem-stack" }, [
+return h("div", { className: "smem-external smem-stack" }, [
 				h("div", { className: "smem-module-card", key: "main" }, [
 				h("div", { className: "smem-modcard-head", key: "head" }, [
 					h(Switch, {

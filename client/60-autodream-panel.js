@@ -431,7 +431,7 @@
 						// 目录不可用就退化成两个文本框（契约第六节第 2 条）。
 						(models && models.catalogAvailable)
 							? h("select", {
-									className: "smem-input smem-ad-select", key: "sel",
+									className: "smem-select smem-ad-select", key: "sel",
 									value: modelValue,
 									onChange: function (e) {
 										const v = e.target.value;
