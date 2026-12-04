@@ -23,12 +23,23 @@
 			window.__smemFatalHooked = true;
 			window.addEventListener("error", function (ev) {
 				try {
+					const msg = String((ev && ev.message) || "");
+					// **良性警告名单**（2.32.0）。这条红带本意是「渲染炸了别让用户对着黑屏」，
+					// 但 `window.onerror` 会把一些浏览器自己的警告也派发过来 —— 抓了就是假警报：
+					//   · `ResizeObserver loop completed with undelivered notifications`
+					//     ResizeObserver 回调里改了布局、同一帧又有新尺寸要通知。页面没坏，Chrome 明确说可忽略。
+					// 只在名单里过滤，别扩大 —— 漏报一条真错误比多一条假警报更糟。
+					if (/ResizeObserver loop/i.test(msg)) return;
 					if (document.getElementById("smem-fatal-banner")) return;
 					const bar = document.createElement("div");
 					bar.id = "smem-fatal-banner";
 					bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:99999;padding:8px 12px;"
 						+ "font:12px/1.5 system-ui,sans-serif;background:#7f1d1d;color:#fff;white-space:pre-wrap;";
-					bar.textContent = "sage-mem 面板渲染失败：" + ((ev && ev.message) || "未知错误") + " —— 刷新页面可重试。";
+					// 文案**不归因**给本插件：`window.onerror` 是全局的，抓到的是整个页面（宿主 +
+					// 所有插件）的错误。写成「sage-mem 面板渲染失败」会把别人的锅扣在自己头上 ——
+					// 2026-12-04 就是这么把宿主的 ResizeObserver 警告报成了「面板渲染失败」。
+					bar.textContent = "页面脚本报错：" + (msg || "未知错误")
+						+ "（sage-mem 的全局兜底）—— 刷新页面可重试；与记忆面板无关的话可以忽略。";
 					if (document.body) document.body.appendChild(bar);
 				} catch (e) { /* 兜底自己出错就不再兜 */ }
 			});
