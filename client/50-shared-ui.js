@@ -793,7 +793,12 @@ h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 			});
 			const section = (title, list, render) => ((list && list.length)
 				? h("div", { className: "smem-audit-sec", key: title }, [
-						h("div", { className: "smem-audit-h smem-audit-h--hard", key: "h" }, title + "（" + list.length + "）"),
+						// 2.32.0：标题用正文色，**只有数字用错误色** —— 整行标红会让一屏里出现五六块红色，
+						// 反而看不出哪条更严重（Linear 那条规矩：彩色面积要小，靠字重与位置立层级）。
+						h("div", { className: "smem-audit-h smem-audit-h--hard", key: "h" }, [
+							title,
+							h("span", { className: "smem-audit-n smem-audit-n--hard", key: "n" }, "（" + list.length + "）"),
+						]),
 						rows(list, render),
 					])
 				: null);
