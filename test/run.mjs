@@ -46,6 +46,11 @@ const SUITES = [
   'q-fixes-094.mjs',
   'q-fixes-095.mjs',
   'delete-guard-test.mjs',
+  // 2.33.4：两个 revision 值域的**接缝**。`revisionOfText`（sha256:12，展示 / 缓存）与
+  // `revisionOfBytes`（64 hex，写守卫）同源但不可互换 —— 同源所以搬错不抛异常，
+  // 所以这条不测功能、只测「同源 / 同宽 / 失配必须关闭」这三条关系。
+  // 紧跟在 delete-guard-test 之后：它钉的是 W 域的用法，本份钉的是两个域的交界。
+  'revision-domain-test.mjs',
   // 2.19.0：搜索覆盖度 —— `search_sessions` 的「没找到」必须分清「看完了没有」与「没看全」。
   // 纯策略（Selection / 窗口 / 文件桶 / coverage 派生 / 首行渲染）与 IO 适配分两层钉住；
   // 放在 q-fixes-095 之后：那一份钉的是 zstd 多帧与 limit 的老行为，本份钉的是覆盖率与新窗口。
@@ -153,6 +158,11 @@ const SUITES = [
   // 2.23.0：同步冲突副本不是记忆条目。旧判据只看 `.md` 后缀，会把
   // `x.sync-conflict-….md` 当正常记忆读进去（3.0 调研 §2.1 源码+实测双证）。
   'naming-conflict-test.mjs',
+  // 2.33.4：「名字比较只有一份基准」—— `nameKey`（naming.js）之外还有一批 `.toLowerCase()`
+  // 在比记忆条目名。两者的差别只在带路径成分的输入上露出来，而后果是**判据静默失配**
+  // （写侧存原文、读侧按小写查 → 名字带大写的记忆永远「没被用过」）。紧跟 naming-conflict
+  // 之后：那一份钉「什么算条目」，本份钉「名字怎么比」。
+  'name-basename-test.mjs',
   'panel-api-test.mjs',
   // 1.3.0：单一事实来源的对拍与「只许一处」守卫（放 build-fresh 之前：都是静态/纯函数）。
   'shared-parity-test.mjs',

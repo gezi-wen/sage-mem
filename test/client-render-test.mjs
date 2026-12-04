@@ -997,10 +997,15 @@ function typeInto(el, value) {
 // ════════════════════════════════════════════════════════════════════════════
 // 假数据
 // ════════════════════════════════════════════════════════════════════════════
+// ⚠️ 活动条目的 `revision` 是**W 域**（写守卫域）：宿主 `listFiles` / `readFile` 给的是
+// 正文字节的 sha256，**64 位裸 hex**。这里曾经写成 `sha256:<12>`（那是 C 域，展示 / 缓存用），
+// 于是这份夹具教会的是「短形也能当 expectedRevision」—— 而真宿主会一律回 stale_revision。
+// 两个域同源（前 12 位相同）但不可互换，别再改回短形。归档条目的 revision 另有一套：
+// `<归档代次>@sha256:<12>`（archive.js 的 archivedRevisionOf），那是第二个身份，别混。
 const ACTIVE = [
-  { file: 'user_alpha.md', type: 'user', description: '甲：用户偏好', size: 1200, tags: ['用户'], revision: 'sha256:aaaaaaaaaaaa' },
-  { file: 'project_beta.md', type: 'project', description: '乙：进行中的项目', size: 3400, tags: ['项目', 'dsh'], revision: 'sha256:bbbbbbbbbbbb' },
-  { file: 'reference_gamma.md', type: 'reference', description: '丙：外部资料指针', size: 800, tags: ['参考'], revision: 'sha256:cccccccccccc' },
+  { file: 'user_alpha.md', type: 'user', description: '甲：用户偏好', size: 1200, tags: ['用户'], revision: 'a'.repeat(64) },
+  { file: 'project_beta.md', type: 'project', description: '乙：进行中的项目', size: 3400, tags: ['项目', 'dsh'], revision: 'b'.repeat(64) },
+  { file: 'reference_gamma.md', type: 'reference', description: '丙：外部资料指针', size: 800, tags: ['参考'], revision: 'c'.repeat(64) },
 ]
 const ARCHIVED = [
   // revision 是 2.1.6（外部审查 Q07）起的内容身份：面板的「彻底删除」必须把它原样交回宿主。
@@ -1292,7 +1297,7 @@ async function emitPreview() {
     // 只在这一屏给它一份像样的正文 —— 不动 fixture，别的屏与断言都不跟着变。
     mem.readFile = (name) => Promise.resolve({
       content: '---\nname: "user_alpha"\ndescription: "甲：用户偏好"\nmetadata:\n  node_type: memory\n  type: user\ntags: [用户]\n---\n\n# 甲\n\n偏好：先给结论，再补细节；代码示例要能直接跑。\n',
-      revision: '9f8e7d6c5b4a3210@sha256:0123456789ab',
+      revision: 'd'.repeat(64),
     })
     const { comp: C } = await loadClient(rt, { memory: mem })
     let tree = await rt.settle(C, {})
@@ -1503,7 +1508,7 @@ async function emitPreview() {
     // 看板的唯一真相是 project_session-state.md；搬进流水的落点是保留名 session-log.md。
     mem.readFile = (name) => Promise.resolve({
       content: name === 'project_session-state.md' ? TODO_DEMO : '# x',
-      revision: '4f3d2c1b0a998877@sha256:555555555555',
+      revision: 'e'.repeat(64),
     })
     mem.st.raw['session-log.md'] = '# 会话日志\n\n## 2026-12-01 22:29 · 上一段\n\n**做法**：啥也没干。\n'
     // 检查点聚合是可选能力（宿主没有 memory/checkpoints 就整块不出现）—— 这一屏要它出现，
@@ -1860,7 +1865,7 @@ async function main() {
       tree = await rt.settle(C, {})
       const dCall = mem.st.calls.find((c) => c[0] === 'deleteFile')
       ok(!!dCall && dCall[1] === 'project_beta.md', `确认后才调 deleteFile（${JSON.stringify(dCall)}）`)
-      ok(!!dCall && dCall[2] && dCall[2].expectedRevision === 'sha256:bbbbbbbbbbbb',
+      ok(!!dCall && dCall[2] && dCall[2].expectedRevision === 'b'.repeat(64),
         '删除带着确认时看到的内容版本（不是只交文件名）', JSON.stringify(dCall?.[2]))
       ok(treeText(tree).indexOf('已删除 project_beta.md') >= 0, '删除后有明确反馈')
     }
@@ -1877,7 +1882,7 @@ async function main() {
       click(btn(modalOf(tree), '确认删除')[0])
       tree = await rt.settle(C, {})
       const dCall = mem.st.calls.find((c) => c[0] === 'deleteFile')
-      ok(!!dCall && dCall[2]?.expectedRevision === 'sha256:bbbbbbbbbbbb',
+      ok(!!dCall && dCall[2]?.expectedRevision === 'b'.repeat(64),
         '被拒绝的删除同样带着确认版本', JSON.stringify(dCall?.[2]))
       ok(treeText(tree).indexOf('文件在确认之后被改过') >= 0, '界面显示宿主的拒绝原因')
       ok(!!cardOf(tree, 'project_beta.md'), '拒绝后文件仍在列表里（没有假装删掉）')

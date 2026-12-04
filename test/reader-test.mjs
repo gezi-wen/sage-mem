@@ -43,7 +43,7 @@ process.env.SAGE_MEM_STATE_DIR = join(world, '.sage-mem')
 
 const { DEFAULT_MAX_BYTES, MAX_MAX_BYTES, MIN_MAX_BYTES, normalizeReadRequest, readSlice } =
   await import(new URL('../lib/memory/reader.js', import.meta.url).href)
-const { revisionOf } = await import(new URL('../lib/memory/chunks.js', import.meta.url).href)
+const { revisionOfText } = await import(new URL('../lib/memory/chunks.js', import.meta.url).href)
 const { MAX_FILE_BYTES } = await import(new URL('../lib/memory/config.js', import.meta.url).href)
 
 const write = (name, content, dir = memDir) => writeFile(join(dir, name), content, 'utf8')
@@ -116,7 +116,7 @@ ok(
 ok(all.nextStartLine === null && all.nextStartByte === 0, '读到底：nextStartLine 为 null')
 ok(all.truncated === false && all.lineTooLong === false, '读到底：truncated / lineTooLong 都是 false')
 ok(all.bytes === Buffer.byteLength(t1, 'utf8'), `bytes 是 UTF-8 字节数（实际 ${all.bytes}）`)
-ok(all.revision === revisionOf(t1), 'revision 复用 chunks.js 的 revisionOf（没另写一套哈希）')
+ok(all.revision === revisionOfText(t1), 'revision 复用 chunks.js 的 revisionOfText（没另写一套哈希）')
 ok(all.name === 't1.md' && all.startByte === 0, 'name / startByte 回显')
 
 const from11 = await readSlice({ name: 't1.md', startLine: 11 })
@@ -298,7 +298,7 @@ console.log('== 6. revision 校验 ==')
 const revBody = ['---', 'name: rev', '---', '', '# 防抖记录', '', '正文一。'].join('\n')
 await write('rev.md', revBody)
 const rv0 = await readSlice({ name: 'rev.md' })
-ok(rv0.ok === true && rv0.revision === revisionOf(revBody), '不带 revision 照读，并回报当前 revision')
+ok(rv0.ok === true && rv0.revision === revisionOfText(revBody), '不带 revision 照读，并回报当前 revision')
 const rv1 = await readSlice({ name: 'rev.md', revision: rv0.revision })
 ok(rv1.ok === true && rv1.content === revBody, '带对的 revision 正常返回内容')
 

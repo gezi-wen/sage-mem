@@ -7,7 +7,7 @@
  */
 import {
   chunkFile,
-  revisionOf,
+  revisionOfText,
   frontmatterEndLine,
   CHUNK_TARGET_CHARS,
   CHUNK_MAX_CHARS,
@@ -182,16 +182,16 @@ ok(
   j(oneIds),
 )
 
-console.log('== 10. revisionOf 与 knownRevision ==')
-ok(revisionOf('同一份内容') === revisionOf('同一份内容'), '同内容 → 同 revision')
-ok(revisionOf('同一份内容') !== revisionOf('同一份内宾'), '改一个字符 → revision 就变')
-ok(revisionOf(undefined) === revisionOf(''), 'undefined 按空串算')
-ok(/^sha256:[0-9a-f]{12}$/.test(revisionOf('x')), `形状是 sha256:12 位十六进制（实际 ${revisionOf('x')}）`)
+console.log('== 10. revisionOfText 与 knownRevision ==')
+ok(revisionOfText('同一份内容') === revisionOfText('同一份内容'), '同内容 → 同 revision')
+ok(revisionOfText('同一份内容') !== revisionOfText('同一份内宾'), '改一个字符 → revision 就变')
+ok(revisionOfText(undefined) === revisionOfText(''), 'undefined 按空串算')
+ok(/^sha256:[0-9a-f]{12}$/.test(revisionOfText('x')), `形状是 sha256:12 位十六进制（实际 ${revisionOfText('x')}）`)
 const known = chunkFile({ file: 'k.md', content: DOC }, 'sha256:0123456789ab')
 ok(known.every(c => c.revision === 'sha256:0123456789ab'), '传了 knownRevision 就不再自己算')
-ok(chunkFile({ file: 'k.md', content: DOC })[0].revision === revisionOf(DOC), '不传时自己按内容算')
+ok(chunkFile({ file: 'k.md', content: DOC })[0].revision === revisionOfText(DOC), '不传时自己按内容算')
 ok(new Set(doc.map(c => c.revision)).size === 1, '同一份文件的所有段落共享同一 revision')
-ok(doc[0].revision === revisionOf(DOC), '段落 revision 等于整份内容的 revision')
+ok(doc[0].revision === revisionOfText(DOC), '段落 revision 等于整份内容的 revision')
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

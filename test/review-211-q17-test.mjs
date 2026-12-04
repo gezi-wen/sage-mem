@@ -215,6 +215,45 @@ group('5. 索引定位规则本身（纯函数）：三种写法归一 + 多变�
     '没有冲突时不显示这一节（反向对照）')
 }
 
+// ── 4. 索引链接的**目标扩展名**大小写不敏感（2026-12-05 修）────────────
+//
+// 这一组与上面三组是同一个判据的另一半：上面管「索引文件自己叫 memory.md 还是 MEMORY.md」，
+// 这里管「索引里的链接写的是 `project_a.md` 还是 `project_a.MD`」。
+//
+// 修前的形状（实测过）：`INDEX_LINK_RE` 的 `\.md` 区分大小写，于是索引里写了
+// `[A](project_a.MD)` 的文件**根本不算被链接** —— 它不进 `indexEntries`、不进悬空判定，
+// 随后以「漏索引」的形式出现在体检里。真链接被报成没链接。
+//
+// 仓库自己的判据在 `shared/md-name.js`：`MD_NAME_RE` 带 `/i`，注释写着「扩展名大小写不敏感：
+// 文件系统（NTFS / APFS）就是如此，`a.MD` 必须与 `a.md` 同宽」。索引链接没有理由用另一把尺子。
+group('4. 索引链接的目标写 `.MD` / `.Md` 也要认（与 md-name 的扩展名判据同宽）')
+{
+  // 用一个**独立目录**，不共用 `memDir`：上面几组来回写删，残留文件会让「漏索引」计数带上噪声。
+  const dir4 = join(root, 'memory-link-case')
+  await mkdir(dir4, { recursive: true })
+  await writeFile(join(dir4, 'project_a.md'), MEMORY('name: 项目 A\ntype: project\ndescription: A'), 'utf8')
+  await writeFile(join(dir4, 'project_b.md'), MEMORY('name: 项目 B\ntype: project\ndescription: B'), 'utf8')
+  await writeFile(join(dir4, 'project_c.md'), MEMORY('name: 项目 C\ntype: project\ndescription: C'), 'utf8')
+  // 三条链接：全小写 / 全大写扩展名 / 混合大小写扩展名
+  await writeFile(join(dir4, 'MEMORY.md'), [
+    '# 记忆索引',
+    '',
+    '- [项目 A](project_a.md) — 全小写',
+    '- [项目 B](project_b.MD) — 全大写扩展名',
+    '- [项目 C](project_c.Md) — 混合大小写扩展名',
+    '',
+  ].join('\n'), 'utf8')
+  const r = await auditMemoryDir(dir4)
+  ok(r.indexEntries === 3, `三种扩展名写法都算索引条目（实际 ${r.indexEntries}）`, j(r.indexEntries))
+  ok(r.unlisted.length === 0, `没有任何文件被误报成「漏索引」（实际 ${r.unlisted.map((x) => x.file).join(',') || '无'}）`, j(r.unlisted))
+  ok(r.problems === 0, `健康库 problems === 0（实际 ${r.problems}）`, j(r.problems))
+  // 反向对照：真没进索引的文件仍然要报 —— 证明不是把检查删了
+  await writeFile(join(dir4, 'project_d.md'), MEMORY('name: 项目 D\ntype: project\ndescription: D'), 'utf8')
+  const r2 = await auditMemoryDir(dir4)
+  ok(r2.unlisted.length === 1 && r2.unlisted[0].file === 'project_d.md',
+    '【反向对照】真没进索引的文件仍然报「漏索引」', j(r2.unlisted.map((x) => x.file)))
+}
+
 await rm(root, { recursive: true, force: true })
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)

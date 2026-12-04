@@ -35,7 +35,7 @@ import {
   MIN_MATCHED_RUN,
 } from '../lib/memory/search.js'
 import { queryTermsOf, tokenize, evidence, idfOf, maxMatchedRun } from '../lib/memory/bm25.js'
-import { revisionOf } from '../lib/memory/chunks.js'
+import { revisionOfText } from '../lib/memory/chunks.js'
 
 let pass = 0
 let fail = 0
@@ -164,7 +164,7 @@ ok(Array.isArray(hit5.lines) && hit5.lines[0] <= codeLine && codeLine <= hit5.li
 ok(hit5.matchedBy.includes('body'), '标出这是正文命中', j(hit5.matchedBy))
 ok(hit5.matchedBy.includes('exact-term'), 'query 原样出现 → 额外标 exact-term', j(hit5.matchedBy))
 ok(hit5.excerpt.toLowerCase().includes(CODE.toLowerCase()), '片段里能看到命中词本体')
-ok(hit5.revision === revisionOf(writeDoc.content), 'hit 带的是这份内容的 revision')
+ok(hit5.revision === revisionOfText(writeDoc.content), 'hit 带的是这份内容的 revision')
 
 console.log('== 6. 每文件限量 ==')
 // 三段都必须自己就过 60 字符，否则会被「短段合并」并成一段，限量就验不到了 —— 句尾的 pad 就是为这个。
@@ -396,7 +396,7 @@ console.log('== 14. summaryHits：说清是哪一栏命中 ==')
 const hitByDescription = summaryHits(W, scoped)
 ok(eq(filesOf(hitByDescription), ['摘要命中.md']), 'description 命中的被选中', j(filesOf(hitByDescription)))
 ok(eq(hitByDescription[0].matchedBy, ['description']), '标成 description', j(hitByDescription[0].matchedBy))
-ok(hitByDescription[0].revision === revisionOf(scoped[scoped.length - 2].content), 'summaryHits 也带 revision')
+ok(hitByDescription[0].revision === revisionOfText(scoped[scoped.length - 2].content), 'summaryHits 也带 revision')
 const aliasOnly = [mem('别称命中.md', '一条与问题无关的摘要', '# 正文\n\n无关正文。', ['待办清单', 'todo'])]
 const hitByAlias = summaryHits('待办', aliasOnly)
 ok(hitByAlias.length === 1 && hitByAlias[0].matchedBy.includes('alias'), 'alias 命中的标成 alias', j(hitByAlias[0].matchedBy))

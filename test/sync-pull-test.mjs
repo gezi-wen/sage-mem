@@ -16,7 +16,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { listConflicts } from '../lib/memory/conflicts.js'
-import { revisionOf } from '../lib/memory/write-protocol.js'
+import { revisionOfBytes } from '../lib/memory/write-protocol.js'
 import { writeFileAtomic, writeFileExclusive } from '../lib/memory/util.js'
 import { basePathOf, readBase, writeBase } from '../lib/sync/base.js'
 import { fetchRemoteContents } from '../lib/sync/content.js'
@@ -113,15 +113,15 @@ function makeGateway(memoryDir) {
         if (err?.code === 'EEXIST') return { ok: false, code: 'already_exists', error: '已存在' }
         return { ok: false, code: 'io_error', error: String(err?.message ?? err) }
       }
-      return { ok: true, file: name, revision: revisionOf(Buffer.from(content, 'utf8')), created: true }
+      return { ok: true, file: name, revision: revisionOfBytes(Buffer.from(content, 'utf8')), created: true }
     }
     if (opts.expectedRevision) {
       const cur = await readFile(full).catch(() => null)
       if (!cur) return { ok: false, code: 'stale_revision', error: '不在盘上了' }
-      if (revisionOf(cur) !== opts.expectedRevision) return { ok: false, code: 'stale_revision', error: '版本变了' }
+      if (revisionOfBytes(cur) !== opts.expectedRevision) return { ok: false, code: 'stale_revision', error: '版本变了' }
     }
     await writeFileAtomic(full, content)
-    return { ok: true, file: name, revision: revisionOf(Buffer.from(content, 'utf8')) }
+    return { ok: true, file: name, revision: revisionOfBytes(Buffer.from(content, 'utf8')) }
   }
   return { writeMemory, calls }
 }
