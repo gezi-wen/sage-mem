@@ -24,6 +24,8 @@
 			const sFilesErr = react.useState(""); const filesErr = sFilesErr[0], setFilesErr = sFilesErr[1];
 			const sStatusErr = react.useState(""); const statusErr = sStatusErr[0], setStatusErr = sStatusErr[1];
 			const sTags = react.useState(""); const tagDraft = sTags[0], setTagDraft = sTags[1];
+			// 2.29.0：按名字搜文件、直接勾进白名单 —— 记忆一多，靠下面那个长列表翻太慢。
+			const sFind = react.useState(""); const findDraft = sFind[0], setFindDraft = sFind[1];
 			const sPort = react.useState(""); const portDraft = sPort[0], setPortDraft = sPort[1];
 			const sPoll = react.useState(""); const pollDraft = sPoll[0], setPollDraft = sPoll[1];
 			const sBusy = react.useState(false); const busy = sBusy[0], setBusy = sBusy[1];
@@ -55,6 +57,21 @@
 
 			/** 前缀候选：默认那两个 + 另外两类（面板把「不给」也画出来，免得以为漏了）。 */
 			const PREFIX_CHOICES = ["project_", "reference_", "user_", "feedback_"];
+
+			/**
+			 * 搜索命中的文件（最多 8 条）。
+			 *
+			 * 名字与描述都参与匹配、大小写不敏感；空查询**不返回任何东西** ——
+			 * 一进来就把整库铺开，等于把下面那张完整清单复制一遍。
+			 */
+			const findQuery = String(findDraft || "").trim().toLowerCase();
+			const findMatches = findQuery === ""
+				? []
+				: files.filter(function (f) {
+					const name = String((f && f.file) || "").toLowerCase();
+					const desc = String((f && f.description) || "").toLowerCase();
+					return name.indexOf(findQuery) >= 0 || desc.indexOf(findQuery) >= 0;
+				}).slice(0, 8);
 
 			function load() {
 				if (!remote || typeof remote.getSettings !== "function") {
@@ -98,23 +115,32 @@
 			}, [enabled]);
 
 			/** 保存一段 `external` 补丁。`setSettings` 自带 `{ok, settings}`，不要过 unwrap。 */
+			/**
+			 * 保存后**统一回读**一次设置（2.29.0）。
+			 *
+			 * 为什么不再信任 `setSettings` 返回值里的 `settings`：2026-12-04 实测，
+			 * 点开关之后后端确实关掉了（端点停了），但界面仍是「已开启」——
+			 * 返回的那份快照与落盘结果对不上，前端拿它 setState 就等于把旧值又画了一遍。
+			 * 回读的代价是一次 RPC，换来的是「界面永远等于服务端」。
+			 */
+			function reloadSettings() {
+				if (!remote || typeof remote.getSettings !== "function") return;
+				Promise.resolve(remote.getSettings()).then(function (res) {
+					const d = unwrap(res) || {};
+					setMemSet(d);
+					// 回读只覆盖草稿里**没有未保存修改**的那几个 —— 这里保守起见，只在草稿为空时回填，
+					// 免得把用户正在输入的内容冲掉。
+					if (String(tagDraft || "").trim() === "") setTagsOf((d.external || {}).tags);
+				}, function () { /* 回读失败不动界面：最坏是这次点击看起来没生效，下次操作会再读 */ });
+			}
+
 			function saveExternal(patch, okMsg) {
 				if (!remote || typeof remote.setSettings !== "function") { setErr(t("ext.err.noSettings")); return; }
 				setBusy(true); setErr(null); setNotice("");
 				Promise.resolve(remote.setSettings({ external: patch })).then(function (out) {
 					setBusy(false);
 					if (out && out.ok === false) { setErr(out.error || t("ext.err.rejected")); return; }
-					if (out && out.settings) {
-						setMemSet(out.settings);
-						const cur = out.settings.external || {};
-						// 只回填**本次改动涉及**的字段。
-						// 早先无条件回填三份草稿：在标签框里打了字、还没保存，顺手点一个前缀 chip，
-						// 那半截标签就被服务端的旧值无声覆盖了（2026-12-04 审计报告 P1-2）。
-						const keys = Object.keys(patch || {});
-						if (keys.indexOf("tags") >= 0) setTagsOf(cur.tags);
-						if (keys.indexOf("port") >= 0) setPortDraft(String(typeof cur.port === "number" ? cur.port : ""));
-						if (keys.indexOf("pollSeconds") >= 0) setPollDraft(String(typeof cur.pollSeconds === "number" ? cur.pollSeconds : ""));
-					}
+					reloadSettings();
 					// 保存完立刻重读状态：暴露条数与端点都要马上反映出来（宿主那边已经 refresh 过）。
 					refreshStatus();
 					setNotice(okMsg);
@@ -176,15 +202,40 @@
 			}
 
 			/**
+			 * 某个文件**现在是否在白名单里** —— 这是「意图」，不是「上一轮导出的结果」。
+			 *
+			 * 为什么不能拿 `exposedNames` 当勾选态：那是导出**之后**的结果，最多要等 45 秒才更新。
+			 * 用户点一下勾，界面半分钟内不动，看起来就是「点了没反应」（2026-12-04 实测两次）。
+			 * 这里按 include / exclude / prefixes 现算，点完立刻变。
+			 *
+			 * 三者优先级与后端 `lib/mirror/policy.js` 一致：排除 > 包含 > 前缀。
+			 */
+			function isIncluded(name) {
+				if (!ext) return false;
+				const n = String(name);
+				const inc = (ext.include || []).map(String);
+				const exc = (ext.exclude || []).map(String);
+				if (exc.indexOf(n) >= 0) return false;
+				if (inc.indexOf(n) >= 0) return true;
+				return (ext.prefixes || []).some(function (p) {
+					return n.toLowerCase().indexOf(String(p).toLowerCase()) === 0;
+				});
+			}
+
+			/**
 			 * 逐条勾选：勾上 → include、取消 → exclude（同时从另一侧摘掉，免得两份名单都记着它）。
 			 * 「取消」写的是 exclude 而不是「什么都不做」—— 前缀整类打开时，只有 exclude 能压过它。
+			 *
+			 * 先本地改、再发请求：点击瞬间就要看见变化，等服务端回来才动等于没反馈。
+			 * 请求失败时 `saveExternal` 会设错误，下一次回读把界面纠正回真实值。
 			 */
 			function toggleFile(name) {
 				if (!ext) return;
 				const include = (ext.include || []).filter(function (n) { return n !== name; });
 				const exclude = (ext.exclude || []).filter(function (n) { return n !== name; });
-				if (exposed.has(name)) exclude.push(name);
+				if (isIncluded(name)) exclude.push(name);
 				else include.push(name);
+				setMemSet({ ...memSet, external: { ...ext, include: include, exclude: exclude } });
 				saveExternal({ include: include, exclude: exclude }, t("ext.notice.file"));
 			}
 
@@ -274,6 +325,37 @@
 					h("div", { className: "smem-autodream-note", key: "hint" }, t("ext.prefixesHint")),
 				]),
 
+				// ── 按名字搜索并加入（2.29.0）──
+				// 用户原话：记忆一多，靠下面那张长清单翻太慢 —— 要在前缀区下面直接搜到某一条。
+				// 命中的行与下面「逐条勾选」走同一个 `toggleFile`，两处状态天然一致。
+				h("div", { className: "smem-autodream-sec", key: "find" }, [
+					h("div", { className: "smem-autodream-key", key: "k" }, t("ext.find")),
+					h("input", {
+						className: "smem-input", key: "q", type: "search",
+						value: findDraft,
+						disabled: busy || !memSet,
+						placeholder: t("ext.findPlaceholder"),
+						onChange: function (e) { setFindDraft(e.target.value); },
+					}),
+					findQuery === ""
+						? null
+						: (findMatches.length === 0
+							? h("div", { className: "smem-muted", key: "none" }, t("ext.findNone"))
+							: h("div", { className: "smem-ext-list", key: "hits" }, findMatches.map(function (f) {
+								const name = String(f && f.file ? f.file : "");
+								const on = isIncluded(name);
+								return h("label", { className: "smem-ext-row" + (on ? " smem-ext-row--on" : ""), key: "hit-" + name, title: String((f && f.description) || "") }, [
+									h("input", {
+										type: "checkbox", key: "c", checked: on,
+										disabled: busy || !memSet,
+										onChange: function () { toggleFile(name); },
+									}),
+									h("span", { className: "smem-ext-name", key: "n" }, name),
+									h("span", { className: "smem-muted", key: "d" }, String((f && f.description) || "").slice(0, 60)),
+								]);
+							}))),
+				]),
+
 				// ── 白名单：按标签 ──
 				h("div", { className: "smem-autodream-sec", key: "tags" }, [
 					h("div", { className: "smem-autodream-row", key: "r" }, [
@@ -301,7 +383,7 @@
 							? h("div", { className: "smem-muted", key: "empty" }, t("ext.filesEmpty"))
 							: h("div", { className: "smem-ext-list", key: "list" }, files.map(function (f) {
 								const name = String(f && f.file ? f.file : "");
-								const on = exposed.has(name);
+								const on = isIncluded(name);
 								return h("label", { className: "smem-ext-row" + (on ? " smem-ext-row--on" : ""), key: name, title: String((f && f.description) || "") }, [
 									h("input", {
 										type: "checkbox", key: "c", checked: on,
@@ -312,8 +394,13 @@
 									h("span", { className: "smem-muted", key: "d" }, String((f && f.description) || "").slice(0, 60)),
 								]);
 							}))),
-					exposed.size > 0
+					enabled && exposed.size > 0
 						? h("div", { className: "smem-autodream-note", key: "count" }, t("ext.exposed", { count: exposed.size }))
+						: null,
+					// 关着的时候把话说清楚：勾选是「打开后要导出什么」，不是「现在已经在导出」
+					// （审计 P0-2：关掉开关后界面还写着「实际暴露 N 条」，自相矛盾）。
+					!enabled
+						? h("div", { className: "smem-autodream-note", key: "off" }, t("ext.exposedOff"))
 						: null,
 				]),
 

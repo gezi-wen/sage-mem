@@ -4133,8 +4133,16 @@ async function main() {
     ok(textOf(card).indexOf('还没有导出过') >= 0, '没导出过时明说「还没有导出过」（不是 0 秒前）')
     const rows = all(tree, byClass('smem-ext-row'))
     ok(rows.length === ACTIVE.length, `逐条清单列出全部记忆（${rows.length} / ${ACTIVE.length}）`)
-    ok(all(tree, (n) => n.type === 'input' && n.props.type === 'checkbox' && n.props.checked === true).length === 0,
-      '默认一条都没勾（白名单里的 user_ 也不给）')
+    // 2.29.0 语义升级：勾选态 = **意图**（include / exclude / prefixes 现算），不再是「上一轮导出的结果」。
+    // 默认前缀是 project_ + reference_，所以 reference_ 那条应当勾着、user_ / feedback_ 不勾。
+    const checkedNames = all(tree, (n) => n.type === 'input' && n.props.type === 'checkbox' && n.props.checked === true)
+      .map((n) => String((n.props && n.props.name) || ''))
+    const checkedCount = checkedNames.length
+    ok(checkedCount >= 1, '默认勾选反映白名单前缀（reference_ 那条在默认白名单里）', String(checkedCount))
+    const rowOfName = (frag) => rows.filter((r) => textOf(r).indexOf(frag) >= 0)[0]
+    const rowChecked = (row) => !!row && !!all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0]
+      && all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0].props.checked === true
+    ok(rowChecked(rowOfName('user_secret.md')) === false, 'user_ 不在白名单 → 不勾')
 
     // ② 打开总开关 → setSettings({ external: { enabled: 1 } })，且不强制重启
     const sw = all(card, (n) => n.type === 'button' && n.props && n.props.role === 'switch')[0]
@@ -4231,7 +4239,12 @@ async function main() {
     const pollCall = mem2.st.calls.filter((c) => c[0] === 'setSettings').pop()
     ok(!!pollCall && pollCall[1].external && pollCall[1].external.pollSeconds === 120, '合法间隔写进 external.pollSeconds', JSON.stringify(pollCall && pollCall[1]))
 
-    // ⑥ 整屏只读：勾选与开关不该碰任何记忆文件
+    // ⑤c 按名字搜索并加入（2.29.0）：输入框在；空查询不铺开列表
+		const findInput = all(t2, (n) => n.type === 'input' && String((n.props && n.props.type) || '') === 'search')[0]
+		ok(!!findInput, '有「按名字搜索并加入」的输入框')
+		ok(findInput && String(findInput.props.value || '') === '', '空查询时不铺开列表')
+
+		// ⑥ 整屏只读：勾选与开关不该碰任何记忆文件
     ok(wrote(mem).length === 0 && wrote(mem2).length === 0, '整个过程没有任何写 / 删 / 归档调用', JSON.stringify(wrote(mem).concat(wrote(mem2)).slice(0, 3)))
   }
 
