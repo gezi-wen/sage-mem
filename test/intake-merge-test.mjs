@@ -7,7 +7,7 @@
  *
  * 用法: node test/intake-merge-test.mjs
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createIntakeStore } from '../lib/intake/store.js'
@@ -138,6 +138,77 @@ group('5. 主库不可读时：不判冲突、不落库')
   const r = await broken.approve(saved.id)
   ok(r.ok === false, '主库读不出来时不批准', r.error)
   ok(!existsSync(join(ROOT, 'nope', 'project_offline.md')), '没有在不存在的主库里造出文件')
+}
+
+// ── 6. 名字带路径成分：批准路径必须拦住（2026-12-05 修的真漏洞）────────
+//
+// 攻击链（修前的形状，全部实测过）：
+//   1. `merge.approve` 从磁盘读 pending 文件，**不经过 `validateSubmission`** ——
+//      pending 目录是它唯一信任的东西；
+//   2. `proposeFor` 原来不做名字校验，`name: '../MEMORY.md'` 原样成为 `targetFile`，
+//      且 `../memory.md` 不在主库名单里 → `action: 'create'`；
+//   3. `merge.js` 的保留名闸门用 `RESERVED_FILES.has(String(targetFile).toLowerCase())`，
+//      **丢了 `basename`** → `'../memory.md'` 不在集合里 → 放行；
+//   4. `join(memoryDir, '../MEMORY.md')` 落在记忆目录**外面**。
+//
+// 所以这一组**不走 `submit()`**（那条路有校验），直接往 pending 目录写文件 ——
+// 模拟「pending 被手改 / 被同步进来一份 / 上游绕过」。判据是两条：
+//   · 必须 `reject`（不是 create / conflict / manual）；
+//   · 记忆目录的**父目录**不许出现任何新文件（那才是真正要被挡住的事）。
+group('6. 待处理提交的名字带路径成分 → 批准必须拒绝，且目录外不许出现文件')
+{
+  const OUTSIDE = join(ROOT, 'outside-canary')  // 记忆目录的兄弟：出逃目标会落在这里
+  mkdirSync(OUTSIDE, { recursive: true })
+  const beforeOutside = new Set(readdirSync(OUTSIDE))
+
+  const forge = async (id, name) => {
+    const dir = join(STATE, 'intake', 'agents', 'evil-agent', 'pending')
+    mkdirSync(dir, { recursive: true })
+    const raw = [
+      '---',
+      'kind: new',
+      'source: evil-agent',
+      `name: ${JSON.stringify(name)}`,
+      'description: 伪造的提交',
+      'type: project',
+      'submitted_at: 2026-12-05T00:00:00.000Z',
+      '---',
+      '',
+      '# 伪造',
+      '',
+      '正文。',
+      '',
+    ].join('\n')
+    writeFileSync(join(dir, `${id}.md`), raw)
+    return id
+  }
+
+  // 相对逃逸：目标是记忆目录的父目录里的 MEMORY.md / 任意文件
+  for (const [id, name] of [
+    ['20261205-000001-evil01', '../MEMORY.md'],
+    ['20261205-000002-evil02', '../outside-canary/escaped.md'],
+    ['20261205-000003-evil03', 'sub/../../MEMORY.md'],
+  ]) {
+    await forge(id, name)
+    const r = await merger.approve(id)
+    ok(r.ok === false, `${JSON.stringify(name)} → 拒绝`, `action=${r.action}`)
+    ok(r.action === 'reject', `${JSON.stringify(name)} → action 是 reject（不是 create/conflict/manual）`, `实际 ${r.action}`)
+  }
+
+  // 反向对照：目录外不许出现任何新文件。这才是「挡住」的真正判据 ——
+  // 只断言 ok===false 是不够的（拒绝得晚也可能已经写过一版）。
+  const afterOutside = readdirSync(OUTSIDE)
+  ok(afterOutside.length === beforeOutside.size, '记忆目录的兄弟目录里没有新增文件', `新增：${afterOutside.filter((f) => !beforeOutside.has(f)).join(', ')}`)
+  ok(!existsSync(join(ROOT, 'MEMORY.md')), '记忆目录的父目录里没有凭空多出一份 MEMORY.md')
+  // 索引也没被污染：伪造条目的名字不该出现在索引里
+  const indexText = readFileSync(join(MEM, 'MEMORY.md'), 'utf8')
+  ok(indexText.indexOf('../') < 0 && indexText.indexOf('outside-canary') < 0, '索引里没有被写进带路径的名字')
+
+  // 正向对照：合法名字照常走 create —— 证明上面的拒绝不是「一律拒绝」
+  const legal = await submit({ kind: 'new', name: 'project_legit_after_fix', description: '合法条目', type: 'project', body: '# 合法\n\n正文。' })
+  const rl = await merger.approve(legal.id)
+  ok(rl.ok === true, '合法名字照常落库（拒绝不是一刀切）', rl.error)
+  ok(existsSync(join(MEM, 'project_legit_after_fix.md')), '合法条目确实写在记忆目录里')
 }
 
 console.log('')
