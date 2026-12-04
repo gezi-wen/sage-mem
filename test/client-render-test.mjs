@@ -4142,7 +4142,7 @@ async function main() {
     const rowOfName = (frag) => rows.filter((r) => textOf(r).indexOf(frag) >= 0)[0]
     const rowChecked = (row) => !!row && !!all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0]
       && all(row, (n) => n.type === 'input' && n.props.type === 'checkbox')[0].props.checked === true
-    ok(rowChecked(rowOfName('user_secret.md')) === false, 'user_ 不在白名单 → 不勾')
+    ok(rowChecked(rowOfName('user_alpha.md')) === false, 'user_ 不在白名单 → 不勾')
 
     // ② 打开总开关 → setSettings({ external: { enabled: 1 } })，且不强制重启
     const sw = all(card, (n) => n.type === 'button' && n.props && n.props.role === 'switch')[0]
