@@ -898,13 +898,9 @@ Or manually delete the `sage-mem` dependency from the profile's `package.json` a
   - **`interpolate: false` on the recall context** (2.4.2): a memory body containing double braces made the host throw `malformed prompt variable reference` while assembling the prompt, so the turn failed before the model even started — it looked like "sometimes it chats, sometimes any question fails", depending on which memories that turn happened to recall.
   - **A short-circuit gate in the recall chain** (2.4.3): `system-prompt/assemble` fires on every step, and the old implementation ran the whole "scan → summary scoring → body BM25 → signature" chain before deduplicating. The decision inputs are all available before scoring.
   - **The "open memory folder" entry** (2.4.0): no more hunting for the path in a file manager.
-- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** — not merely the host; this plugin's shape was forced by several of its designs:
-  - **Everything is a plugin, plus Cordis's service / event / fiber model** — file-based memory therefore needs no worker, port, or database;
-  - **`ctx.systemPrompt.section` and `agent/pre-step`** — injection and the pre-compaction reminder land on the right seams, instead of a prompt line saying "remember to read the files";
-  - **The typert remote protocol** — the type-safe channel between panel and host; the delete guard in 2.21.0 and the rollback guard in 2.22.0 both rely on it to carry "the version you confirmed" over to the host side;
-  - **The official docs (AGENTS.md / cordis-api / persistence)** — plugin authors can verify for themselves instead of guessing.
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** — the host; everything is a plugin.
 
-This plugin is alive today because of more than one person; the list above follows the order their code entered the repository. If I missed someone, open an issue and tell me off — I will add them.
+The list above follows the order in which each contribution entered the repository. Corrections and omissions are welcome — please open an issue.
 
 ## Related Projects
 

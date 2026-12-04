@@ -903,13 +903,9 @@ dsh plugin --profile web remove sage-mem
   - **注入段声明 `interpolate: false`**（2.4.2）：记忆正文里出现双大括号，宿主组装 prompt 时抛 `malformed prompt variable reference`，模型还没开始跑整轮就失败 —— 表现成「有时能聊、有时一提问就挂」，取决于这一轮召回到了哪些记忆。
   - **注入链的短路闸门**（2.4.3）：`system-prompt/assemble` 每个 step 都派发，旧实现每一步都把「扫描 → 摘要打分 → 正文 BM25 → 算签名」整条跑完再判重；而判据其实在打分之前就全拿得到。
   - **「打开记忆文件夹」入口**（2.4.0）：记忆目录不必再去文件管理器里翻路径。
-- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** —— 不只是宿主；这个插件的形态是被它的几处设计逼出来的：
-  - **一切皆插件 + Cordis 的 service / event / fiber** —— 文件式记忆因此不必自带 worker、端口或数据库；
-  - **`ctx.systemPrompt.section` 与 `agent/pre-step`** —— 注入与压缩前提醒能挂在正确的接缝上，而不是靠 prompt 里写「记得读文件」；
-  - **typert 远程协议** —— 面板与宿主之间那条类型安全的通道；2.21.0 的删除守卫、2.22.0 的回滚守卫都靠它把「你确认过的那一版」带到宿主侧；
-  - **官方文档（AGENTS.md / cordis-api / persistence）** —— 让插件作者能自己查证，而不是猜。
+- **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** —— 宿主，一切皆插件。
 
-这个插件活到今天，靠的不只是我一个人。上面按代码进入仓库的顺序排。漏了谁的话开个 issue 骂我，我补上。
+以上按代码进入仓库的顺序排列。文档若有遗漏或错误，欢迎开 issue 指出。
 
 ## 相关项目
 
