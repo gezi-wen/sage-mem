@@ -108,6 +108,11 @@ const SUITES = [
   'sync-check-test.mjs',
   // 2.28.0 跨设备拉取 —— 计划（纯）→ 远端正文（IO）→ 搬入/覆盖/留两份/基线（wiring）。
   'sync-pull-test.mjs',
+  // 2026-12-05：行尾漂移守卫 —— `git status` 会因为 stat 缓存 / autocrlf 把「磁盘 CRLF、blob LF」
+  // 显示成干净，而 `npm pack` 打的是磁盘字节，于是本机打的 tgz 与 tag 里那份不同（2.33.0 实测
+  // 785,660 B vs 785,415 B，唯一差异是 lib/memory/scan.js 的 775 个 CR）。判据是「文本文件的
+  // 磁盘字节 == blob 字节」，只在没有真实内容改动时才比（脏了就 SKIP），代价是扫一遍索引。
+  'eol-test.mjs',
   // 守卫放最后：它检查的是「上面这份名单完不完整」。
   'suite-registry-test.mjs',
   'checkpoint-test.mjs',

@@ -2,10 +2,13 @@
 /**
  * 重出 README / 市场的展示图（**显式动作，不挂进 npm test**）。
  *
- *     npm run images                     # 重出全部 7 张（6 张展示图 + docs/starmap.png）
+ *     npm run images                     # 重出**全部带 `out` 的屏**（现 14 张：README 的 14 处引用 + 市场那 3 张的子集）
  *     npm run images -- --html-only      # 只出 HTML（不截图），用来核对文案/结构
  *     npm run images -- --against <dir>  # 顺便把 <dir> 里的 .md 文件名逐个对一遍（脱敏）
  *     npm run images -- --keep           # 保留中间产物（HTML 与原始截图）
+ *
+ * 张数**不写死在这里**：屏定义里有几个 `out` 就出几张。历史上这句注释写过「7 张」，
+ * 而实际早已是 13 张 —— 数字一写死就会过期，所以宁可不写具体数。
  *
  * 为什么要有这个脚本：出图管线原来只在仓库外，界面一改，README 上的图就**静默变成旧的**。
  * 现在屏定义在 `test/client-render-test.mjs` 的 `emitPreview()` 里**只有一份**，
@@ -169,7 +172,15 @@ function findBrowser() {
 /** 图上出现的每一个 `.md` 名字，都必须是这几类之一：演示数据 / 内置保留名 / 体检用的假条目。 */
 // user_note / feedback_note / project_note / reference_note 是编辑抽屉里「文件名」输入框的
 // **占位示例**（`form.fileName` 那句话拼出来的 `{type}_note.md`）—— 它是界面文案，不是记忆名。
-const ALLOWED_MD = /^(demo_[a-z]+_\d\d|user_alpha|project_beta|reference_gamma|feedback_old|project_dead|memory|session-log|project_notes|dangling_one|dangling_two|unlisted_one|not_there|(?:user|feedback|project|reference)_note)\.md$/i
+//
+// 2026-12-05 补四类（拍「初始记忆」那一屏时暴露出来的）：
+//   · `SKILL` —— `skills/sage-mem/SKILL.md`，随包技能的真实路径，提示词正文点名要读它；
+//   · `feedback_memory-discipline` / `reference_memory-layout` / `feedback_session-hygiene`
+//     —— 初始记忆提示词**建议新建的三条起步记忆**的模板名（`client/66-initial-guide.js:60-64`）。
+//     它们是产品文案的一部分，不是谁的真实库；
+//   · `project_session-state` —— 待办看板的**固定数据源**（`client/79-todo-board.js:22` 的常量）。
+// 判断标准不是「名字像不像真的」，而是「它是不是产品自己写死在代码或文案里的名字」。
+const ALLOWED_MD = /^(demo_[a-z]+_\d\d|user_alpha|project_beta|reference_gamma|feedback_old|project_dead|memory|session-log|project_notes|dangling_one|dangling_two|unlisted_one|not_there|SKILL|feedback_memory-discipline|reference_memory-layout|feedback_session-hygiene|project_session-state|(?:user|feedback|project|reference)_note)\.md$/i
 function desense(html, files, against) {
   const problems = []
   const text = html.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]*>/g, '\n')

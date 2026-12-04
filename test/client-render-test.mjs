@@ -1544,6 +1544,23 @@ async function emitPreview() {
     if (!all(tree, byClass('smem-todo-item')).length) throw new Error('待办看板：展开后一条待办都没画出来（快照会拍成空看板）')
     S('todo', null, '', '⑩ 待办看板（右栏页签：分组 / 勾选即搬家 / 检查点聚合）', serHtml(tree))
   }
+  // ⑪ 初始记忆卡片（2.12.0）—— **README 一直在引用 `docs/images/initial-guide.png`，但这一屏
+  //    从来没有屏定义**：那张图从 2.12.0 起就没再更新过，2026-12-04 清点生成物时才被发现。
+  //    它落在「实验性」页签顶部，空库时卡片默认展开（那正是它要对人说的话）。
+  //    夹具取**空库**：卡片展开态就是要给「刚装完、库里什么都没有」的人看的那一版。
+  {
+    const rt = makeReact()
+    const mem = makeMemoryRemote([], [], {})
+    mem.st.settings = DEFAULT_SETTINGS()
+    const { comp: C } = await loadClient(rt, { memory: mem })
+    let tree = await rt.settle(C, {})
+    click(all(tree, (n) => n.type === 'button' && byClass('smem-tab')(n) && textOf(n) === '实验性')[0])
+    tree = await rt.settle(C, {})
+    // 自检：空屏拍成快照，守护的是一张白纸。
+    if (!all(tree, byClass('smem-guide')).length) throw new Error('初始记忆：卡片没渲染出来（快照会拍成空屏）')
+    if (!all(tree, byClass('smem-guide-preview')).length) throw new Error('初始记忆：提示词正文没摊开（卡片应该是展开态）')
+    S('initial-guide', 'docs/images/initial-guide.png', '初始记忆 —— 空库时这张卡默认展开：一段可复制 / 可下载的提示词，粘给会话里的 agent，它会先读你已有的库再动手。插件自己一个记忆文件都不写。', '⑪ 初始记忆（空库默认展开；复制 / 下载 / 复制失败兜底）', serHtml(tree))
+  }
 
   const head = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
