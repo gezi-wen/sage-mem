@@ -74,7 +74,13 @@ const dir = mkdtempSync(join(tmpdir(), 'sage-mem-snap-'))
 try {
   const r = spawnSync(process.execPath, [join(HERE, 'client-render-test.mjs'), '--preview'], {
     cwd: join(HERE, '..'),
-    env: { ...process.env, SAGE_MEM_PREVIEW_DIR: dir },
+    // ⚠️ **必须钉死时区**（2.33.1）。快照是逐字节哈希，而屏上有「最后导出于 14:23:05」这类
+    // **本地时间**：不钉的话，开发机（+08:00）与 CI runner（UTC）渲染出的字符串不同 →
+    // 同一份代码在本地绿、在 CI 红（2026-12-04 就是这么红的：`ext` 屏哈希两边不一致）。
+    // 钉成 UTC 之后两边都是同一时刻的同一个字符串。
+    // 附带一条：`69-ext-endpoint.js` 已把 `toLocaleTimeString()` 换成自拼的 `HH:mm:ss`，
+    // 所以 locale 差异（zh-CN / en-US / C）也不再影响输出 —— 时区是这条链上最后一个变量。
+    env: { ...process.env, SAGE_MEM_PREVIEW_DIR: dir, TZ: 'UTC' },
     encoding: 'utf8',
   })
   if (r.status !== 0) {

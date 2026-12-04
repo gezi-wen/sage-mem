@@ -37,9 +37,13 @@
 - **待办看板「某个检查点坏了」这条信息从 2.15.2 起就没打出来过**。`warnLog(ctx, msg, sessionId)` 是三个参数，两处只传了一个字符串 → `ctx` 收到消息、`msg` 是 `undefined`，日志里永远是 `sage-mem: undefined`。
 
 **四、两处传输契约错配（会静默吃掉数据）**
-
 - **`setSettings({ sync })` 永远存不进去**。`lib/settings.js` 的写侧明确处理 `p.sync`，但 `lib/typert/schemas.js` 的 patch schema 从 2.27.0 起就没声明它 —— zod 对未声明键是**剥掉**不是拒绝，于是 `p.sync` 恒为 `undefined`，最后被判成 `empty patch`（报错说「没改任何东西」，而真因是「同步设置存不进去」）。result 侧同样缺 `sync` / `syncDiagnostics`。两侧都已补齐，逐字段对齐 `resolveSync()` 的真实返回。
 - **`intakeReject` 的拒绝理由被砍到 80 字**，而业务侧按 1000 字设计（`intake/policy.js` 就是 `slice(0,1000)`）。那个参数 `typeSymbol` 写的是 `SubReason`，schema 却挂了 `subIdSchema`（max 80）。真正的 `subReasonSchema`（max 1000）存在但**此前零引用**。
+
+**五、「最后导出于几点」这句以前会随机器变**
+
+- 端点的「最后导出」时间用 `toLocaleTimeString()` 格式化，输出同时依赖**时区**与**运行环境的 locale** —— 同一份数据在 zh-CN / en-US / C 下分别是 `14:23:05` / `2:23:05 PM` / `14:23:05`。现在照 `todoStamp` 的先例自己拼 `HH:mm:ss`（时区仍是本地，格式不再随环境变）。
+- 这条是被界面快照守卫逼出来的：`ext` 屏在开发机（+08:00）与 CI runner（UTC）上哈希不同，**本地绿、CI 红**。快照测试现在也会给渲染子进程钉死 `TZ=UTC`，两边取同一时刻的同一个字符串。
 
 ### 不变
 
@@ -72,6 +76,7 @@
 - 全量 **6538 passed / 0 failed**（113 套件 + 1 个新套件，约 110 秒）。基线是 6473。
 - `structure-test` 40 passed：`index.js` 868/1000、构造函数 39/60、`lib/` 单文件最大 940/1160、import 17/20、44 条 invocation 与 `sourceLocation` 全在。
 - `client-render-test` 685（原 679）、`client-snapshot-test` 32（原 6，19 屏）、`doc-consistency-test` 55、`release-test` 35（原 33）。
+- **跨时区一致性已实测**：`client-snapshot-test` 在本机默认时区（+08:00）与 `TZ=UTC` 下都是 32 passed。这条不是理论保证 —— 上一版正是因为没钉时区，在 CI 的三个 Node 版本上全红了一次。
 
 ### 已知未做（写在这里，免得下次重开）
 
