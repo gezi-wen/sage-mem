@@ -283,7 +283,29 @@ function makeMemoryRemote(active, archived, raw) {
   }
   return {
     st,
-    listFiles() { st.calls.push(['listFiles']); return Promise.resolve(st.active) },
+    // 2.30.0：后端在 listFiles 里给出 exposedBy（白名单去向）。mock 照同样的优先级算一份，
+    // 这样界面拿到的是「后端说什么」，而不是自己再算一遍 —— 被测的正是「前端零判据」。
+    listFiles() {
+      st.calls.push(['listFiles'])
+      // 与 DEFAULT_EXTERNAL 同形：没拿到设置时后端也会按默认白名单（project_ + reference_）判。
+      const ext = (st.settings && st.settings.external) || { enabled: 0, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [] }
+      const lower = (s) => String(s).toLowerCase()
+      const ex = (ext.exclude || []).map(lower)
+      const inc = (ext.include || []).map(lower)
+      return Promise.resolve(st.active.map((f) => {
+        const name = String((f && f.file) || '')
+        const low = name.toLowerCase()
+        let exposedBy = 'none'
+        if (ex.indexOf(low) >= 0) exposedBy = 'exclude'
+        else if (inc.indexOf(low) >= 0) exposedBy = 'include'
+        else if ((ext.prefixes || []).some((p) => low.startsWith(lower(p)))) exposedBy = 'prefix'
+        else {
+          const own = (Array.isArray(f && f.tags) ? f.tags : []).map(lower)
+          if (own.length && (ext.tags || []).some((x) => own.indexOf(lower(x)) >= 0)) exposedBy = 'tag'
+        }
+        return Object.assign({}, f, { exposedBy })
+      }))
+    },
     listArchived() {
       st.calls.push(['listArchived'])
       return Promise.resolve({ count: st.archived.length, files: st.archived })

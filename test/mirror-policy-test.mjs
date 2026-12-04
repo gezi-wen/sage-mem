@@ -15,6 +15,7 @@ import {
   DEFAULT_EXTERNAL,
   MIRROR_SPECS,
   buildMirrorIndex,
+  exposedByOf,
   exposureOf,
   isExposed,
   isMirrorReadableName,
@@ -54,6 +55,15 @@ group('1. 默认值：默认关，且只暴露 project_ / reference_')
   ok(isExposed('project_a.md', [], r.external) === false, '开关关着时，连 project_ 也不暴露')
   ok(isExposed('project_a.md', [], on()) === true, '开关打开后 project_ 暴露')
   ok(isExposed('reference_b.md', [], on()) === true, 'reference_ 暴露')
+		// 2.30.0：`exposedByOf` —— 「凭什么」与「导不导」分开，且它**不看总开关**。
+		// 面板的勾选框要的就是这个：关着的时候用户仍然可以先勾名单，打开即生效。
+		ok(exposedByOf('project_a.md', [], on()) === 'prefix', '前缀命中 → prefix')
+		ok(exposedByOf('reference_b.md', ['可共享'], on({ tags: ['可共享'] })) === 'prefix', '前缀优先于标签')
+		ok(exposedByOf('random_c.md', ['可共享'], on({ tags: ['可共享'] })) === 'tag', '只有标签命中 → tag')
+		ok(exposedByOf('random_c.md', [], on()) === 'none', '什么都不命中 → none')
+		ok(exposedByOf('project_a.md', [], on({ enabled: 0 })) === 'prefix', '★ 关着开关也照样给出原因（面板画的是「意图」）')
+		ok(exposedByOf('PROJECT_A.md', [], on()) === 'prefix', '名字大小写不敏感')
+		ok(exposedByOf('project_a.md', ['x'], Object.assign(on(), { exclude: ['Project_A.md'] })) === 'exclude', '排除压过前缀，且大小写不敏感')
   ok(isExposed('user_x.md', [], on()) === false, 'user_* 默认不给')
   ok(isExposed('feedback_y.md', [], on()) === false, 'feedback_* 默认不给')
   ok(isExposed('session-log.md', [], on()) === false, '非记忆名字（流水）不会被前缀蒙中')

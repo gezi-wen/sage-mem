@@ -193,31 +193,21 @@
 			}
 
 			/**
-			 * 某个文件**现在是否在白名单里** —— 这是「意图」，不是「上一轮导出的结果」。
+			 * 某个文件**现在是否在白名单里** —— 直接读后端给的 `exposedBy`。
 			 *
-			 * 为什么不能拿 `exposedNames` 当勾选态：那是导出**之后**的结果，最多要等 45 秒才更新。
-			 * 用户点一下勾，界面半分钟内不动，看起来就是「点了没反应」（2026-12-04 实测两次）。
-			 * 这里按 include / exclude / prefixes 现算，点完立刻变。
+			 * 2.30.0 起前端**不再自己算**：判据只有 `lib/mirror/policy.js` 的 `exposedByOf` 一处。
+			 * 之前那份复制品（按 include / exclude / prefixes / tags 现算）曾经漏掉 tags 维度、
+			 * 大小写口径也与后端不同 —— 症状是「勾着但没导出去」，或者反过来。
 			 *
-			 * 三者优先级与后端 `lib/mirror/policy.js` 一致：排除 > 包含 > 前缀。
+			 * `exposedBy` 缺省（旧宿主不返回）时按 `'none'` 处理：宁可少勾，也不假装。
 			 */
 			function isIncluded(name) {
-				if (!ext) return false;
 				const n = String(name);
-				// 大小写不敏感 —— 与后端 `policy.js:246-247` 同口径。名单可能被手改过
-				// （`Project_Beta.md`），前端按精确全等判就会画出「勾着但实际没导」。
-				const lower = n.toLowerCase();
-				const inc = (ext.include || []).map(function (x) { return String(x).toLowerCase(); });
-				const exc = (ext.exclude || []).map(function (x) { return String(x).toLowerCase(); });
-				if (exc.indexOf(lower) >= 0) return false;
-				if (inc.indexOf(lower) >= 0) return true;
-				// 与后端 `lib/mirror/policy.js` 的 `isExposed` **同序**：排除 > 包含 > 前缀 > 标签。
-				// 前端**刻意不判 `enabled`** —— 关着的时候勾选是「打开后要导出什么」，不是「现在正在导出」。
-				if ((ext.prefixes || []).some(function (p) { return lower.indexOf(String(p).toLowerCase()) === 0; })) return true;
 				const hit = (files || []).filter(function (f) { return String(f && f.file) === n; })[0];
-				const own = (hit && Array.isArray(hit.tags) ? hit.tags : []).map(function (t) { return String(t).toLowerCase(); });
-				if (own.length && (ext.tags || []).some(function (t) { return own.indexOf(String(t).toLowerCase()) >= 0; })) return true;
-				return false;
+				if (!hit || typeof hit.exposedBy !== "string") return false;
+				// ⚠️ `'exclude'` 表示「被显式排除」，不是「勾上」—— 只判 `!== 'none'` 会把它画成勾选态
+				// （2026-12-04 实验室里抓到：一条被排除的记忆显示成勾着）。
+				return hit.exposedBy !== "none" && hit.exposedBy !== "exclude";
 			}
 
 			/**

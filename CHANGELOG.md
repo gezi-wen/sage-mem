@@ -7,6 +7,49 @@
 
 ---
 
+## 2.30.0
+
+**主题：白名单判据统一 —— 前端不再自己算一份。**
+
+版本判定：2.30.0（MINOR）｜理由：`listFiles` 的返回多一个字段（additive）、外部访问页的勾选改由后端结论驱动｜记忆格式、工具、MCP 协议面不变｜一版一件事：判据只有一处。
+
+### 为什么要做
+
+2.29.x 里前端有一份自己的白名单判据（`isIncluded`），是后端 `policy.js` 的复制品。它已经漂移过两次：
+
+- **漏掉 `tags` 维度** → 按标签开放的文件，后端导出了、前端却显示未勾（点一下还是空操作）
+- **大小写口径不同**（前端精确全等、后端转小写）→ 手改过名单时出现「勾着但没导出去」
+
+复制品永远会有下一次漂移，所以这次把判据收成一处。
+
+### 行为变更
+
+- **外部访问页的勾选框改为直接读后端结论**。`listFiles` 每条多返回 `exposedBy`，取值 `'exclude' | 'include' | 'prefix' | 'tag' | 'none'`。
+- 该字段**不看总开关**：关着的时候仍按「设置上算不算」给出原因，所以「关着也能先把名单勾好、打开即生效」的语义保持不变。
+- **向后兼容**：`exposedBy` 是**可选**字段（additive 契约）。旧宿主不返回时，前端按 `'none'` 处理 —— 宁可少勾，也不假装。
+
+### 内部
+
+- `lib/mirror/policy.js` 新增 `exposedByOf(name, tags, external)`；`isExposed` 改成 `exposedByOf` + 总开关，**两个出口共用一张优先级表**。
+- `listFiles` 的实现从 `lib/index.js` 搬到 `lib/memory/scan.js`（组合根卡两条线：行数 ≤ 1000、本地 import ≤ 20 条；新开文件会让 import 变 21）。
+- typert schema 与 client codec 同步加字段（strict 会静默剥掉未声明字段，两侧必须同改）。
+
+### 修了什么
+
+- **`isExposed` 曾把「被排除」判成「暴露」**：`exposedByOf` 返回 `'exclude'` 时，`why !== 'none'` 为真。这是本版改动过程中由 `mirror-policy-test` 第 7 组抓到的（`project_secret.md` 被算进了暴露名单），已改为 `why !== 'none' && why !== 'exclude'`。
+
+### 新增测试
+
+- `mirror-policy-test` +7 条：`exposedByOf` 的五种原因、前缀优先于标签、**关着开关也给原因**、名字大小写不敏感、排除压过前缀且大小写不敏感。
+- `client-render-test` 的 mock `listFiles` 改成按同一优先级算 `exposedBy`（测的正是「前端零判据」）。
+
+### 实测
+
+- 全量 **6464 passed / 0 failed**。
+- `structure-test` 40 passed（组合根两条线都在范围内）。
+
+---
+
 ## 2.29.1
 
 **主题：更正 2.29.0 里一条错误的归因，并把「复制」统一到带降级的那条路。**
