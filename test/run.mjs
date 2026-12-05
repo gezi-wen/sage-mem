@@ -265,11 +265,31 @@ const SUITES = [
 /** 各脚本收尾那行：`结果：53 passed, 0 failed`。 */
 const SUMMARY = /结果：(\d+)\s*passed,\s*(\d+)\s*failed/
 
+/**
+ * **单套件超时（哨兵）**。为什么必须有一个：本运行器是串行 + `spawnSync` 的，
+ * 一个子进程不退出就等于整份 `npm test` **无限静默** —— 2026-12-05 那次就是这样
+ * 静默了 20 分钟，谁也不知道卡在哪，只能 kill 掉重跑。
+ *
+ * 为什么是 120 秒：本机全量实测最慢的套件是 `client-snapshot-test`（24.8 s），
+ * CI 的 ubuntu 慢机器按 3× 估约 75 s；120 s 留 1.6 倍余量，同时把「真挂住」的
+ * 等待压到两分钟以内。
+ *
+ * 超时不是「失败的同义词」，它是一条**取证结论**。2026-12-05 与 12-06 两次留存的
+ * 现场把范围压到了这里：`snapshot-stress-test` 的 mkdtemp 目录**建好 1 ms 后就不再
+ * 变动、里面零文件**（说明连第一个 20 MB 文件都没写出），而同一次运行的
+ * `pass-log.jsonl` 恰好停在第 8 个套件之前。那段代码（`import` → 构造 →
+ * `engine.load()` → 两次小 JSON 读 + 8 次 stat）里**没有任何等待、循环或锁**，
+ * 靠它自己不可能停 20 分钟 —— 所以阻塞来自进程外部（磁盘 I/O 被环境卡住）。
+ * 外部阻塞改代码消除不了，只能靠这里把「哪个套件、跑了多久、最后输出了什么」问出来。
+ */
+const SUITE_TIMEOUT_MS = 120000
+
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const rows = []
 let passed = 0
 let failed = 0
 const broken = []
+const tStart = Date.now()
 
 /**
  * **沙箱环境**：给每个子套件一套临时目录，任何套件都不许碰真实记忆目录与真实状态根。
@@ -323,19 +343,32 @@ const childEnv = { ...process.env, ...SANDBOX_ENV }
 for (const k of SCRUBBED) delete childEnv[k]
 
 for (const name of SUITES) {
+  /**
+   * **块头先打，正文后打。** 这一行是为了回答「卡在谁身上」——原来的顺序是
+   * 「先跑完、再打块头和正文」，于是任何挂起都表现为「上一段输出之后什么都没有」：
+   * 分辨不出是它前面那个套件还没退出，还是它自己卡住了。2026-12-05 我就是据此
+   * 误判成 snapshot-stress 慢，而真正的形状要看「块头之后没有正文」才能读出来。
+   */
+  console.log(`\n──── ${name} ────`)
+  const t0 = Date.now()
   const r = spawnSync(process.execPath, [join(HERE, name)], {
     encoding: 'utf8',
     env: childEnv,
+    timeout: SUITE_TIMEOUT_MS,
+    // Windows 上 SIGTERM 不可靠：用一个忙等的句柄能把它忽略掉。SIGKILL 一定会落。
+    killSignal: 'SIGKILL',
   })
+  const ms = Date.now() - t0
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   const m = out.match(SUMMARY)
   const p = m ? Number(m[1]) : 0
   const f = m ? Number(m[2]) : 0
   const code = r.status === null ? 1 : r.status
+  const timedOut = r.error?.code === 'ETIMEDOUT'
   passed += p
   failed += f
-  const bad = !m || f > 0 || code !== 0
-  if (!m || f > 0 || code !== 0) broken.push(name)
+  const bad = !m || f > 0 || code !== 0 || r.error !== undefined
+  if (bad) broken.push(name)
 
   // 断言台账：供契约绑定守卫核对「这片保证指向的断言真的跑过」。
   appendFileSync(PASSLOG, `${JSON.stringify({
@@ -344,11 +377,30 @@ for (const name of SUITES) {
     pass: [...out.matchAll(PASS_LINE)].map((x) => x[1]),
   })}\n`)
 
-  console.log(`\n──── ${name} ────`)
+  /**
+   * 超时 / 起不来时的取证。只报「超时」是不够的 —— 真正的答案是**它停在哪一步**，
+   * 而断言是逐条打印的，所以最后几行输出就是它死前的位置。
+   * 「零输出」本身也是结论：说明它连第一条 `PASS` 都没走到（本次事故正是这个形状）。
+   */
+  if (timedOut) {
+    console.log(`  ⏱ 超时：跑了 ${(ms / 1000).toFixed(1)} s（上限 ${SUITE_TIMEOUT_MS / 1000} s），已强杀`)
+    const tail = out.trimEnd().split('\n').map((l) => l.trimEnd()).filter((l) => l !== '').slice(-8)
+    if (tail.length === 0) {
+      console.log('  它一个字都没输出 —— 卡在第一条 console.log 之前（模块加载 / 构造 / load 阶段）')
+    } else {
+      console.log(`  最后 ${tail.length} 行输出（它死前走到这里）：`)
+      for (const line of tail) console.log(`    ${line}`)
+      // 上面是摘要，下面正文还会原样再打一遍（几百行时那份原文仍有价值，比如夹着 FAIL 行）。
+      console.log('  ── 该套件的完整输出如下 ──')
+    }
+  } else if (r.error) {
+    console.log(`  子进程起不来或异常：${r.error.code ?? '(无 code)'} ${r.error.message ?? ''}`)
+  }
+
   process.stdout.write(out.endsWith('\n') || !out ? out : `${out}\n`)
   if (!m) console.log('  （没有读到汇总行，按失败计）')
 
-  rows.push({ name, p, f, code, bad })
+  rows.push({ name, p, f, code, bad, ms, timedOut })
 }
 
 // 沙箱用完就删。放在汇总之前也没关系 —— 断言早就跑完了。
@@ -356,9 +408,10 @@ rmSync(sandboxRoot, { recursive: true, force: true })
 
 console.log('\n════ 汇总 ════')
 for (const r of rows) {
-  console.log(`  ${r.bad ? 'FAIL' : 'ok  '}  ${r.name.padEnd(20)} ${r.p} passed, ${r.f} failed  (exit ${r.code})`)
+  const flag = r.timedOut ? '  ⏱ 超时强杀' : ''
+  console.log(`  ${r.bad ? 'FAIL' : 'ok  '}  ${r.name.padEnd(20)} ${r.p} passed, ${r.f} failed  (exit ${r.code}, ${(r.ms / 1000).toFixed(1)}s)${flag}`)
 }
-console.log(`  合计：${passed} passed, ${failed} failed`)
+console.log(`  合计：${passed} passed, ${failed} failed，总耗时 ${((Date.now() - tStart) / 1000).toFixed(1)} s`)
 if (broken.length) console.log(`  未通过：${broken.join(', ')}`)
 
 process.exit(failed > 0 || broken.length ? 1 : 0)

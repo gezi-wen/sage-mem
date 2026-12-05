@@ -121,8 +121,21 @@ let firstStamp = 0
   const t0 = Date.now()
   const text = await inject(TOKEN)
   ok(text.includes('project_a.md'), '注入一次能命中 project_a.md')
-  await sleep(40) // 等 debounce（首次 flush 是 setTimeout 0）
-  ok(existsSync(LEDGER), '台账文件出现了（状态目录下）')
+  /**
+   * 等落盘要**等到**，不是**猜一个毫秒数**。
+   *
+   * 原来是 `await sleep(40)` 后直接断言文件在。2026-12-06 跑全量时这条偶发红，
+   * 而且紧接着第 137 行的 `statSync` 把整份套件炸成 ENOENT（0 passed、一坨 stack），
+   * 真正的信号被淹掉；当天下班前连跑六次单跑全绿 —— 说明不是逻辑错，是 40 ms 这个
+   * 窗口在「133 个套件连续 spawn」的负载下会被突破。
+   *
+   * 上限 500 ms 刻意留窄：正常实现（首次 flush 是 setTimeout 0）40 ms 内就落盘，
+   * 500 ms 是 12 倍余量；真退化成「几百毫秒才落盘」这条照样红 —— 只是不再因为一次磁盘抖动就红。
+   */
+  const appearDeadline = Date.now() + 500
+  while (!existsSync(LEDGER) && Date.now() < appearDeadline) await sleep(10)
+  const ledgerAppeared = existsSync(LEDGER)
+  ok(ledgerAppeared, '台账文件出现了（状态目录下）')
   const ledger = await access.readAccessLedger()
   // 台账 v2 后条目是对象（`{injected, read, use, readRev}`），时间戳走 `injectedAt` 取。
   firstStamp = access.injectedAt(ledger['project_a.md'])
@@ -133,11 +146,13 @@ let firstStamp = 0
   ok(readFileSync(join(memDir, 'project_a.md'), 'utf8') === memBytesBefore && statSync(join(memDir, 'project_a.md')).mtimeMs === memMtimeBefore,
     '记忆文件本身一个字节都没被写（没有 last_accessed）')
 
-  // 节流：窗口内再注入 4 次，磁盘不该再动
-  const mtime1 = statSync(LEDGER).mtimeMs
+  // 节流：窗口内再注入 4 次，磁盘不该再动。
+  // 台账没出现时不许 `statSync` 崩 —— 用 `ledgerAppeared` 参与断言（`&&` 短路，真的不碰文件），
+  // 这样失败仍然是一条 FAIL，而不是「0 passed + ENOENT stack」。
+  const mtime1 = ledgerAppeared ? statSync(LEDGER).mtimeMs : 0
   for (let i = 0; i < 4; i++) await inject(TOKEN)
   await sleep(40)
-  ok(statSync(LEDGER).mtimeMs === mtime1, '30 秒窗口内连续注入只落盘一次（mtime 未变）')
+  ok(ledgerAppeared && statSync(LEDGER).mtimeMs === mtime1, '30 秒窗口内连续注入只落盘一次（mtime 未变）')
   const flushed = await access.flushAccess()
   ok(flushed.ok === true && flushed.written >= 1, '强制 flush 把内存增量并到盘上', JSON.stringify(flushed))
   const after = await access.readAccessLedger()
