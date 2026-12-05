@@ -96,11 +96,13 @@ group('2. buildConflict：新字段尾部追加、缺省空串（只增不改）
 {
   const rec = buildConflict({ kind: 'stale_version', file: 'project_alpha.md' })
   const keys = Object.keys(rec)
-  ok(keys.length === 18, `记录恰好 18 个键（1.9.2 的 13 + 2.0.0 的 5；实际 ${keys.length}）`, keys.join(','))
+  ok(keys.length === 21, `记录恰好 21 个键（1.9.2 的 13 + 2.0.0 的 5 + 3.0.0 的 3；实际 ${keys.length}）`, keys.join(','))
   ok(JSON.stringify(keys) === JSON.stringify([
     'v', 'id', 'kind', 'status', 'file', 'expectedVersion', 'actualVersion', 'at',
     'incoming', 'onDisk', 'note', 'tool', 'truncated',
     'otherFile', 'decision', 'decidedAt', 'appliedVersion', 'invalidatedFile',
+    // 3.0.0（裁决 UI 的地基）：来源三分，同样只增不改、尾部追加。
+    'origin', 'host', 'remotePath',
   ]), '字段顺序逐字：新字段全部在尾部（老版本按位置读不会错位）', keys.join(','))
   ok(rec.v === 1, '记录版本仍是 1（不开 v2：没有读者会看，只会多一份迁移）', String(rec.v))
   // 反向对照：老输入（一个 1.9.2 形状的调用）产出的新字段必须全是空串 —— 老行为零变化。
@@ -470,7 +472,7 @@ group('9. patchConflict：decidedAt 归一与错误码')
   ok(!badPatch.ok && badPatch.code === 'invalid', 'patch 不是对象 → invalid（不把字符串展开成索引键）')
 }
 
-group('10. summarizeConflict：12 个键，两份正文不上列表')
+group('10. summarizeConflict：15 个键，两份正文不上列表')
 {
   const rec = buildConflict({
     kind: 'contradiction',
@@ -488,10 +490,10 @@ group('10. summarizeConflict：12 个键，两份正文不上列表')
   })
   const sum = summarizeConflict(rec)
   const keys = Object.keys(sum)
-  ok(keys.length === 12, `摘要恰好 12 个键（实际 ${keys.length}）`, keys.join(','))
+  ok(keys.length === 15, `摘要恰好 15 个键（实际 ${keys.length}）`, keys.join(','))
   ok(JSON.stringify(keys) === JSON.stringify([
     'id', 'at', 'kind', 'status', 'file', 'otherFile', 'note', 'decision', 'decidedAt',
-    'appliedVersion', 'invalidatedFile', 'truncated',
+    'appliedVersion', 'invalidatedFile', 'origin', 'host', 'remotePath', 'truncated',
   ]), '摘要字段顺序逐字（面板列表按这份形状渲染）', keys.join(','))
   ok(!('incoming' in sum) && !('onDisk' in sum),
     '【关键】摘要里没有两份正文（各 48 KB，一次列表能把几十兆推过 remote 边界）')

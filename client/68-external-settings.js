@@ -438,6 +438,11 @@ return h("div", { className: "smem-external smem-stack" }, [
 			// 与主卡**平级**：以前它嵌在主卡里面，三层边框（外卡 → 分区 → 内卡）挤在一起（审计 P2-3）。
 			h(ExternalIntakeCard, { key: "intake", ctx: props.ctx }),
 
+			// ── 3.0.0 跨设备同步：撞车的地方 ──
+			// 与来件卡平级（同一件事的两个方向：外面的东西进不进我的库 / 我的库与别的设备
+			// 对不上时听谁的）。卡本身在 `70-ext-sync.js` —— 它要跟 `smemLineDiff` 一起看。
+			h(ExternalSyncCard, { key: "sync", ctx: props.ctx }),
+
 				err ? h("div", { className: "smem-err", key: "err" }, "⚠ " + err) : null,
 				notice ? h("div", { className: "smem-ok", key: "ok" }, "✓ " + notice) : null,
 			]);

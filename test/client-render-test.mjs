@@ -581,17 +581,25 @@ function makeStarmapRemote(mem, meta) {
 // 形状照冻结契约（也是宿主 manifest 的形状）：item 12 个字段，read 的 record 再加
 // 两份正文。`fail` 让每个动作都能按码失败（stale_version / write_denied / unsupported
 // 的「出路」文案要靠它验）；`listPending` 用来钉加载态。
+//
+// 3.0.0 追加三件事，都只加不改（additive 契约）：
+//   - `origin` / `host` / `remotePath`：跨设备那几条的「谁造的 / 哪台机器 / 远端路径」；
+//   - 第一条是 `origin:'sync'`（新的「跨设备差异」卡只认它）；
+//   - 第二条是 `origin:'autodream'`，第三条**故意不写 origin** —— 老记录按 `'manual'`
+//     处理，两条都不许出现在那张卡里（U1 / U2 的反向对照就靠这两条）。
 const CONFLICT_ITEMS = [
   {
     id: '20261027-aaaa1111', at: '2026-10-27 11:30', kind: 'contradiction', status: 'open',
     file: 'project_beta.md', otherFile: 'reference_gamma.md',
     note: '乙说项目还在跑，丙说已经停了', decision: '', decidedAt: '', appliedVersion: '',
     invalidatedFile: '', truncated: true,
+    origin: 'sync', host: 'workstation', remotePath: '/srv/sage-mem/memory',
   },
   {
     id: '20261026-bbbb2222', at: '2026-10-26 09:10', kind: 'stale_version', status: 'open',
     file: 'user_alpha.md', otherFile: '', note: '写的时候盘上已经是新版',
     decision: '', decidedAt: '', appliedVersion: '', invalidatedFile: '', truncated: false,
+    origin: 'autodream', host: '', remotePath: '',
   },
   {
     id: '20261025-cccc3333', at: '2026-10-25 20:00', kind: 'contradiction', status: 'resolved',
@@ -604,6 +612,65 @@ const CONFLICT_BODIES = {
   '20261027-aaaa1111': { incoming: '新说法：' + '甲'.repeat(2500), onDisk: '旧说法：' + '乙'.repeat(2500) },
   '20261026-bbbb2222': { incoming: '待写入的那一版正文（很短）', onDisk: '盘上现行正文（很短）' },
   '20261025-cccc3333': { incoming: '新说法正文', onDisk: '旧说法正文' },
+}
+
+/**
+ * 3.0.0「跨设备差异」那张卡的**出图夹具**（只有 `emitPreview` 的 ⑫ 屏用）。
+ *
+ * 为什么不复用 `CONFLICT_ITEMS`：那一组是「库健康 → 冲突队列」的夹具，两条记录的正文
+ * 各只有一行（5000 个重复字）。那张卡要证的是「两份正文摊开对照」，这张卡要证的是
+ * **单栏 diff 流**——必须有上下文、有折叠、有一处 −/+，否则图上什么也看不出来。
+ *
+ * 两件事刻意写进夹具里：
+ *   - 第二条是**折叠态**的第二个来源（两台机器各一条，`host` 不同）；
+ *   - 正文里那两处差异只隔一行：既能看到「差异块」长什么样，也能看到块前 / 块后的 skip。
+ */
+const SYNC_PREVIEW_ITEMS = [
+  {
+    id: '20261205-sync0001', at: '2026-12-05 09:41', kind: 'external_change', status: 'open',
+    file: 'project_beta.md', otherFile: '', note: '跨设备同步：两侧都改过',
+    decision: '', decidedAt: '', appliedVersion: '', invalidatedFile: '', truncated: false,
+    origin: 'sync', host: 'workstation', remotePath: '/srv/sage-mem/memory',
+  },
+  {
+    id: '20261205-sync0002', at: '2026-12-05 10:02', kind: 'external_change', status: 'open',
+    file: 'reference_gamma.md', otherFile: '', note: '跨设备同步：两边各自新建了这个文件',
+    decision: '', decidedAt: '', appliedVersion: '', invalidatedFile: '', truncated: false,
+    origin: 'sync', host: 'laptop', remotePath: '/srv/sage-mem/memory',
+  },
+]
+const SYNC_PREVIEW_BODIES = {
+  '20261205-sync0001': {
+    // a = 本地（onDisk）、b = 远端（incoming）；差两处、只隔一行。
+    onDisk: [
+      '---', 'name: project-beta', 'description: 乙项目进度', '---', '',
+      '# 乙项目', '',
+      '- 阶段：联调',
+      '- 截止：2026-12-20',
+      '- 部署：staging',
+      '- 负责人：维护者',
+      '- 备注：等遥感数据',
+      '- 依赖：Prithvi-EO-2.0',
+      '- 风险：标注人力',
+      '- 下一步：写报告',
+      '- 归档：否',
+    ].join('\n'),
+    incoming: [
+      '---', 'name: project-beta', 'description: 乙项目进度', '---', '',
+      '# 乙项目', '',
+      '- 阶段：联调（12-04 起）',
+      '- 截止：2026-12-20',
+      '- 部署：prod',
+      '- 负责人：维护者',
+      '- 备注：等遥感数据',
+      '- 依赖：Prithvi-EO-2.0',
+      '- 风险：标注人力',
+      '- 下一步：写报告',
+      '- 归档：否',
+    ].join('\n'),
+  },
+  // 第二条不展开，只作「列表里不止一条」的对照；正文给空串即可（不会去读）。
+  '20261205-sync0002': { onDisk: '', incoming: '' },
 }
 
 function makeConflictRemote(cfg) {
@@ -710,6 +777,32 @@ function makeConflictRemote(cfg) {
       if (i < 0) return env({ ok: false, code: 'missing', error: 'no such record' })
       st.items.splice(i, 1)
       return env({ ok: true })
+    },
+    /**
+     * 3.0.0：跨设备裁决。**只记录参数并把记录标成 resolved** —— 真宿主会推 / 写文件，
+     * 这里要证的是「按钮点得动、参数对、列表跟着刷新」这三件事。
+     *
+     * `wrote` 按三个动作的真实语义给：`local` 写远端、`remote` 写本地、`manual` 一个字节都不写。
+     * 方向不给对，界面就没法靠它区分「写了」与「没写」（client/20-codecs.js 的校验也认这三个值）。
+     */
+    applyResolution(opts) {
+      st.calls.push(['applyResolution', opts])
+      const bad = failed('applyResolution')
+      if (bad) return bad
+      const it = itemOf(opts && opts.id)
+      if (!it) return env({ ok: false, code: 'missing', error: 'no such record' })
+      const choice = String((opts && opts.choice) || '')
+      it.status = 'resolved'
+      it.decision = choice
+      it.decidedAt = '2026-12-05 16:40'
+      return env({
+        ok: true,
+        choice,
+        wrote: choice === 'local' ? 'remote' : (choice === 'remote' ? 'local' : 'none'),
+        baseUpdated: choice !== 'manual',
+        status: 'resolved',
+        recordId: it.id,
+      })
     },
   }
 }
@@ -1198,6 +1291,7 @@ const README_HEADLINE = {
   'archive-candidates': '归档候选：每条都写清「为什么建议归档」，确认后才动文件',
   'starmap-archive': '时间线（星空视角）：暗星是已归档的记忆，点开看归档时间、理由与恢复入口',
   'autodream-settings': '自动做梦 · 设置：运行 / 设置 / 记录 二级分组，参数两列并写清「当前 → 重启后」',
+  'sync-arbitration': '跨设备差异：只列跨设备来源的记录；单栏 diff 流看两份正文差在哪，三个动作里两个要二次确认',
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1497,6 +1591,26 @@ async function emitPreview() {
     if (!all(tree, byClass('smem-external')).length) throw new Error('外部访问：卡片没渲染出来（快照会拍成空屏）')
     if (!all(tree, byClass('smem-intake')).length) throw new Error('外部访问：来件卡没渲染出来（快照会少半边）')
     S('ext', null, '', '⑨ 外部访问（读侧白名单 + 端点状态 / 写侧来件同屏；整屏只读）', serHtml(tree))
+  }
+  // ⑫ 跨设备差异（3.0.0 第 4 步）—— 「外部访问」页上「外部来件」之后的那张卡。
+  //    这张图要证两件事：只列「跨设备同步」这一类记录；逐行对比是**单栏 diff 流**
+  //    （行号 + 符号 + 正文），不是并排双栏 —— 面板从 420px 起，双栏里中文会碎成一列字。
+  {
+    const rt = makeReact()
+    const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    const cf = makeConflictRemote({ items: SYNC_PREVIEW_ITEMS, records: SYNC_PREVIEW_BODIES })
+    const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf })
+    let tree = await rt.settle(C, {})
+    click(btn(tree, '外部访问')[0])
+    tree = await rt.settle(C, {})
+    // 出图前先自检：卡与 diff 都得真的画出来，否则拍的是一张漂亮的白纸。
+    if (!all(tree, byClass('smem-sync')).length) throw new Error('跨设备差异：卡没渲染出来（图会是空的）')
+    click(btn(all(tree, byClass('smem-sync-item'))[0], '逐行对比')[0])
+    tree = await rt.settle(C, {})
+    if (!all(tree, byClass('smem-sync-diffbody')).length) throw new Error('跨设备差异：逐行对比没渲染出来（图里没有 diff）')
+    S('sync-arbitration', 'docs/images/sync-arbitration.png',
+      '跨设备差异 —— 同一份记忆在两台机器上各长出一版时，它出现在「外部访问」页：折叠态只给「哪台机器 · 哪个文件 + 一句为什么」，展开后是一条单栏 diff 流（行号 + −/+ + 正文，差异块外折叠成「跳过 N 行」）。三个动作里「留本地 / 留远端」都要二次确认，因为它们会盖掉一份真实文件；「手工合并」一个字节都不写，只把记录标成已裁决。',
+      '⑫ 跨设备差异（只列跨设备来源；单栏 diff 流 + 三个裁决动作）', serHtml(tree))
   }
   // ⑩ 待办看板（2.11.0 右栏页签）—— 同样此前没有屏定义。它住在**右栏页签**而不是设置页，
   //    所以正文要从注册表里取：`experimental.todoBoard` 打开时 apply 才把正文挂进
@@ -4548,6 +4662,239 @@ async function main() {
     ok(textOf(t3).indexOf('主库目录读不出来') >= 0, '把主库读不出来的问题摊在卡里')
     const okBtn = btn(t3, '批准并写入')[0]
     ok(!!okBtn && okBtn.props.disabled === true, '这种情况批准按钮是禁用的')
+  }
+
+  // ── 31. 3.0.0 跨设备差异（「外部访问」页的第二张卡）────────────────────────
+  //
+  // 这一组盯的是三件事，都不是「有没有渲染」而是**判据**：
+  //   U1：`origin === 'sync'` 的进来，`autodream` 的不进来；
+  //   U2：没有 `origin` 的老记录也不进来（按 `'manual'` 处理，绝不猜成 sync）；
+  //   U3/U4 的界面侧：逐行对比真的调 `read`、真的画出行号与 −/+；超 2000 行只说行数。
+  // 三个动作的语义（`local` / `remote` / `manual`）在宿主 resolve.js 里，这里只证
+  // 「点得动、参数对、列表刷新、失败不吞」。
+  group('31. 3.0.0 跨设备差异：只列 sync / 逐行对比 / 三个裁决动作（留本地 · 留远端要二次确认）')
+  {
+    const tabTo = async (r, Comp, tree0, label) => {
+      click(all(tree0, (n) => n.type === 'button' && textOf(n) === label)[0])
+      return r.settle(Comp, {})
+    }
+    const syncCard = (tree) => all(tree, byClass('smem-sync'))[0]
+    const syncItems = (tree) => all(tree, byClass('smem-sync-item'))
+    const syncItemOf = (tree, needle) => syncItems(tree).find((c) => textOf(c).indexOf(needle) >= 0)
+    const mk = async (cfg) => {
+      const rt = makeReact()
+      const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+      const cf = makeConflictRemote(Object.assign({ items: CONFLICT_ITEMS, records: CONFLICT_BODIES }, cfg || {}))
+      const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf })
+      let tree = await rt.settle(C, {})
+      tree = await tabTo(rt, C, tree, '外部访问')
+      return { rt, C, tree, mem, cf }
+    }
+
+    // 31a 卡在、只列 sync；autodream 与老记录都不许出现（U1 / U2）
+    {
+      const { tree, cf } = await mk()
+      const card = syncCard(tree)
+      ok(!!card, '「外部访问」页出现「跨设备差异」卡')
+      ok(!!card && textOf(card).indexOf('跨设备差异') >= 0, '标题是「跨设备差异」')
+      ok(!!card && textOf(card).indexOf('1 条待裁决') >= 0,
+        `右侧显示「N 条待裁决」（实际「${card ? textOf(card).slice(0, 40) : ''}」）`)
+      ok(cf.st.calls.filter((c) => c[0] === 'list').length >= 1, '挂载时拉一次冲突队列（条数要有数据才立得住）')
+      ok(syncItems(tree).length === 1, `只列 1 条（实际 ${syncItems(tree).length}）`)
+      const one = syncItems(tree)[0]
+      ok(!!one && textOf(one).indexOf('workstation') >= 0, '折叠态显示 host')
+      ok(!!one && textOf(one).indexOf('project_beta.md') >= 0, '折叠态显示文件名')
+      ok(!!one && textOf(one).indexOf('乙说项目还在跑') >= 0,
+        'note 原样显示（真正的类别词在 note 里，不按 kind 猜）')
+      // U1 反向对照：origin='autodream' 那一条（user_alpha.md）一条字都不许出现
+      ok(!syncItemOf(tree, 'user_alpha.md'), 'U1：origin=autodream 的记录不进来')
+      ok(treeText(syncCard(tree)).indexOf('user_alpha.md') < 0, 'U1：卡里连文件名都没有（不是藏着，是根本没渲染）')
+      // U2：没有 origin 的老记录（feedback_old.md）同样不许出现
+      ok(!syncItemOf(tree, 'feedback_old.md'), 'U2：没有 origin 的老记录不进来（不猜成 sync）')
+      // 顺序：它在「外部来件」之后（同一页，写侧 → 同步）
+      const order = []
+      walk(tree, (n) => {
+        if (!n.props || typeof n.props.className !== 'string') return
+        if (byClass('smem-intake')(n)) order.push('intake')
+        if (byClass('smem-sync')(n)) order.push('sync')
+      })
+      ok(order.join(',') === 'intake,sync', `排在「外部来件」卡之后（实际 ${order.join(',')}）`)
+    }
+
+    // 31b U2 的正面证据：老记录即便还开着，也进不来；这时给的是空态一句话
+    {
+      const OLD = [{
+        id: '20261201-old00001', at: '2026-12-01 08:00', kind: 'external_change', status: 'open',
+        file: 'project_old.md', otherFile: '', note: '跨设备同步：两侧都改过',
+        decision: '', decidedAt: '', appliedVersion: '', invalidatedFile: '', truncated: false,
+      }]
+      const { tree } = await mk({ items: OLD })
+      ok(!!syncCard(tree), '冲突面还在 → 卡仍渲染（空态不是「不渲染」）')
+      ok(syncItems(tree).length === 0, 'U2：老记录（无 origin）就算 status=open，也一条都不进来')
+      ok(treeText(syncCard(tree)).indexOf('没有待裁决的跨设备差异') >= 0, '空态一句话「没有待裁决的跨设备差异」')
+      ok(treeText(syncCard(tree)).indexOf('无待裁决') >= 0, '条数栏写「无待裁决」，不写「0 条」')
+    }
+
+    // 31c 宿主没有 conflict 面：整张卡不渲染（不画一个永远空的壳）
+    {
+      const rt = makeReact()
+      const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+      const { comp: C } = await loadClient(rt, { memory: mem })
+      let tree = await rt.settle(C, {})
+      tree = await tabTo(rt, C, tree, '外部访问')
+      ok(!!all(tree, byClass('smem-external'))[0], '（前提）外部访问卡在')
+      ok(!syncCard(tree), '没有 conflict 面 → 这张卡整块不渲染')
+    }
+
+    // 31d 逐行对比：调 read({id})、单栏 diff 流、行号与 −/+ 都在
+    {
+      const { rt, C, tree: t0, cf } = await mk()
+      let tree = t0
+      click(btn(syncItemOf(tree, 'project_beta.md'), '逐行对比')[0])
+      tree = await rt.settle(C, {})
+      const readCall = cf.st.calls.find((c) => c[0] === 'read')
+      ok(!!readCall && readCall[1] && readCall[1].id === '20261027-aaaa1111',
+        `展开时调 conflict.read({id})（${JSON.stringify(readCall && readCall[1])}）`)
+      ok(all(tree, byClass('smem-sync-diffbody')).length === 1, 'diff 正文块出现一次（单栏，不是两块）')
+      // 夹具里两份正文各只有一行（甲×2500 / 乙×2500）→ 正好一删一增
+      ok(all(tree, byClass('smem-diff-del')).length === 1 && all(tree, byClass('smem-diff-ins')).length === 1,
+        '一删一增（− 在 + 之前）')
+      const rows = all(tree, byClass('smem-diff-row'))
+      ok(rows.length === 2 && textOf(rows[0]).indexOf('-') >= 0 && textOf(rows[1]).indexOf('+') >= 0,
+        `两行：删的那行带 −、增的那行带 +（实际 ${rows.map(textOf).length} 行）`)
+      ok(textOf(all(tree, byClass('smem-diff-n'))[0] || {}).trim() === '1', '行号从 1 起算（不是 0）')
+      ok(treeText(tree).indexOf('两份各') < 0, '这一条没有走「太大」分支')
+      // 收起再展开：不该重复打 RPC
+      const readsBefore = cf.st.calls.filter((c) => c[0] === 'read').length
+      click(btn(syncItemOf(tree, 'project_beta.md'), '收起对比')[0])
+      tree = await rt.settle(C, {})
+      ok(all(tree, byClass('smem-sync-diffbody')).length === 0, '再点一次收起对比')
+      click(btn(syncItemOf(tree, 'project_beta.md'), '逐行对比')[0])
+      tree = await rt.settle(C, {})
+      ok(cf.st.calls.filter((c) => c[0] === 'read').length === readsBefore, '已取过的正文不再打一次 RPC')
+    }
+
+    // 31e 「留远端」：先模态、后调用，且文案写清盖掉的是本地那份
+    {
+      const { rt, C, tree: t0, cf } = await mk()
+      let tree = t0
+      click(btn(syncItemOf(tree, 'project_beta.md'), '留远端')[0])
+      tree = await rt.settle(C, {})
+      ok(!!modalOf(tree), '留远端先弹模态（二次确认）')
+      ok(!cf.st.calls.some((c) => c[0] === 'applyResolution'), '按第一下不写任何文件（还没调 applyResolution）')
+      ok(modalTitleOf(tree).indexOf('用远端这一版覆盖本地？') >= 0,
+        `模态标题说清盖哪一份（实际「${modalTitleOf(tree)}」）`)
+      ok(textOf(modalOf(tree)).indexOf('本地那份会被覆盖') >= 0, '模态正文写明「本地那份会被覆盖」')
+      ok(textOf(modalOf(tree)).indexOf('标成已裁决') >= 0, '模态正文写明记录会标成已裁决')
+      const listBefore = cf.st.calls.filter((c) => c[0] === 'list').length
+      click(btn(modalOf(tree), '覆盖并裁决')[0])
+      tree = await rt.settle(C, {})
+      const call = cf.st.calls.find((c) => c[0] === 'applyResolution')
+      ok(!!call && call[1] && call[1].id === '20261027-aaaa1111' && call[1].choice === 'remote',
+        `调 applyResolution({id, choice:'remote'})（${JSON.stringify(call && call[1])}）`)
+      ok(cf.st.calls.filter((c) => c[0] === 'list').length === listBefore + 1, '动作完成后刷新列表（list 再拉一次）')
+      ok(!modalOf(tree), '确认后模态关掉')
+      ok(treeText(tree).indexOf('已把远端这一版写回本地') >= 0, '给回执，并说明记录已裁决')
+      ok(syncItems(tree).length === 0, '那条记录已 resolved → 从卡里消失')
+    }
+
+    // 31f 「留本地」的模态文案是另一个方向：远端那份会被覆盖
+    {
+      const { rt, C, tree: t0, cf } = await mk()
+      let tree = t0
+      click(btn(syncItemOf(tree, 'project_beta.md'), '留本地')[0])
+      tree = await rt.settle(C, {})
+      ok(modalTitleOf(tree).indexOf('用本地这一版覆盖远端？') >= 0,
+        `留本地问的是「覆盖远端」（实际「${modalTitleOf(tree)}」）`)
+      ok(textOf(modalOf(tree)).indexOf('远端那份会被覆盖') >= 0, '正文写明「远端那份会被覆盖」')
+      ok(!cf.st.calls.some((c) => c[0] === 'applyResolution'), '确认前不调 applyResolution')
+      click(btn(modalOf(tree), '覆盖并裁决')[0])
+      tree = await rt.settle(C, {})
+      const call = cf.st.calls.find((c) => c[0] === 'applyResolution')
+      ok(!!call && call[1].choice === 'local', "确认后 choice 是 'local'")
+      ok(treeText(tree).indexOf('已把本地这一版推到远端') >= 0, '回执说的是「推到远端」')
+    }
+
+    // 31g 「手工合并」：不弹模态（它不写文件），只把记录标成已裁决
+    {
+      const { rt, C, tree: t0, cf } = await mk()
+      let tree = t0
+      click(btn(syncItemOf(tree, 'project_beta.md'), '手工合并')[0])
+      tree = await rt.settle(C, {})
+      ok(!modalOf(tree), '手工合并不弹确认模态（它一个字节都不写）')
+      const call = cf.st.calls.find((c) => c[0] === 'applyResolution')
+      ok(!!call && call[1].choice === 'manual', "直接调 applyResolution({choice:'manual'})")
+      ok(treeText(tree).indexOf('已标记，去改文件；改完跑一次检查') >= 0,
+        '成功后给一句「已标记，去改文件；改完跑一次检查」')
+    }
+
+    // 31h 失败：code + error 落在那条卡片里，记录保持 open
+    {
+      const { rt, C, tree: t0 } = await mk({ fail: { applyResolution: 'stale_remote' } })
+      let tree = t0
+      click(btn(syncItemOf(tree, 'project_beta.md'), '手工合并')[0])
+      tree = await rt.settle(C, {})
+      const one = syncItemOf(tree, 'project_beta.md')
+      ok(!!one, '失败后那条记录仍在卡里（记录保持 open，没被当成已裁决）')
+      ok(!!one && textOf(one).indexOf('stale_remote') >= 0,
+        `那条卡片里显示失败码（实际「${one ? textOf(one).slice(-80) : ''}」）`)
+      ok(!!one && textOf(one).indexOf('裁决没有完成') >= 0, '卡片里还有一句可读的说明')
+      ok(!!one && textOf(one).indexOf('fake host') >= 0, '宿主给的细节也带出来了（不吞）')
+    }
+
+    // 31i U4 的界面侧：太大不做逐行对比，且**不显示 sha**（记录里没有这个字段）
+    {
+      const big = Array.from({ length: 2001 }, (_, i) => 'L' + i).join('\n')
+      const small = Array.from({ length: 10 }, (_, i) => 'L' + i).join('\n')
+      const { rt, C, tree: t0 } = await mk({
+        records: { '20261027-aaaa1111': { incoming: big, onDisk: small } },
+      })
+      let tree = t0
+      click(btn(syncItemOf(tree, 'project_beta.md'), '逐行对比')[0])
+      tree = await rt.settle(C, {})
+      const txt = treeText(tree)
+      ok(txt.indexOf('两份各 10 / 2001 行') >= 0, '说清两份各多少行（本地 10 / 远端 2001）')
+      ok(txt.indexOf('太大不做逐行对比') >= 0, '明说「太大不做逐行对比」')
+      ok(txt.indexOf('read_memory') >= 0, '给出路：用 read_memory 分别看')
+      ok(txt.indexOf('sha') < 0, '不显示 sha（记录里没有这个字段，不编一个出来）')
+      ok(all(tree, byClass('smem-sync-diffbody')).length === 0, '这种情况整块不渲染 diff 正文')
+    }
+
+    // 31j 旧宿主：有 list 没 applyResolution → 三个动作禁用，并在 title 里写明缺哪个接口
+    {
+      const rt = makeReact()
+      const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+      const cf = makeConflictRemote({ items: CONFLICT_ITEMS, records: CONFLICT_BODIES })
+      delete cf.applyResolution
+      const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf })
+      let tree = await rt.settle(C, {})
+      tree = await tabTo(rt, C, tree, '外部访问')
+      const one = syncItemOf(tree, 'project_beta.md')
+      ok(!!one, '（前提）卡照常列出记录（列得出来就该看得见）')
+      for (const label of ['留本地', '留远端', '手工合并']) {
+        const b = btn(one, label)[0]
+        ok(!!b && b.props.disabled === true, `缺 applyResolution：${label} 是禁用的（不是点了没反应）`)
+        ok(!!b && String(b.props.title || '').indexOf('applyResolution') >= 0,
+          `${label} 的 title 写明缺哪个接口（${b && b.props.title}）`)
+      }
+      ok(!btn(one, '逐行对比')[0].props.disabled, '对比不受影响（能力逐动作检测，不搞连坐）')
+    }
+
+    // 31k 没有 read：点对比把「读不到」摊在那条卡片里，不静默
+    {
+      const rt = makeReact()
+      const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+      const cf = makeConflictRemote({ items: CONFLICT_ITEMS, records: CONFLICT_BODIES })
+      delete cf.read
+      const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf })
+      let tree = await rt.settle(C, {})
+      tree = await tabTo(rt, C, tree, '外部访问')
+      click(btn(syncItemOf(tree, 'project_beta.md'), '逐行对比')[0])
+      tree = await rt.settle(C, {})
+      const one = syncItemOf(tree, 'project_beta.md')
+      ok(!!one && textOf(one).indexOf('读不到这条记录') >= 0, '缺 read：卡片里明说「读不到这条记录」')
+      ok(!!one && textOf(one).indexOf('conflict.read') >= 0, '并点名缺的是哪个接口')
+    }
   }
 
   console.log(`\n结果：${pass} passed, ${fail} failed`)

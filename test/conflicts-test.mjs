@@ -207,8 +207,12 @@ ok(
       'decidedAt',
       'appliedVersion',
       'invalidatedFile',
+      // 3.0.0 追加：来源三分（同样的只增不改，`v` 仍是 1）。
+      'origin',
+      'host',
+      'remotePath',
     ]),
-  '字段与顺序都按冻结契约（2.0.0 的 5 个新字段必须**尾部追加**）',
+  '字段与顺序都按冻结契约（2.0.0 的 5 个 + 3.0.0 的 3 个新字段必须**尾部追加**）',
   JSON.stringify(Object.keys(recA)),
 )
 ok(recA.v === 1 && recA.status === 'open' && recA.truncated === false, 'v=1 / status=open / truncated=false')
@@ -435,8 +439,8 @@ const rootD = join(world, 'state-d')
     JSON.stringify(listed.map((i) => [i.id, i.at])),
   )
   ok(
-    listed.length > 0 && Object.keys(listed[0]).length === 18 && !('path' in listed[0]),
-    'items 里就是记录本身（没有塞进去的额外键；2.0.0 是 13 + 5 = 18 个字段）',
+    listed.length > 0 && Object.keys(listed[0]).length === 21 && !('path' in listed[0]),
+    'items 里就是记录本身（没有塞进去的额外键；1.9.2 的 13 + 2.0.0 的 5 + 3.0.0 的 3 = 21 个字段）',
     JSON.stringify(listed.length > 0 ? Object.keys(listed[0]) : null),
   )
   ok(

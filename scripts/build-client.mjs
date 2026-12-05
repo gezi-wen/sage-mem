@@ -47,6 +47,7 @@ export const CLIENT_PARTS = [
   'client/69-ext-endpoint.js', // 2.32.0：端点状态那两行（纯派生，从 68 搬出）
   'client/69-ext-guide.js', // 2.31.0：接入片段（贴进别的 agent 的规则文件）
   'client/69-ext-intake.js', // 2.30.0：外部来件（写侧）—— 2.30.0 从 68 拆出：读侧与写侧本来就是两件事
+  'client/70-ext-sync.js', // 3.0.0：跨设备差异卡（只列 origin='sync' 且还开着的记录）+ 行级 diff 纯函数
   'client/72-files-view.js', // 1.5.3：文件列表这一屏（纯渲染，状态在上层）
   'client/74-filter-bar.js', // 1.5.2：筛选条（只吃 props，语义在 Section）
   'client/70-memory-panel.js', // 记忆管理 Section：文件列表 / 筛选 / 归档 / 工具面板 / tab

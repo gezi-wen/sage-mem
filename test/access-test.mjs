@@ -166,6 +166,11 @@ group('3. 台账写不进去 → 注入仍然成功（静默降级）')
 
 // ── 4. SAGE_MEM_DEBUG ───────────────────────────────────────
 group('4. SAGE_MEM_DEBUG=1 一行结构化日志；不开时零输出')
+// ⚠️ 环境变量是**进程级**的：本机 shell 里留着 `SAGE_MEM_DEBUG=1` 时，下面那轮「不开 DEBUG」
+// 会假红（2026-12-05 真踩到，本机 pwsh 里就有）。所以「关」的那一轮**显式写死 '0'**，
+// 不依赖「环境里恰好没有」——「设成 0」本来就是文档写明的关闭值。
+const SAVED_DEBUG = process.env.SAGE_MEM_DEBUG
+process.env.SAGE_MEM_DEBUG = '0'
 const quietText = await (async () => {
   const cap = []
   const origLog = console.log
@@ -185,7 +190,8 @@ ok(quietText.logs.filter((l) => l.includes('[sage-mem] recall')).length === 0, '
   console.log = (...a) => cap.push(a.join(' '))
   let dbgText = ''
   try { dbgText = await inject2(TOKEN) } finally { console.log = origLog }
-  delete process.env.SAGE_MEM_DEBUG
+  if (SAVED_DEBUG === undefined) delete process.env.SAGE_MEM_DEBUG
+  else process.env.SAGE_MEM_DEBUG = SAVED_DEBUG
   const lines = cap.filter((l) => l.includes('[sage-mem] recall'))
   ok(lines.length === 1, '开了 DEBUG：恰好一行日志', cap.join(' | '))
   let payload = null

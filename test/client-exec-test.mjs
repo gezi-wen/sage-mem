@@ -390,18 +390,29 @@ if (clientInv) {
   // 2.0.0：第 4 个 namespace（conflict）—— 列表 / 读正文 / 标失效 / 标记已裁决 / 撤销 / 删记录。
   // namespace 不声明就永远 undefined（宿主 remote 清单是构建期产物），所以这 6 条是
   // 「冲突页签到底出不出现」的唯一开关。
+  // 3.0.0 再加一条 applyResolution（跨设备冲突的三种裁决）= 7 条。
   const clientConflict = clientInv.filter((i) => (i.service || i.namespace) === 'conflict')
-  ok(clientConflict.length === 6, `客户端声明了 6 条 conflict 描述符（实际 ${clientConflict.length}）`)
+  ok(clientConflict.length === 7, `客户端声明了 7 条 conflict 描述符（实际 ${clientConflict.length}）`)
   ok(
     JSON.stringify(clientConflict.map((i) => i.method).sort()) ===
-      JSON.stringify(['dismiss', 'invalidate', 'list', 'read', 'removeRecord', 'undo']),
-    `conflict 的 6 个方法齐全：${clientConflict.map((i) => i.method).sort().join(', ')}`,
+      JSON.stringify(['applyResolution', 'dismiss', 'invalidate', 'list', 'read', 'removeRecord', 'undo']),
+    `conflict 的 7 个方法齐全：${clientConflict.map((i) => i.method).sort().join(', ')}`,
   )
   // 形状：list 无入参；其余 5 个都是单对象参数 `opts`（与 autodream 的 opts 同形）。
   const listDesc = clientConflict.find((i) => i.method === 'list')
   ok(listDesc && listDesc.parameters.length === 0, 'conflict/list 无入参')
+  // 3.0.0：applyResolution 的 opts **不是** ConflictOpts —— 它多一个 `choice`（裁决方式），
+  // 入参 schema 是自己的 ConflictApplyArgs。单独钉住它，免得「其余 N 个同形」这句话把它一起吞掉。
+  const applyDesc = clientConflict.find((i) => i.method === 'applyResolution')
+  const applyParams = (applyDesc && applyDesc.parameters) || []
+  ok(applyDesc && applyParams.length === 1
+    && applyParams[0].name === 'opts' && applyParams[0].wire === 'opts'
+    && applyParams[0].codec.typeSymbol === 'sage-mem/types#ConflictApplyArgs'
+    && applyParams[0].codec.mode === 'strict',
+    'applyResolution 是单个 opts 参数，typeSymbol 是 ConflictApplyArgs（不与 ConflictOpts 混用）',
+    applyParams.map((p) => `${p.name}:${p.wire}:${p.codec && p.codec.typeSymbol}`).join(', '))
   const optsBads = clientConflict
-    .filter((i) => i.method !== 'list')
+    .filter((i) => i.method !== 'list' && i.method !== 'applyResolution')
     .filter((i) => {
       const p = i.parameters
       return !(p.length === 1 && p[0].name === 'opts' && p[0].wire === 'opts' && p[0].codec.typeSymbol === 'sage-mem/types#ConflictOpts')
@@ -411,7 +422,7 @@ if (clientInv) {
   // 失败形态 `{ok:false, code}` 也是结果契约的一部分：每个 codec 都必须先认这一支，
   // 否则「stale_version 要给出路」会在 strict 校验这一层被拦成一句泛化错误。
   const conflictSchemas = clientConflict.filter((i) => i.result && i.result.schema)
-  ok(conflictSchemas.length === 6, `6 条 conflict 描述符都带 result schema（${conflictSchemas.length}）`)
+  ok(conflictSchemas.length === 7, `7 条 conflict 描述符都带 result schema（${conflictSchemas.length}）`)
   const failProbe = conflictSchemas.filter((i) => {
     try { i.result.schema.parse({ ok: false, code: 'stale_version', error: 'x' }); return false } catch (e) { return true }
   }).map((i) => i.method)
@@ -420,10 +431,11 @@ if (clientInv) {
   // 契约总数：memory 21（原 9 + audit / archiveCandidates / checkUpdate / getSettings /
   // setLocked / setSettings / readRaw / writeRaw + deleteArchived + openMemoryDir
   // + 1.7.0 的 recallDebug）+ starmap 2 + autodream 11 = 33；2.0.0 再加 conflict 6 = 39；
-  // 2.15.0 加 checkpoints = 40；2.25.0 加 externalStatus = 41；2.26.0 加来件三条 = 44。
+  // 2.15.0 加 checkpoints = 40；2.25.0 加 externalStatus = 41；2.26.0 加来件三条 = 44；
+  // 3.0.0 加 conflict/applyResolution = 45。
   // 数字变了要**同时**改 test/structure-test.mjs（那份由 Lead 维护）——
-  ok(clientInv.length === 44, `客户端声明了 44 条描述符（实际 ${clientInv.length}）`)
-  ok(hostInv.length === 44, `宿主 manifest 也是 44 条 invocation（实际 ${hostInv.length}）`)
+  ok(clientInv.length === 45, `客户端声明了 45 条描述符（实际 ${clientInv.length}）`)
+  ok(hostInv.length === 45, `宿主 manifest 也是 45 条 invocation（实际 ${hostInv.length}）`)
 
   const missing = [...hostMap.keys()].filter((k) => !clientMap.has(k))
   const extra = [...clientMap.keys()].filter((k) => !hostMap.has(k))

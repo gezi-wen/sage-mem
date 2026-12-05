@@ -214,6 +214,43 @@
 				return v;
 			},
 		};
+		// ── 3.0.0：跨设备裁决（applyResolution）──
+		// 入参 `{id, choice}`：**正好两键**。多传的键宿主 strict 会剥掉，但界面那一层
+		// 「以为它生效了」最难查 —— 所以在这里就拒。`choice` 只校字符串、**不校枚举**：
+		// 客户端只负责传，合法取值是宿主 schema（z.enum(RESOLVE_CHOICES)）的事，
+		// 客户端再抄一份枚举，多出来的那一种裁法就会在面板上永远点不动。
+		const conflictApplyOptsSchema = {
+			parse(v) {
+				if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("sage-mem: expected object");
+				const keys = Object.keys(v);
+				if (keys.length !== 2 || !("id" in v) || !("choice" in v)) {
+					throw new Error("sage-mem: expected exactly {id, choice}");
+				}
+				isStr(v.id);
+				isStr(v.choice);
+				return v;
+			},
+		};
+		// 结果：六个「回声」字段（choice / wrote / baseUpdated / status / recordId + ok 本身）
+		// 成功失败都在 —— 界面要靠 `wrote` 分辨「写了远端」与「一个字节都没动」。
+		// 失败分支仍先认 `{ok:false, code, error?}` 这一支（与上面六条同一条纪律：
+		// 混合版本环境里，旧宿主 / 半态收据不能被 strict 判成坏结果）。
+		const conflictApplySchema = {
+			parse(v) {
+				if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("sage-mem: invalid conflict result");
+				if (conflictFailure(v)) return v;
+				isBool(v.ok);
+				isStr(v.choice);
+				isBool(v.baseUpdated);
+				isStr(v.status);
+				isStr(v.recordId);
+				if (v.wrote !== "remote" && v.wrote !== "local" && v.wrote !== "none") {
+					throw new Error("sage-mem: invalid wrote");
+				}
+				if ("baseError" in v) isStr(v.baseError);
+				return v;
+			},
+		};
 		// 5 个方法都是「一个对象参数」：{id} / {id,file?,note?}。可选字段传了就必须是字符串，
 		// 没传就交给宿主按空串处理 —— 不在这里编默认值。
 		const conflictOptsSchema = {

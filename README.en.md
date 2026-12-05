@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `2.33.4`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `3.0.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -37,6 +37,8 @@ If it is useful to you, a Star is the most direct feedback.
 - [Incoming submissions](#incoming-submissions-other-agents-can-submit-only-you-let-them-in-2260)
 - [Cross-device check](#cross-device-check-see-clearly-before-touching-anything-2270)
 - [Cross-device pull](#cross-device-pull-fetch-it-in-one-ssh-round-trip-2280)
+- [Cross-device push](#cross-device-push-send-what-changed-locally-300)
+- [Cross-device differences](#cross-device-differences-arbitration-300)
 - [Configuration Reference](#configuration-reference)
 - [Stability and Versioning Policy](#stability-and-versioning-policy)
 - [Permissions and Privacy](#permissions-and-privacy)
@@ -684,6 +686,41 @@ Three hard limits:
 - **Pulled files get a fresh mtime.** They just arrived from the other machine, so counting them as fresh is fair.
 
 Remote bodies are fetched in **a single ssh call** (`length line + raw bytes`, split by byte count), not one round trip per file - on a slow link that is the difference between "usable" and "timed out". Remote paths starting with `~` work as written.
+
+## Cross-device push: send what changed locally (3.0.0)
+
+`memory_sync_push` is the mirror image of pull: it pushes files where **the local side changed and the remote did not**. It **defaults to a dry run** as well:
+
+```
+memory_sync_push({})                              // dry run: report only, not a single byte sent
+memory_sync_push({ confirm: true, apply: true })  // the first push to this device
+memory_sync_push({ apply: true })                 // afterwards no confirmation needed
+```
+
+| Class | What happens |
+|---|---|
+| local new | **exclusive create** on the remote - a name collision turns into a conflict instead of an overwrite |
+| local changed only | the remote's current revision is re-checked, the old file is backed up to `<state root>/backup/<ts>/` on the remote, then overwritten |
+| both changed / both added with different content | **not a single byte is written remotely**; both bodies go into one conflict record |
+| remote new / remote changed / any deletion | left alone - remote-side changes belong to pull, and **deletion is never automated in either direction** |
+
+Three gates stand in front of every write: a `.sage-mem/` state root **next to** the remote memory directory (that is what sage-mem creates, not just any markdown folder), an `instance.json` inside it whose `deviceId` can be read, and **this device being confirmed**. The first push (or a remote that was reinstalled or swapped libraries) must pass `confirm: true` explicitly; the confirmation lives in the **local** `<state root>/sync/push-baseline.json` and is never written to the remote - writing to the remote is exactly what that gate exists to prevent.
+
+The whole batch goes over a single ssh call (`STAGE n` + interleaved headers/bodies + `COMMIT`), bodies on stdin, the script on the command line. The remote stages everything into `incoming/` and verifies each sha256 first; only after `COMMIT` does it touch the memory directory - a dropped connection means nothing landed.
+
+## Cross-device differences: arbitration (3.0.0)
+
+When pull or push finds "both sides changed", neither picks a winner - it leaves a record instead. Those records now have one home: **External access -> Cross-device differences** (only cross-device origins are listed; conflicts created by autodream stay under "Library health -> Conflict queue", the two are never mixed).
+
+Each record shows which remote, which file, and a **line-by-line comparison** (single column, line granularity, 3 lines of context around each block; above 2000 lines on either side no diff is attempted and it tells you to read the file directly). Three actions:
+
+| Action | What gets written | Baseline |
+|---|---|---|
+| Keep local | the local version is pushed to the remote (backup first; a mismatched remote revision is refused) | advanced to the local version |
+| Keep remote | the remote version is written locally (under a version guard) | advanced to the remote version |
+| Merge by hand | **nothing at all**, the record is just marked resolved | untouched |
+
+`Keep local` / `Keep remote` both overwrite a real file, so both ask for confirmation. If arbitration fails (the remote moved again, the write is refused) the record stays open and the baseline does not move - the next check still reports it instead of pretending it is fixed.
 
 ## Configuration Reference
 

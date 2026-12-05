@@ -119,6 +119,9 @@ const SUITES = [
   'sync-gate-test.mjs',
   'sync-upload-test.mjs',
   'sync-push-test.mjs',
+  // 3.0.0 第 4 步「冲突裁决」的后端 —— 三个动作各写什么、基线推进到哪一版、失败时记录是否还 open；
+  // 末组的 U9 是反向对照（不推基线 → 冲突复活），删掉 `advanceBase` 就会红。
+  'sync-arbitration-test.mjs',
   // 设备身份（instance.json：幂等建 / 坏文件不覆盖 / 远端探门抛错不降级）与推送信任基线（push-baseline.json：归一 / 幂等 / 稳定排序）。
   'sync-instance-test.mjs',
   // 2026-12-05：行尾漂移守卫 —— `git status` 会因为 stat 缓存 / autocrlf 把「磁盘 CRLF、blob LF」
@@ -213,6 +216,10 @@ const SUITES = [
   'conflict-decision-test.mjs',
   'conflict-arbitration-test.mjs',
   'conflict-inject-test.mjs',
+  // 3.0.0 第 4 步（裁决 UI）的地基 —— 冲突记录的**来源**三字段（origin / host / remotePath）：
+  // 增量契约（老记录没有它们必须照读、按 manual 处理），以及「谁造的」在 pull / push / autodream
+  // 三处标对。紧跟冲突那一组 —— 它守的是这份记录模型的又一次只增不改的扩字段（13 → 18 → 21）。
+  'conflict-origin-test.mjs',
   // 2.1.2：外部审查 Q02 —— 读快照带 revision、写带 expectedRevision 的守卫、createIfAbsent。
   'review-211-q02-test.mjs',
   // 2.1.8：外部审查 N02 —— 相反并发裁决按冲突 id 串行、文件级协调、交错与重试一致性。
@@ -233,6 +240,9 @@ const SUITES = [
   'todo-board-test.mjs',
   // 2.15.0：看板的**渲染层** —— 筛选、撤销步数、组展开记忆、搬进流水那颗按钮（读真渲染树）。
   'todo-board-render-test.mjs',
+  // 3.0.0 第 4 步：跨设备差异卡的**纯函数**侧 —— 行级 diff 的三种特殊返回（tooBig / same /
+  // 折叠）与行号对齐，全靠它；渲染层在 client-render-test 的第 31 组。
+  'sync-diff-test.mjs',
   // 2.17.0：压缩前提醒那张卡的渲染层 —— 开关写没写对设置、越界有没有先拦住、重挂载读不读回。
   'precompact-render-test.mjs',
   // 2.15.6 起：宿主真实返回值（含失败分支）逐条过 manifest schema —— 六处「代码在、话说不出口」。

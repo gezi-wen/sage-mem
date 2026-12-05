@@ -136,5 +136,21 @@ group('4. 反向对照：判据确实会红')
   ok([...NOT_OURS].every((v) => !CODE_VALUES.has(v)), '白名单与清单不重叠（防止把真码塞进白名单）')
 }
 
+group('5. 变量传码的路径：`bad(\'x\', …)` 也要登记')
+{
+  // 第 1 组只认 `code: 'x'` 字面量，于是「用 helper 传码」的模块整片漏过去 ——
+  // 3.0.0 的 `sync/resolve.js` 就是这样：12 个码、一个都不在扫描视野里，
+  // 测试全绿而清单缺 12 项。这里把那个 helper 的调用点直接读出来对表。
+  const resolveSrc = readFileSync(join(HERE, '..', 'lib', 'sync', 'resolve.js'), 'utf8')
+  const used = new Set()
+  for (const m of resolveSrc.matchAll(/\bbad\(\s*'([a-z][a-z0-9_]*)'/g)) used.add(m[1])
+
+  ok(used.size >= 8, '确实从 resolve.js 里抓到了码（防止 helper 改名后这条守卫空转）', String(used.size))
+  for (const code of [...used].sort()) {
+    ok(CODE_VALUES.has(code), `resolve.js 用的 \`${code}\` 已登记`, '去 lib/shared/codes.js 补')
+  }
+  ok(![...used].some((c) => /-/.test(c)), 'resolve.js 里没有 kebab-case 的码')
+}
+
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

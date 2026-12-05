@@ -477,6 +477,7 @@
 				// （宿主 remote 清单是构建期产物），不在这里声明 `ctx.get("remote.conflict")`
 				// 就永远是 undefined —— 界面表现为「一整个页签消失」。
 				// 6 条都在同一个 `conflict` 面上：列表 / 读正文 / 标失效 / 标记已裁决 / 撤销 / 删记录。
+				// 3.0.0 再加第 7 条 `applyResolution`（跨设备冲突的三种裁决），见本段末尾。
 				{
 					id: "sage-mem#conflict/list",
 					service: "conflict",
@@ -553,6 +554,20 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictOpts", schema: conflictOptsSchema, create: () => conflictOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictRemoveResult", schema: conflictRemoveSchema, create: () => conflictRemoveSchema },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
+				{
+					// 3.0.0：跨设备冲突的裁决 —— 留本地（推上去）/ 留远端（写回本地）/ 手工合并（不写）。
+					// 这是这一面唯一**会改记忆正文**的方法，也是唯一带 `choice` 入参的方法。
+					id: "sage-mem#conflict/applyResolution",
+					service: "conflict",
+					namespace: "conflict",
+					method: "applyResolution",
+					invocation: { kind: "direct" },
+					parameters: [
+						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictApplyArgs", schema: conflictApplyOptsSchema, create: () => conflictApplyOptsSchema } },
+					],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictApplyResult", schema: conflictApplySchema, create: () => conflictApplySchema },
 					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
 				},
 			],

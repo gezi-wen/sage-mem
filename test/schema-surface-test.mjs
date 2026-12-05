@@ -168,5 +168,46 @@ console.log('== 2.15.12 · audit 的索引变体与索引文件名 ==')
   ok(nul.success && nul.data.indexFile === null, '没有索引文件时 indexFile 是 null，不判坏')
 }
 
+// ── 3.0.0：conflict/applyResolution（跨设备冲突的裁决）──────────────────
+// 这一条是**唯一会写记忆正文**的冲突动作，所以它比其余六条多两件要盯的事：
+//   ① 入参是 `{id, choice}`（不是共用的 ConflictOpts）—— choice 的取值范围由
+//      `z.enum(RESOLVE_CHOICES)` 决定，写错一种裁法必须在**参数 schema** 这一层就红；
+//   ② 失败收据里的六个回声字段（choice / wrote / baseUpdated / status / recordId）不许被
+//      strict 剥掉 —— 界面要靠它们说清「一个字节都没动」还是「写了远端、记录没改成」。
+console.log('== 3.0.0 · conflict/applyResolution 的入参与失败收据 ==')
+{
+  const entry = invocation('sage-mem#conflict/applyResolution')
+  ok(entry.parameters.length === 1 && entry.parameters[0].name === 'opts' && entry.parameters[0].wire === 'opts',
+    'manifest 里有 sage-mem#conflict/applyResolution，且只有一个 opts 入参',
+    JSON.stringify(entry.parameters.map((p) => p.name)))
+  const argsSchema = entry.parameters[0].codec.schema
+  // 【反向对照】enum 真的在拦：不靠调用，直接对参数 schema 断言。
+  const bogus = argsSchema.safeParse({ id: 'x', choice: 'bogus' })
+  ok(bogus.success === false, '【反向对照】choice:"bogus" 不合参数 schema（z.enum 真的在拦）')
+  ok(argsSchema.safeParse({ id: 'x', choice: 'manual' }).success === true, 'choice:"manual" 合参数 schema')
+
+  // 真打一次：临时状态根（不碰用户的记忆库），记录不存在 → ok:false 的失败收据。
+  const { mkdtemp } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = await mkdtemp(join(tmpdir(), 'smem-apply-'))
+  process.env.SAGE_MEM_STATE_DIR = join(root, '.sage-mem')
+  const { ConflictGateway } = await import(new URL('index.js', LIB).href)
+  const gw = Object.create(ConflictGateway.prototype)
+  // `manual` 一个字节都不写，所以这里给一个「一律拒绝」的写通道：它连被调用都不该被调用。
+  let wroteCalls = 0
+  gw.writeMemory = async () => { wroteCalls++; return { ok: false, code: 'unsupported', error: '测试不放行写入' } }
+  const res = await gw.applyResolution({ id: 'x', choice: 'manual' })
+  ok(res.ok === false, '记录不存在时 applyResolution 回 ok:false（不抛异常）', JSON.stringify(res))
+  const r = parse('sage-mem#conflict/applyResolution', res)
+  ok(r.success, '失败收据过 ConflictApplyResult schema', r.success ? '' : JSON.stringify(r.error?.issues?.slice(0, 4)))
+  ok(r.success && r.data.wrote === 'none' && r.data.baseUpdated === false && r.data.choice === 'manual',
+    '六个回声字段没被 strip（wrote / baseUpdated / choice 都在）',
+    r.success ? JSON.stringify({ w: r.data.wrote, b: r.data.baseUpdated, c: r.data.choice, s: r.data.status, id: r.data.recordId }) : '')
+  ok(r.success && typeof r.data.code === 'string' && /^[a-z_]+$/.test(r.data.code),
+    '失败收据带一个 snake_case 的 code', r.success ? String(r.data.code) : '')
+  ok(wroteCalls === 0, 'manual 分支没有碰写通道（一个字节都不写）', `写通道被调用 ${wroteCalls} 次`)
+}
+
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
