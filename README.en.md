@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `3.0.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `3.1.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -39,6 +39,7 @@ If it is useful to you, a Star is the most direct feedback.
 - [Cross-device pull](#cross-device-pull-fetch-it-in-one-ssh-round-trip-2280)
 - [Cross-device push](#cross-device-push-send-what-changed-locally-300)
 - [Cross-device differences](#cross-device-differences-arbitration-300)
+- [Cross-device panel](#cross-device-panel-three-steps-in-one-card-310)
 - [Configuration Reference](#configuration-reference)
 - [Stability and Versioning Policy](#stability-and-versioning-policy)
 - [Permissions and Privacy](#permissions-and-privacy)
@@ -721,6 +722,19 @@ Each record shows which remote, which file, and a **line-by-line comparison** (s
 | Merge by hand | **nothing at all**, the record is just marked resolved | untouched |
 
 `Keep local` / `Keep remote` both overwrite a real file, so both ask for confirmation. If arbitration fails (the remote moved again, the write is refused) the record stays open and the baseline does not move - the next check still reports it instead of pretending it is fixed.
+
+## Cross-device panel: three steps in one card (3.1.0)
+
+`memory_sync_check` / `memory_sync_pull` / `memory_sync_push` used to be callable only from the conversation. One card under **External access -> Cross-device sync** now wraps all three:
+
+- **Host**: type an SSH alias, or hit "see which devices exist" and pick one from Tailscale. That step is **candidate listing only, never authentication** - seeing a peer proves it passed an ACL, not that the machine is yours; what actually gates writes is the three gates described above.
+- **Remote memory directory**: fill it once, **saved on blur** (no save button).
+- **Three buttons**: check (read-only) - pull - push. Both pull and push **preview first**, so you see the plan and the byte count before hitting "execute", which then asks for confirmation (both directions overwrite real files).
+- **The first push gets one extra step**: confirm the remote's identity, then "confirm and push". Once only - unless the remote was reinstalled and the library changed.
+
+No Tailscale installed, not logged in, or an empty peer list - all of that just means no candidates; the host stays typeable and **nothing depends on it**. The last run's result (the raw markdown) stays in the card; it is more honest than any progress bar.
+
+![Cross-device sync: host and remote directory on top, check / pull / push each previewing first; the awaiting-arbitration differences below](https://raw.githubusercontent.com/gezi-wen/sage-mem/main/docs/images/sync-arbitration.png)
 
 ## Configuration Reference
 

@@ -209,5 +209,54 @@ console.log('== 3.0.0 · conflict/applyResolution 的入参与失败收据 ==')
   ok(wroteCalls === 0, 'manual 分支没有碰写通道（一个字节都不写）', `写通道被调用 ${wroteCalls} 次`)
 }
 
+// ── 3.1.0：sync/devices 与 sync/run（面板的同步入口）──────────────────────
+// 这一面要盯三件事：
+//   ① 两条 invocation 的**入参条数**（devices 0 条、run 1 条）——「面板传不进去参数」与
+//      「多传了一个没声明的键」在界面上都是「点了没反应」；
+//   ② `action` 的枚举真的在拦（z.enum(PANEL_ACTIONS)）—— 反向对照比正向更有说服力；
+//   ③ `devices()` 的真实返回过 schema。**注意它可能是 `available:false`**：这台机器没装
+//      tailscale、或没登录，都是合法结论 —— 所以只断言形状，不断言 `available === true`。
+console.log('== 3.1.0 · sync/devices / sync/run ==')
+{
+  const devInv = invocation('sage-mem#sync/devices')
+  ok(devInv.service === 'sync' && devInv.namespace === 'sync' && devInv.method === 'devices'
+    && devInv.parameters.length === 0,
+    'manifest 里有 sage-mem#sync/devices，挂在 sync 面上且无入参',
+    JSON.stringify({ s: devInv.service, n: devInv.namespace, m: devInv.method, p: devInv.parameters.map((x) => x.name) }))
+
+  const runInv = invocation('sage-mem#sync/run')
+  const runParams = runInv.parameters
+  ok(runInv.service === 'sync' && runInv.namespace === 'sync' && runInv.method === 'run'
+    && runParams.length === 1 && runParams[0].name === 'opts' && runParams[0].wire === 'opts',
+    'manifest 里有 sage-mem#sync/run，且只有一个 opts 入参',
+    JSON.stringify({ s: runInv.service, m: runInv.method, p: runParams.map((x) => `${x.name}:${x.wire}`) }))
+
+  const argsSchema = runParams[0].codec.schema
+  // 【反向对照】枚举真的在拦：不靠调用，直接对参数 schema 断言。
+  ok(argsSchema.safeParse({ action: 'nope' }).success === false,
+    '【反向对照】action:"nope" 不合参数 schema（z.enum(PANEL_ACTIONS) 真的在拦）')
+  ok(argsSchema.safeParse({ action: 'check' }).success === true, 'action:"check" 合参数 schema')
+  ok(argsSchema.safeParse({ action: 'push', host: 'greycloud', remotePath: '~/mem', apply: true, confirm: true }).success === true,
+    '四个可选键都给时也合参数 schema（host / remotePath / apply / confirm）')
+
+  // 真打一次（不 stub、不走 deps）：`listDevices` 自己**不抛**，所以这里看到的是一个值。
+  const { SyncGateway } = await import(new URL('index.js', LIB).href)
+  const gw = Object.create(SyncGateway.prototype)
+  const res = await gw.devices()
+  const r = parse('sage-mem#sync/devices', res)
+  ok(r.success, 'devices() 的真实返回过 SyncDevicesResult schema',
+    r.success ? '' : JSON.stringify(r.error?.issues?.slice(0, 4)))
+  ok(r.success && r.data.ok === true && Array.isArray(r.data.devices) && typeof r.data.available === 'boolean',
+    'ok / available / devices 三个必填键都在（没被 strip）',
+    r.success ? JSON.stringify({ ok: r.data.ok, available: r.data.available, n: r.data.devices.length }) : '')
+  // 两种「不行」的判据：要么拿到了候选（available:true，且不需要 reason），
+  // 要么明确说了为什么（reason 是一句人话）。不可能两者皆无 —— 那才是「安静地失败」。
+  ok(r.success && (r.data.available === true
+    ? r.data.devices.length > 0
+    : typeof r.data.reason === 'string' && r.data.reason !== ''),
+    'available:true 就必须有候选；available:false 就必须带一句 reason',
+    r.success ? JSON.stringify({ available: r.data.available, reason: r.data.reason }) : '')
+}
+
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

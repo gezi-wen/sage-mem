@@ -48,7 +48,10 @@ group('1. 组合根体积（1.2.0 验收线；2.0.0 按 D21 的契约位置调�
   // （typert 的 `sourceLocation` 全表硬编码 lib/index.js:1:1，搬走就是契约漂移）。
   // 它带来的是「一个类 + 6 个 remote 的薄方法」，不是注入链逻辑 —— 下面构造函数 ≤60 行、
   // 「注入状态不在组合根」两条仍在，防的是后者。组合根真正的逻辑增长仍会让别的套件变红。
-  ok(n <= 1000, `lib/index.js ≤ 1000 行（实际 ${n}；1.1.0 是 1431）`)
+  // 1000 → 1060（3.1.0）：第五块 Gateway（SyncGateway，devices + run 两条）。同一条理由：
+  // 判断全在 `lib/sync/`（devices.js / panel.js），这里只做参数归一与设置兜底。
+  // 再撞线时先问「这块面该不该拆回 lib/」，而不是继续抬数字。
+  ok(n <= 1060, `lib/index.js ≤ 1060 行（实际 ${n}；1.1.0 是 1431）`)
   const src = read('index.js')
   const start = src.indexOf('  constructor(ctx) {')
   const end = src.indexOf('\n  }\n', start)
@@ -124,28 +127,31 @@ group('3. 组合根接线：barrel + 直调 mountWriteGate')
   // 18 → 20（2.0.0）：冲突裁决这一域新增两个真实依赖（memory/conflicts.js 的记录层与
   // memory/arbitrate.js 的写路径）。条数护栏防的是「随手 import、依赖面发散」，
   // 这里两条都是新能力的直接落点，不是给组合根找捷径。
-  ok(localImps.length <= 20, `组合根的本地 import 条数 ≤ 20（实际 ${localImps.length}）`, localImps.join(','))
+  // 20 → 21（3.1.0）：`sync/devices.js`（设备候选）与 `sync/panel.js`（一次动作）是同步面的
+  // 两个入口。`sync/resolve.js` / `sync/instance.js` 早就在表里，同域只多这两条。
+  ok(localImps.length <= 21, `组合根的本地 import 条数 ≤ 21（实际 ${localImps.length}）`, localImps.join(','))
   ok(/ctx\.on\('system-prompt\/assemble', createRecallInjector\(/.test(src), '注入监听器由 createRecallInjector 注册')
   ok(!/ctx\.inject\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')),
     '组合根里没有 ctx.inject（写门的注册窗口约束）')
 }
 
 // ── 4. typert 契约位置没动 ──────────────────────────────────────
-group('4. typert 契约：40 条 invocation 仍指 lib/index.js')
+group('4. typert 契约：47 条 invocation 仍指 lib/index.js')
 {
   const { TYPERT } = await import(new URL('../lib/typert.host.js', import.meta.url).href)
   // 45 = 1.9.2 的 33 + 2.0.0 的 6 条 conflict.* + 2.15.0 的 checkpoints（待办看板只读聚合）
   // + 2.25.0 的 externalStatus（读侧运行状态）+ 2.26.0 的 externalSubmissions / intakeApprove / intakeReject
-  // + 3.0.0 的 conflict/applyResolution（跨设备冲突的三种裁决）。
+  // + 3.0.0 的 conflict/applyResolution（跨设备冲突的三种裁决）
+  // + 3.1.0 的 sync/devices 与 sync/run（面板的同步入口）= 47。
   // 数字变了要**同时**改 client-exec-test 里的对表计数 —— 两处一起红才是「漏了一边」的正确定位信号。
-  ok(TYPERT.invocations.length === 45, `45 条 invocation（实际 ${TYPERT.invocations.length}）`)
+  ok(TYPERT.invocations.length === 47, `47 条 invocation（实际 ${TYPERT.invocations.length}）`)
   const bad = TYPERT.invocations.filter((i) => !(i.sourceLocation?.file === 'lib/index.js' && i.sourceLocation?.line === 1 && i.sourceLocation?.column === 1))
   ok(bad.length === 0, '每条 sourceLocation 仍是 lib/index.js:1:1（搬 Gateway 类就必须同步改这里）', bad.slice(0, 3).map((i) => i.id).join(','))
   const src = read('index.js')
-  for (const cls of ['MemoryGateway', 'StarmapGateway', 'AutodreamGateway', 'ConflictGateway']) {
+  for (const cls of ['MemoryGateway', 'StarmapGateway', 'AutodreamGateway', 'ConflictGateway', 'SyncGateway']) {
     ok(new RegExp(`export class ${cls} extends TypertRemoteService`).test(src), `${cls} 仍定义在 lib/index.js（契约位置）`)
   }
-  ok((src.match(/^markRemote\(/gm) || []).length === 45, '45 条 markRemote 仍在组合根里')
+  ok((src.match(/^markRemote\(/gm) || []).length === 47, '47 条 markRemote 仍在组合根里')
   // 1.7.0：调试账必须是**只读**（无入参）—— 面板只许看，不许改账。
   const dbg = TYPERT.invocations.find((i) => i.id === 'sage-mem#memory/recallDebug')
   ok(!!dbg && dbg.parameters.length === 0, 'memory/recallDebug 存在且无入参（只读）')
@@ -154,6 +160,11 @@ group('4. typert 契约：40 条 invocation 仍指 lib/index.js')
   const conflictInvs = TYPERT.invocations.filter((i) => i.service === 'conflict')
   ok(conflictInvs.length === 7, `conflict.* 7 条（实际 ${conflictInvs.length}）`)
   ok(conflictInvs.every((i) => i.namespace === 'conflict'), 'conflict.* 的 namespace 都是 conflict')
+  // 3.1.0：同步面 2 条（devices / run）。与 conflict 一样单独钉住 —— 总数对了不代表
+  // 「两条都在 sync 面上」，而 namespace 写错的表现是「整个同步页签消失」。
+  const syncInvs = TYPERT.invocations.filter((i) => i.service === 'sync')
+  ok(syncInvs.length === 2, `sync.* 2 条（实际 ${syncInvs.length}）`)
+  ok(syncInvs.every((i) => i.namespace === 'sync'), 'sync.* 的 namespace 都是 sync')
 
   // ⚠️ 0.2.x 宿主的客户端 RemoteNamespaceService（继承 Cordis Service）原型上已占用的方法名。
   // 客户端声明同名方法 → `ctx.remote.$mount` 的 `assertMethodAvailable` 抛错 →

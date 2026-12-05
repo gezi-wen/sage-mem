@@ -263,3 +263,64 @@
 			},
 		};
 
+		// ── 3.1.0：跨设备同步（sync/devices · sync/run）──
+		// devices 的两种「不行」必须分开：`ok:false` = 这次调用没走通（该看日志），
+		// `available:false` = 设备发现用不了（没装 tailscale / 没登录，该提示手打别名）。
+		// 所以 ok / available 都必填，devices 永远是数组（失败时是空数组，不是缺键）。
+		const syncDeviceSchema = parseSchema({ "host": isStr, "dnsName": isStr, "ips": isStrArr, "os": isStr, "online": isBool });
+		const syncDevicesBase = optionalFields(parseSchema({ "ok": isBool, "available": isBool }), { "reason": isStr, "code": isStr, "error": isStr });
+		const syncDevicesSchema = {
+			// `fields` / `elementFields` 不是装饰：`client-exec-test` 第 3.1 组拿它们与宿主
+			// zod 的 shape 逐条对表 —— 少了就等于这一条 strict codec 不参与漂移检测。
+			fields: syncDevicesBase.fields.concat(["devices"]),
+			elementFields: syncDeviceSchema.fields,
+			parse(v) {
+				if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("sage-mem: invalid sync devices");
+				syncDevicesBase.parse(v);
+				if (!Array.isArray(v.devices)) throw new Error("sage-mem: invalid devices list");
+				v.devices.forEach((d) => syncDeviceSchema.parse(d));
+				return v;
+			},
+		};
+		// 入参：`{action, host?, remotePath?, apply?, confirm?}`。
+		// **只产出声明过的键** —— 多传的键在这里就拒（宿主 strict 会剥掉它，但「界面以为
+		// 自己传了」最难查）。`action` 只校字符串、**不校枚举**：合法取值是宿主 schema
+		// （z.enum(PANEL_ACTIONS)）与 `runSyncAction` 的事，客户端再抄一份枚举，
+		// 多出来的那一种动作就会在面板上永远点不动（与 conflictApplyOptsSchema 同一条理由）。
+		const SYNC_RUN_KEYS = ["action", "host", "remotePath", "apply", "confirm"];
+		const syncRunArgsSchema = {
+			parse(v) {
+				if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("sage-mem: expected object");
+				const unknown = Object.keys(v).filter((k) => SYNC_RUN_KEYS.indexOf(k) < 0);
+				if (unknown.length > 0) throw new Error("sage-mem: unexpected sync arg " + unknown.join(","));
+				if (!("action" in v)) throw new Error("sage-mem: missing action");
+				isStr(v.action);
+				const out = { action: v.action };
+				if ("host" in v) { isStr(v.host); out.host = v.host; }
+				if ("remotePath" in v) { isStr(v.remotePath); out.remotePath = v.remotePath; }
+				if ("apply" in v) { isBool(v.apply); out.apply = v.apply; }
+				if ("confirm" in v) { isBool(v.confirm); out.confirm = v.confirm; }
+				return out;
+			},
+		};
+		// 结果：只有三种动作**都成立**的那几个字段（action / applied / report）。
+		// 刻意不声明 summary / plan / results —— 三个动作的 summary 形状各不相同
+		// （pull 是 import/overwrite/…，push 是 upload/overwrite/…，check 连 summary 都没有），
+		// 声明一份合并形状只会被迫放宽校验或逼下游造假字段。面板渲染 report（markdown）就够。
+		const syncGateSchema = parseSchema({ "allow": isBool, "reason": isStr, "needConfirm": isBool, "deviceId": isStr, "deviceLabel": isStr });
+		const syncRunSchema = {
+			fields: ["ok", "action", "applied", "report", "gate", "code", "error"],
+			parse(v) {
+				if (v === null || typeof v !== "object" || Array.isArray(v)) throw new Error("sage-mem: invalid sync result");
+				isBool(v.ok);
+				isStr(v.action);
+				isBool(v.applied);
+				isStr(v.report);
+				// gate 只有 push 会给（写入门）；其余动作没有这个键。
+				if ("gate" in v) syncGateSchema.parse(v.gate);
+				if ("code" in v) isStr(v.code);
+				if ("error" in v) isStr(v.error);
+				return v;
+			},
+		};
+

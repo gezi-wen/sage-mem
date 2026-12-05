@@ -438,6 +438,12 @@ return h("div", { className: "smem-external smem-stack" }, [
 			// 与主卡**平级**：以前它嵌在主卡里面，三层边框（外卡 → 分区 → 内卡）挤在一起（审计 P2-3）。
 			h(ExternalIntakeCard, { key: "intake", ctx: props.ctx }),
 
+			// ── 3.1.0 跨设备同步：先把这次同步跑起来 ──
+			// 与来件卡平级，且**排在差异卡之前**：先「触发一次同步」，再「裁决它产生的差异」。
+			// 反过来摆的话，人得先滚过一列待裁决记录，才看得见「其实还没连过远端」这件事。
+			// 卡本身在 `71-sync-panel.js` —— 它自带样式，且要跟 `sync.run` 的三种动作一起看。
+			h(ExternalSyncPanelCard, { key: "syncPanel", ctx: props.ctx }),
+
 			// ── 3.0.0 跨设备同步：撞车的地方 ──
 			// 与来件卡平级（同一件事的两个方向：外面的东西进不进我的库 / 我的库与别的设备
 			// 对不上时听谁的）。卡本身在 `70-ext-sync.js` —— 它要跟 `smemLineDiff` 一起看。

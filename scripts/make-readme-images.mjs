@@ -181,7 +181,7 @@ function findBrowser() {
 //   · `project_session-state` —— 待办看板的**固定数据源**（`client/79-todo-board.js:22` 的常量）。
 // 判断标准不是「名字像不像真的」，而是「它是不是产品自己写死在代码或文案里的名字」。
 const ALLOWED_MD = /^(demo_[a-z]+_\d\d|user_alpha|project_beta|reference_gamma|feedback_old|project_dead|memory|session-log|project_notes|dangling_one|dangling_two|unlisted_one|not_there|SKILL|feedback_memory-discipline|reference_memory-layout|feedback_session-hygiene|project_session-state|(?:user|feedback|project|reference)_note)\.md$/i
-function desense(html, files, against) {
+function desense(html, files, against, raw) {
   const problems = []
   const text = html.replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]*>/g, '\n')
   // 1) 任何 .md 名字都要在允许清单里（真实记忆名一旦漏进来就会在这里炸）
@@ -192,8 +192,9 @@ function desense(html, files, against) {
   for (const m of new Set(text.match(/[A-Za-z]:[\\/][^\s"']*|\/(?:Users|home)\/[^\s"']*|file:\/\/\/[^\s"']*/g) || [])) {
     problems.push(`${files}: 出现了本机路径「${m}」`)
   }
-  // 3) 每张图都带「演示数据」标注
-  if (text.indexOf('界面预览 · 演示数据') < 0) problems.push(`${files}: 缺少「界面预览 · 演示数据」标注`)
+  // 3) 每张图都带「演示数据」标注。**豁免条件只有一条**：`raw` 屏（手搓的 promo）不是界面截图、
+  //    里面没有任何假数据，给它盖「界面预览 · 演示数据」是假的；它的脱敏仍走上面 1)、2) 两条。
+  if (!raw && text.indexOf('界面预览 · 演示数据') < 0) problems.push(`${files}: 缺少「界面预览 · 演示数据」标注`)
   // 4) 可选：把某个目录里的 .md 名字逐个对一遍（路径由命令行给，不写进仓库）
   if (against && existsSync(against)) {
     for (const f of readdirSync(against)) {
@@ -231,8 +232,8 @@ console.log(`预览渲染完成：manifest ${manifest.length} 屏，其中发布
 // 脱敏守卫：对每张要发布的图先过一遍 HTML 文本
 const against = argOf('--against')
 let problems = []
-const htmls = published.map((p) => ({ id: p.id, text: readFileSync(p.readmeFile, 'utf8') }))
-for (const h of htmls) problems = problems.concat(desense(h.text, h.id, against))
+const htmls = published.map((p) => ({ id: p.id, text: readFileSync(p.readmeFile, 'utf8'), raw: !!p.raw }))
+for (const h of htmls) problems = problems.concat(desense(h.text, h.id, against, h.raw))
 // 反空洞检查：上面那条白名单若因为「图里根本没有文件名」而通过，就等于没查。
 // 所以再要求：整批里必须有假数据文件名，且多数屏上要出现允许清单内的 .md 名。
 const all = htmls.map((h) => h.text).join('\n')
@@ -246,7 +247,8 @@ if (problems.length) {
   console.error('脱敏核对未通过：\n  ' + problems.join('\n  '))
   process.exit(1)
 }
-console.log(`脱敏核对通过：${published.length} 张图的 HTML 里，.md 名字全在允许清单内、无本机路径、都带演示数据标注；假数据在（${withMd} 张图含文件名）${against ? `；并与 ${against} 的真实文件名逐个对过` : ''}`)
+const rawCount = htmls.filter((h) => h.raw).length
+console.log(`脱敏核对通过：${published.length} 张图的 HTML 里，.md 名字全在允许清单内、无本机路径、界面截图都带演示数据标注（${rawCount} 张手搓的说明图按 raw 豁免标注，路径与文件名两条照查）；假数据在（${withMd} 张图含文件名）${against ? `；并与 ${against} 的真实文件名逐个对过` : ''}`)
 
 if (has('--html-only')) {
   console.log('（--html-only：只出 HTML，未截图）中间产物：' + tmp)
@@ -265,12 +267,20 @@ for (const p of published) {
   // 为了不白白换掉它们的像素，这两条不加。
   const profile = join(tmp, 'profile-' + p.id)
   mkdirSync(profile, { recursive: true })
+  // 尺寸默认 WIDTH × WINDOW_HEIGHT；屏定义可以在 manifest 里单独指定 ——
+  //   width  手搓的价值图 promo 是 1200×630，其余屏一律 1120；
+  //   height 比一屏还长的整页（sync-arbitration / initial-guide）要把窗口开够，否则底下被切掉；
+  //   anchor 视口从哪张卡开始（`#id`）—— 长页只取下半段时用它，省得出一张 2500 的长条。
+  // 换宽度会改文字栅格化，所以只给真要那一档的屏用。
+  const shotWidth = p.width || WIDTH
+  const shotHeight = p.height || WINDOW_HEIGHT
+  const url = 'file:///' + p.readmeFile.split('\\').join('/') + (p.anchor ? '#' + p.anchor : '')
   const s = spawnSync(browser, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1',
     '--run-all-compositor-stages-before-draw',
     '--virtual-time-budget=5000', `--user-data-dir=${profile}`,
-    `--window-size=${WIDTH},${WINDOW_HEIGHT}`,
-    `--screenshot=${shot}`, 'file:///' + p.readmeFile.split('\\').join('/'),
+    `--window-size=${shotWidth},${shotHeight}`,
+    `--screenshot=${shot}`, url,
   ], { encoding: 'utf8' })
   if (!existsSync(shot)) {
     console.error(`截图失败：${p.id}\n` + (s.stdout || '') + (s.stderr || ''))

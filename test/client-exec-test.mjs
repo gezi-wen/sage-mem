@@ -432,10 +432,10 @@ if (clientInv) {
   // setLocked / setSettings / readRaw / writeRaw + deleteArchived + openMemoryDir
   // + 1.7.0 的 recallDebug）+ starmap 2 + autodream 11 = 33；2.0.0 再加 conflict 6 = 39；
   // 2.15.0 加 checkpoints = 40；2.25.0 加 externalStatus = 41；2.26.0 加来件三条 = 44；
-  // 3.0.0 加 conflict/applyResolution = 45。
+  // 3.0.0 加 conflict/applyResolution = 45；3.1.0 加 sync/devices 与 sync/run = 47。
   // 数字变了要**同时**改 test/structure-test.mjs（那份由 Lead 维护）——
-  ok(clientInv.length === 45, `客户端声明了 45 条描述符（实际 ${clientInv.length}）`)
-  ok(hostInv.length === 45, `宿主 manifest 也是 45 条 invocation（实际 ${hostInv.length}）`)
+  ok(clientInv.length === 47, `客户端声明了 47 条描述符（实际 ${clientInv.length}）`)
+  ok(hostInv.length === 47, `宿主 manifest 也是 47 条 invocation（实际 ${hostInv.length}）`)
 
   const missing = [...hostMap.keys()].filter((k) => !clientMap.has(k))
   const extra = [...clientMap.keys()].filter((k) => !hostMap.has(k))

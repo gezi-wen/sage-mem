@@ -570,6 +570,36 @@
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictApplyResult", schema: conflictApplySchema, create: () => conflictApplySchema },
 					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
 				},
+				// ── 3.1.0：跨设备同步（`sync` 面）──
+				// 第五个 namespace：与 conflict 同一个坑 —— 不在这里声明就没有 `ctx.get("remote.sync")`，
+				// 面板的同步页签会整块消失（宿主 remote 清单是构建期产物）。
+				// 两条：设备候选（无参）与一次动作（一个 opts）。
+				{
+					// 无入参：超时 / 测试注入点都不走 wire（它们是后端自己的事）。
+					id: "sage-mem#sync/devices",
+					service: "sync",
+					namespace: "sync",
+					method: "devices",
+					invocation: { kind: "direct" },
+					parameters: [],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#SyncDevicesResult", schema: syncDevicesSchema, create: () => syncDevicesSchema },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
+				{
+					// check（看清楚）/ pull（搬回来）/ push（推上去）。
+					// host / remotePath 平时不传 —— 宿主拿设置里的「跨设备」兜底；只有用户临时
+					// 改了没保存时才传。所以客户端这里只做类型校验，**不填默认值**。
+					id: "sage-mem#sync/run",
+					service: "sync",
+					namespace: "sync",
+					method: "run",
+					invocation: { kind: "direct" },
+					parameters: [
+						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#SyncRunArgs", schema: syncRunArgsSchema, create: () => syncRunArgsSchema } },
+					],
+					result: { mode: "strict", typeSymbol: "sage-mem/types#SyncRunResult", schema: syncRunSchema, create: () => syncRunSchema },
+					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+				},
 			],
 		};
 

@@ -124,6 +124,8 @@ const SUITES = [
   'sync-arbitration-test.mjs',
   // 设备身份（instance.json：幂等建 / 坏文件不覆盖 / 远端探门抛错不降级）与推送信任基线（push-baseline.json：归一 / 幂等 / 稳定排序）。
   'sync-instance-test.mjs',
+  // 3.1.0 面板的后端两件 —— Tailscale 候选（纯解析：只收在线且带 HostName 的 peer，Self 不算）与一次调用的三种动作（纯分派，全注入，不碰真 ssh / tailscale）。
+  'sync-devices-test.mjs',
   // 2026-12-05：行尾漂移守卫 —— `git status` 会因为 stat 缓存 / autocrlf 把「磁盘 CRLF、blob LF」
   // 显示成干净，而 `npm pack` 打的是磁盘字节，于是本机打的 tgz 与 tag 里那份不同（2.33.0 实测
   // 785,660 B vs 785,415 B，唯一差异是 lib/memory/scan.js 的 775 个 CR）。判据是「文本文件的

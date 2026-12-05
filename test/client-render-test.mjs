@@ -294,6 +294,10 @@ function DEFAULT_SETTINGS() {
     ui: { entry: 'both', sidebarEntry: true },
     external: { enabled: 0, prefixes: ['project_', 'reference_'], tags: [], include: [], exclude: [], port: 7461, pollSeconds: 45 },
     externalDiagnostics: [],
+    // 3.1.0：跨设备同步的两项配置与它们的诊断（宿主 `readSettingsSnapshot` 同形）。
+    // 默认「没配过」—— 于是既有断言只看得到「还没跑过」那一版空态。
+    sync: { host: '', remotePath: '' },
+    syncDiagnostics: [],
   }
 }
 
@@ -425,6 +429,11 @@ function makeMemoryRemote(active, archived, raw) {
       // restartRequired；合并语义与宿主一致 —— 只覆盖这次给出的键。
       if (patch && patch.external) {
         next.external = Object.assign({}, next.external || DEFAULT_SETTINGS().external, patch.external)
+      }
+      // 3.1.0：sync 同样是**现读现用**的一层（`sync.run` 每次重新读设置），所以写进去、
+      // 不抬 restartRequired；合并语义与宿主一致 —— 只覆盖这次给出的键。
+      if (patch && patch.sync) {
+        next.sync = Object.assign({}, next.sync || DEFAULT_SETTINGS().sync, patch.sync)
       }
       st.settings = next
       const forced = !!(patch && (patch.limits || Array.isArray(patch.reserved)))
@@ -673,6 +682,27 @@ const SYNC_PREVIEW_BODIES = {
   '20261205-sync0002': { onDisk: '', incoming: '' },
 }
 
+/**
+ * 3.1.0「跨设备同步」卡的**出图夹具**（只有 `emitPreview` 的 ⑫ 屏用它）。
+ *
+ * 报告是 markdown、面板原样放进等宽 `<pre>`（不解析），所以这段要写得**像真报告**但**短**：
+ * ⑫ 屏现在是整页外部访问，再叠一份 30 行的报告，图会长得没法看。
+ * 内容取自宿主 `renderCheckReport` 的真实结构（标题 / 远端 / 计数 / 一节差异），不编字段。
+ */
+const SYNC_PANEL_CHECK_REPORT = [
+  '# 跨设备同步 · 检查报告 · 2026-12-05 22:40',
+  '',
+  '- 远端：`greycloud` 的 `~/shengdian/memory`',
+  '- 本地 27 个参与比对，远端 25 个',
+  '- 差异 3 个：本地新 1 / 远端新 1 / 两侧都动过 1',
+  '',
+  '## 两侧都动过（1）',
+  '',
+  '> 这两个文件**不互相覆盖**：远端那份正文已取回并存成冲突记录，到「跨设备差异」里裁决。',
+  '',
+  '- `project_beta.md`',
+].join('\n')
+
 function makeConflictRemote(cfg) {
   const c = cfg || {}
   const st = {
@@ -803,6 +833,59 @@ function makeConflictRemote(cfg) {
         status: 'resolved',
         recordId: it.id,
       })
+    },
+  }
+}
+
+/**
+ * 3.1.0：跨设备同步面（`sync.devices` / `sync.run`）。
+ *
+ * 两条量具纪律：
+ *   - 返回值照真宿主包一层 `{ok:true, value}`（与 `makeConflictRemote` 同一条理由：不包的话
+ *     渲染测试会绕开 `unwrap`，「面板把信封当 payload 读」这类错就永远看不见）；
+ *   - `queue` 是**下一次 run 回什么**的队列：推送那道「首次要人点头」的门只能是**第二次调用
+ *     才放行**，不给队列就没法验「第一次 apply:false / 第二次 confirm+apply」。
+ */
+function makeSyncRemote(cfg) {
+  const c = cfg || {}
+  const st = {
+    calls: [],
+    // 默认「两台机器，一在线一离线」：chip 的两种状态在一屏里都看得到。
+    devices: c.devices || {
+      ok: true,
+      available: true,
+      devices: [
+        { host: 'greycloud', dnsName: 'greycloud.tailnet.ts.net', ips: ['100.64.0.2'], os: 'linux', online: true },
+        { host: 'laptop', dnsName: 'laptop.tailnet.ts.net', ips: ['100.64.0.3'], os: 'windows', online: false },
+      ],
+    },
+    queue: (c.queue || []).slice(),
+    // 「永不落地」的 run：钉住进行中的按钮态与进度文案
+    pending: c.pending === true,
+  }
+  const env = (v) => Promise.resolve({ ok: true, value: v })
+  const defaultReply = (opts) => {
+    const action = String((opts && opts.action) || 'check')
+    const apply = !!opts && opts.apply === true
+    return {
+      ok: true,
+      action: action,
+      applied: apply,
+      report: '# 跨设备同步 · ' + action + (apply ? '（已执行）' : '（预演）') + '\n\n'
+        + '- 远端：`greycloud` 的 `~/shengdian/memory`\n',
+    }
+  }
+  return {
+    st,
+    devices() {
+      st.calls.push(['devices'])
+      return env(st.devices)
+    },
+    run(opts) {
+      st.calls.push(['run', opts])
+      if (st.pending) return new Promise(() => {})
+      const next = st.queue.length > 0 ? st.queue.shift() : null
+      return env(next || defaultReply(opts))
     },
   }
 }
@@ -1291,7 +1374,87 @@ const README_HEADLINE = {
   'archive-candidates': '归档候选：每条都写清「为什么建议归档」，确认后才动文件',
   'starmap-archive': '时间线（星空视角）：暗星是已归档的记忆，点开看归档时间、理由与恢复入口',
   'autodream-settings': '自动做梦 · 设置：运行 / 设置 / 记录 二级分组，参数两列并写清「当前 → 重启后」',
-  'sync-arbitration': '跨设备差异：只列跨设备来源的记录；单栏 diff 流看两份正文差在哪，三个动作里两个要二次确认',
+  'sync-arbitration': '跨设备同步：配好主机与远端目录，跑一次检查看差在哪；拉取 / 推送先预演再执行，下面那张卡裁决它造出来的差异',
+}
+
+/**
+ * 手搓的「价值图」（1200×630）—— **不来自渲染树**，是手写的一页海报。
+ *
+ * 为什么单独手写：其余屏都是界面截图，回答「它长什么样」；这一张要回答「它能给我什么」，
+ * 所以它不进 `serHtml()`、不套预览页的标题与「界面预览 · 演示数据」标注，也不进合并预览页。
+ * 出图脚本按 manifest 里的 `raw: true` 原样落盘、按 `width: 1200` 单独开窗（其余屏仍是 1120）。
+ *
+ * 三条硬约束（都写在下面的 CSS 里，改文案时别破坏）：
+ *   1. **只用系统字体**（`system-ui` / 微软雅黑 / Noto Sans CJK SC），不引外部字体 —— 离线可出图；
+ *   2. 卡片底是**纯色**，渐变只给一块顶部光晕：出图脚本按「从底部往上找第一行有内容的像素，
+ *      再留 26px」收高，整页若是纵向渐变，每一行都算「有内容」，就永远裁不到 630；
+ *   3. 底部那条细线是**最后一行内容**，它必须正好落在 y=604（604 + 26 = 630）；
+ *      所以 `.foot` 的底边在 604 之上，细线以下全是空行。
+ *
+ * 配色取自插件自己的壳：icon 的暖金 `#F6CF74` / `#E3B043`，星图的深底 `#0B1026` 再压暗一档。
+ */
+function promoPage() {
+  return `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>sage-mem · 记忆不该止于这一轮对话</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0B0F18}
+body{overflow:hidden}
+.card{position:relative;width:1200px;height:630px;overflow:hidden;background:#0B0F18;color:#EDF0F6;
+  font-family:system-ui,"Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+/* 光晕只盖上半页：它在 y=560 之前已经透明，底部细线以下才不会被算成「有内容」 */
+.glow{position:absolute;left:0;top:0;width:1200px;height:560px;
+  background:radial-gradient(640px 420px at 82% 4%,rgba(243,201,105,.15),rgba(243,201,105,0) 70%)}
+.mark{position:absolute;left:72px;top:92px;width:54px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#F6CF74,#D9A63F)}
+h1{position:absolute;left:72px;top:110px;font-size:60px;line-height:1.2;font-weight:700;
+  letter-spacing:1px;white-space:nowrap}
+h1 em{font-style:normal;color:#F3C969}
+.sub{position:absolute;left:72px;top:204px;font-size:22px;line-height:1.6;color:#A6B0C2;white-space:nowrap}
+.steps{position:absolute;left:72px;top:316px;width:1056px;display:grid;
+  grid-template-columns:1fr 44px 1fr 44px 1fr;align-items:start}
+.step{min-width:0}
+.n{display:flex;align-items:center;justify-content:center;width:50px;height:50px;border-radius:50%;
+  border:1px solid rgba(243,201,105,.5);background:rgba(243,201,105,.07);color:#F3C969;
+  font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.step h2{margin-top:20px;font-size:32px;line-height:1.3;font-weight:600;letter-spacing:1px}
+/* 句子里用 <br> 断行：中文可以在任意字间断，交给浏览器断就会出现「可检 / 索」这种切法 */
+.step p{margin-top:12px;font-size:16.5px;line-height:1.75;color:#A6B0C2}
+.arrow{line-height:50px;text-align:center;color:rgba(243,201,105,.62);font-size:22px}
+.foot{position:absolute;right:72px;top:566px;font-size:13.5px;letter-spacing:.3px;color:#8A93A6}
+.rule{position:absolute;left:72px;top:604px;width:1056px;height:1px;background:rgba(255,255,255,.12)}
+.rule i{position:absolute;left:0;top:0;width:54px;height:1px;background:#D9A63F}
+</style></head>
+<body>
+<main class="card">
+  <div class="glow"></div>
+  <div class="mark"></div>
+  <h1><em>记忆</em>不该止于这一轮对话</h1>
+  <p class="sub">会话会结束，记忆不会 —— 每条记忆就是一个 markdown 文件，提问时先检索再注入。</p>
+  <div class="steps">
+    <div class="step">
+      <span class="n">1</span>
+      <h2>记住</h2>
+      <p>每轮对话结束自动整理成 markdown，<br>可检索、可注入、可手改。</p>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <span class="n">2</span>
+      <h2>想起来</h2>
+      <p>按问题检索再注入，<br>附「保存于 N 天前」，旧的不被当成现状。</p>
+    </div>
+    <div class="arrow">→</div>
+    <div class="step">
+      <span class="n">3</span>
+      <h2>带得走</h2>
+      <p>跨设备一条 ssh：先看清差异，<br>再拉或推；冲突留两份等你裁决。</p>
+    </div>
+  </div>
+  <p class="foot">sage-mem · Apache-2.0 · npm i sage-mem</p>
+  <div class="rule"><i></i></div>
+</main>
+</body></html>`
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -1305,8 +1468,47 @@ async function emitPreview() {
   // id，不按下标取图 —— 「插一屏导致 4 张静默换内容」那个坑就死在这一点上。
   //   out     = 发布到仓库的路径（README / 市场用的那 7 张）；null = 只出现在开发预览里
   //   caption = README 图下那一行说明
+  //   raw     = 这一屏的 body **本身就是一整份文档**（手搓的 promo），不套预览页外壳
+  //   width   = 这一屏单独开窗的宽度（其余屏一律用出图脚本的默认宽度）
+  //   height  = 这一屏单独开窗的高度（比一屏还长的整页要把窗口开够，否则底下被切掉）
+  //   anchor  = 视口从哪个元素开始（值是 id；anchorClass 指定把 id 挂到哪个现成的 class 上）
   const secs = []
-  const S = (id, out, caption, title, body) => secs.push({ id, out: out || null, caption: caption || '', title, body })
+  const S = (id, out, caption, title, body, opts) => secs.push({
+    id, out: out || null, caption: caption || '', title, body,
+    raw: !!(opts && opts.raw), width: (opts && opts.width) || 0,
+    height: (opts && opts.height) || 0, anchor: (opts && opts.anchor) || '',
+    anchorClass: (opts && opts.anchorClass) || '',
+  })
+
+  /**
+   * 出图锚点：给**只用于 README 图的那份 HTML** 里第一个带该 class 的元素补一个 id。
+   *
+   * 为什么不在产品里加 id：`client/**` 是界面本身，锚点只有「出图时要滚到哪」这一条需求，
+   * 属于出图产物的事，所以只改预览 HTML；开发预览与快照哈希都不受影响。
+   * 找不到就抛：产品结构改了就当场知道，而不是安静地出一张「从页首开始」的错图。
+   */
+  const withAnchor = (html, cls, id) => {
+    const needle = 'class="' + cls + '"'
+    const at = html.indexOf(needle)
+    if (at < 0) throw new Error('出图锚点：序列化结果里没有 ' + needle + '（产品结构改了？）')
+    const tagStart = html.lastIndexOf('<', at)
+    return html.slice(0, tagStart) + '<' + html.slice(tagStart + 1, at) + 'id="' + id + '" ' + html.slice(at)
+  }
+
+  /**
+   * 把锚点卡**以上**的节点从 README 图那份 HTML 里删掉 —— 于是这张图就从那张卡开始，不用滚动。
+   *
+   * 为什么不用 URL 的 `#id` 让浏览器自己滚过去：实测不行。同一个页面、同一份 HTML，
+   * `#smem-sync-page-anchor` + `--window-size=1120,1400`，`--virtual-time-budget` 取 3000 / 8000
+   * 两次截出来的图**完全一样、且前 1109 行全是底色**（实际内容只有底下 291 行），
+   * 说明 headless 在「URL 带 fragment」时截的不是滚过去的那一帧。所以 fragment 只当标记留在 URL 上
+   * （它仍能让人点开就知道看哪儿），真正决定取景的是这段同步脚本。
+   *
+   * 往上走到 `.frame` 就停：那里以上是「一句说明 + 演示数据标注」，与其余 15 张图一致，留着。
+   */
+  const anchorScript = (id) => `<script>(function(){var a=document.getElementById(${JSON.stringify(id)});`
+    + 'if(!a)return;for(var n=a;n&&n.parentElement&&!n.parentElement.classList.contains("frame");n=n.parentElement){'
+    + 'while(n.previousElementSibling)n.previousElementSibling.remove();}})();</script>'
 
   // ① 文件列表 · 常态（抽屉关着）：看头部带徽标够不够显眼 + 列表起点
   {
@@ -1583,34 +1785,57 @@ async function emitPreview() {
         },
       ],
     }
-    const { comp: C } = await loadClient(rt, { memory: mem })
+    const { comp: C } = await loadClient(rt, { memory: mem, sync: makeSyncRemote() })
     let tree = await rt.settle(C, {})
     click(btn(tree, '外部访问')[0])
     tree = await rt.settle(C, {})
     // 出图前先自检「这一屏真的画出来了」：空屏拍成快照，守护的是一张白纸。
     if (!all(tree, byClass('smem-external')).length) throw new Error('外部访问：卡片没渲染出来（快照会拍成空屏）')
     if (!all(tree, byClass('smem-intake')).length) throw new Error('外部访问：来件卡没渲染出来（快照会少半边）')
-    S('ext', null, '', '⑨ 外部访问（读侧白名单 + 端点状态 / 写侧来件同屏；整屏只读）', serHtml(tree))
+    // 3.1.0：这一屏多了「跨设备同步」卡（配置 + 三个动作）。它没配过 host → 空态那一版。
+    if (!all(tree, byClass('smem-syncp')).length) throw new Error('外部访问：跨设备同步卡没渲染出来（快照会少一张卡）')
+    S('ext', null, '', '⑨ 外部访问（读侧白名单 + 端点状态 / 写侧来件 / 跨设备同步同屏；整屏只读）', serHtml(tree))
   }
-  // ⑫ 跨设备差异（3.0.0 第 4 步）—— 「外部访问」页上「外部来件」之后的那张卡。
-  //    这张图要证两件事：只列「跨设备同步」这一类记录；逐行对比是**单栏 diff 流**
-  //    （行号 + 符号 + 正文），不是并排双栏 —— 面板从 420px 起，双栏里中文会碎成一列字。
+  // ⑫ 跨设备同步 + 差异（3.0.0 第 4 步 / 3.1.0 第 5 步）—— **整页外部访问**。
+  //    3.1.0 起这张图的要求变了：它不再只是「跨设备差异卡」的特写，而是这一屏的整页
+  //    （配置 → 跑一次检查 → 看差异 → 裁决），以后当市场图用。所以夹具要**配好 host 与
+  //    远端目录**并**真的跑一次检查**：空态的卡放进市场图上什么也说明不了。
   {
     const rt = makeReact()
     const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem.st.settings = DEFAULT_SETTINGS()
+    mem.st.settings.sync = { host: 'greycloud', remotePath: '~/shengdian/memory' }
     const cf = makeConflictRemote({ items: SYNC_PREVIEW_ITEMS, records: SYNC_PREVIEW_BODIES })
-    const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf })
+    const sy = makeSyncRemote({
+      queue: [{ ok: true, action: 'check', applied: false, report: SYNC_PANEL_CHECK_REPORT }],
+    })
+    const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf, sync: sy })
     let tree = await rt.settle(C, {})
     click(btn(tree, '外部访问')[0])
     tree = await rt.settle(C, {})
-    // 出图前先自检：卡与 diff 都得真的画出来，否则拍的是一张漂亮的白纸。
-    if (!all(tree, byClass('smem-sync')).length) throw new Error('跨设备差异：卡没渲染出来（图会是空的）')
+    // 出图前先自检：整页四张卡都得在，否则拍的是一张「少了一半」的整页。
+    for (const cls of ['smem-external', 'smem-intake', 'smem-syncp', 'smem-sync']) {
+      if (!all(tree, byClass(cls)).length) throw new Error('整页外部访问：' + cls + ' 没渲染出来（图会缺一块）')
+    }
+    // 跑一次检查：报告摊在卡里，正好演示「先跑，再裁决」。
+    click(btn(all(tree, byClass('smem-syncp'))[0], '检查')[0])
+    tree = await rt.settle(C, {})
+    if (!all(tree, byClass('smem-syncp-report')).length) throw new Error('跨设备同步：检查报告没渲染出来（图里没有结果）')
+    // 差异卡展开第一条：单栏 diff 流是 3.0.0 那半边要证的事，别因为加了新卡就把它丢了。
     click(btn(all(tree, byClass('smem-sync-item'))[0], '逐行对比')[0])
     tree = await rt.settle(C, {})
     if (!all(tree, byClass('smem-sync-diffbody')).length) throw new Error('跨设备差异：逐行对比没渲染出来（图里没有 diff）')
+    // 3.1.1：这一页比一屏长得多（1120 宽下约 2480），1500 的窗口会把「差异卡」整块切在图外 ——
+    // 而差异卡正是 3.0.0 要证的那半边。两个可选字段解决它：
+    //   height = 1400 只取「跨设备同步 + 跨设备差异」两张卡的范围（整页 2480 的长条在画廊缩略图里糊成一条竖线）；
+    //   anchor = 视口从「跨设备同步」卡开始 —— 锚点 id 由 withAnchor() 补进预览 HTML，
+    //            产品（client/**）里不加 id，那不属于界面本身。
+    const anchorId = 'smem-sync-page-anchor'
     S('sync-arbitration', 'docs/images/sync-arbitration.png',
-      '跨设备差异 —— 同一份记忆在两台机器上各长出一版时，它出现在「外部访问」页：折叠态只给「哪台机器 · 哪个文件 + 一句为什么」，展开后是一条单栏 diff 流（行号 + −/+ + 正文，差异块外折叠成「跳过 N 行」）。三个动作里「留本地 / 留远端」都要二次确认，因为它们会盖掉一份真实文件；「手工合并」一个字节都不写，只把记录标成已裁决。',
-      '⑫ 跨设备差异（只列跨设备来源；单栏 diff 流 + 三个裁决动作）', serHtml(tree))
+      '跨设备同步 —— 上半张卡是「怎么让两台机器对上」：填 SSH 别名与远端记忆目录（失焦即存，也可以点「看看有哪些设备」从 Tailscale 候选里挑）；三个动作里「检查」只跑只读的 ssh，拉取 / 推送都先预演、报告出来再点「执行…」，写盘前还要过一道确认；首次向一台新设备推送时，门会停下来要一句「这是我自己的库」。下半张卡是它造出来的差异：只列跨设备来源的记录，单栏 diff 流看两份正文差在哪，「留本地 / 留远端」都要二次确认，「手工合并」一个字节都不写。',
+      '⑫ 跨设备同步（两张卡：配置 → 跑一次检查 → 单栏 diff 流 + 三个裁决动作）',
+      serHtml(tree),
+      { height: 1400, anchor: anchorId, anchorClass: 'smem-syncp smem-module-card' })
   }
   // ⑩ 待办看板（2.11.0 右栏页签）—— 同样此前没有屏定义。它住在**右栏页签**而不是设置页，
   //    所以正文要从注册表里取：`experimental.todoBoard` 打开时 apply 才把正文挂进
@@ -1678,8 +1903,12 @@ async function emitPreview() {
     // 自检：空屏拍成快照，守护的是一张白纸。
     if (!all(tree, byClass('smem-guide')).length) throw new Error('初始记忆：卡片没渲染出来（快照会拍成空屏）')
     if (!all(tree, byClass('smem-guide-preview')).length) throw new Error('初始记忆：提示词正文没摊开（卡片应该是展开态）')
-    S('initial-guide', 'docs/images/initial-guide.png', '初始记忆 —— 空库时这张卡默认展开：一段可复制 / 可下载的提示词，粘给会话里的 agent，它会先读你已有的库再动手。插件自己一个记忆文件都不写。', '⑪ 初始记忆（空库默认展开；复制 / 下载 / 复制失败兜底）', serHtml(tree))
+    S('initial-guide', 'docs/images/initial-guide.png', '初始记忆 —— 空库时这张卡默认展开：一段可复制 / 可下载的提示词，粘给会话里的 agent，它会先读你已有的库再动手。插件自己一个记忆文件都不写。', '⑪ 初始记忆（空库默认展开；复制 / 下载 / 复制失败兜底）', serHtml(tree), { height: 1700 })
   }
+  // ⑬ 手搓的价值图（1200×630）—— 唯一一屏**不来自渲染树**的图：其余屏是界面截图，
+  //    回答「长什么样」；这一张要回答「它能给我什么」，所以 HTML 自己写（见 promoPage()）。
+  //    它也是唯一会进市场首页的「非截图」，`screenshots.json` 排第一。
+  S('promo', 'docs/images/promo.png', '一页说清它能给你什么：每轮结束整理成 markdown、按问题检索注入、跨设备一条 ssh 带走。', '⑬ 价值图（手写 HTML：一句主标题 + 三步，1200×630）', promoPage(), { raw: true, width: 1200 })
 
   const head = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
@@ -1724,19 +1953,26 @@ document.querySelectorAll('canvas.smap-canvas').forEach(function(cv){
   const manifest = []
   for (const s of secs) {
     const devFile = join(outDir, 'client-preview-' + s.id + '.html')
-    writeFileSync(devFile, head + `
+    // `raw` 那一屏（promo）自带整份文档：不套标题 / 假数据标注 / `.frame` —— 它不是截图。
+    writeFileSync(devFile, s.raw ? s.body : head + `
 <h1>${esc(s.title)}</h1>
 <div class="note">假数据 · 静态预览，只这一屏。</div>
 <div class="frame">${s.body}</div>
 ` + mock + `
 </body></html>`, 'utf8')
     const rec = { id: s.id, title: s.title, caption: s.caption, out: s.out, file: devFile }
+    if (s.width) rec.width = s.width
+    if (s.height) rec.height = s.height
+    if (s.anchor) rec.anchor = s.anchor
+    if (s.raw) rec.raw = true
     if (s.out) {
       rec.readmeFile = join(outDir, 'client-readme-' + s.id + '.html')
-      writeFileSync(rec.readmeFile, head + `
+      // 带锚点的屏：只改 README 图这份 HTML（补 id + 删掉锚点以上），开发预览与快照哈希不动。
+      const fig = s.anchor ? withAnchor(s.body, s.anchorClass, s.anchor) + anchorScript(s.anchor) : s.body
+      writeFileSync(rec.readmeFile, s.raw ? s.body : head + `
 <div class="caption">${esc(README_HEADLINE[s.id] || '')}</div>
 <div class="watermark">界面预览 · 演示数据（假数据，非真实记忆目录）</div>
-<div class="frame">${s.body}</div>
+<div class="frame">${fig}</div>
 ` + mock + `
 </body></html>`, 'utf8')
     }
@@ -1746,7 +1982,9 @@ document.querySelectorAll('canvas.smap-canvas').forEach(function(cv){
   writeFileSync(allFile, head + `
 <h1>sage-mem 界面 · 静态预览</h1>
 <div class="note">假数据。看的是「按钮找不找得到、信息层级清不清楚」。</div>
-${secs.map((s) => '<h2>' + esc(s.title) + '</h2><div class="frame">' + s.body + '</div>').join('\n')}
+${secs.map((s) => '<h2>' + esc(s.title) + '</h2>'
+    + (s.raw ? '<div class="note">（手搓的一页说明图，整页见 client-preview-promo.html —— 它不在这张合并页里）</div>'
+      : '<div class="frame">' + s.body + '</div>')).join('\n')}
 ` + mock + `
 </body></html>`, 'utf8')
   const mf = join(outDir, 'client-preview-manifest.json')
@@ -4894,6 +5132,344 @@ async function main() {
       const one = syncItemOf(tree, 'project_beta.md')
       ok(!!one && textOf(one).indexOf('读不到这条记录') >= 0, '缺 read：卡片里明说「读不到这条记录」')
       ok(!!one && textOf(one).indexOf('conflict.read') >= 0, '并点名缺的是哪个接口')
+    }
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // 32. 3.1.0 跨设备同步卡 —— 这一版唯一新增的一屏内容。
+  //
+  // 它守的是**四件事**，每件都在下面有一组：
+  //   ① 进页面不发请求（设备候选要起 `tailscale`）；
+  //   ② 失焦即存、且**一次只带一个键**（宿主按整段合并，多带一个键就是替用户改值）；
+  //   ③ 拉取 / 推送先预演、再模态、最后才 apply（唯一会覆写真实文件的路）；
+  //   ④ `need_confirm` 不是错误 —— 它是一句话 + 一颗「确认并推送」。
+  // ══════════════════════════════════════════════════════════════════════════
+  group('32. 3.1.0 跨设备同步：配置 / 设备候选（含降级）/ 检查 / 预演→模态 / 首次推送的门')
+  {
+    const tabTo = async (r, Comp, tree0, label) => {
+      click(all(tree0, (n) => n.type === 'button' && textOf(n) === label)[0])
+      return r.settle(Comp, {})
+    }
+    const panel = (tree) => all(tree, byClass('smem-syncp'))[0]
+    const inputWith = (tree, needle) => all(panel(tree) || {},
+      (n) => n.type === 'input' && String(n.props.placeholder || '').indexOf(needle) >= 0)[0]
+    const hostInput = (tree) => inputWith(tree, 'SSH')
+    const pathInput = (tree) => inputWith(tree, '~/shengdian/memory')
+    const runCalls = (sy) => sy.st.calls.filter((c) => c[0] === 'run')
+    const mk = async (cfg) => {
+      const c = cfg || {}
+      const rt = makeReact()
+      const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+      if (c.host) {
+        mem.st.settings = DEFAULT_SETTINGS()
+        mem.st.settings.sync = { host: c.host, remotePath: c.path || '' }
+      }
+      // 宿主拒收（`applySettingsPatch` 的 `{ok:false, error}` 形态）。**仍然记账** ——
+      // 断言「确实发过请求」靠的就是 st.calls，覆盖实现时漏push会让相反的事看起来成立。
+      if (c.saveFail) {
+        mem.setSettings = (patch) => {
+          mem.st.calls.push(['setSettings', patch])
+          return Promise.resolve({ ok: false, code: 'invalid_sync', error: 'sage-mem: host 里不能有控制字符' })
+        }
+      }
+      const cf = makeConflictRemote({ items: CONFLICT_ITEMS, records: CONFLICT_BODIES })
+      const sy = makeSyncRemote(c)
+      const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf, sync: sy })
+      let tree = await rt.settle(C, {})
+      tree = await tabTo(rt, C, tree, '外部访问')
+      return { rt, C, tree, mem, sy, cf }
+    }
+
+    // 32a 卡在、标题在、三个按钮在、**排在差异卡之前**、进页面不发请求
+    {
+      const { tree, sy, mem } = await mk()
+      const card = panel(tree)
+      ok(!!card, '「外部访问」页出现「跨设备同步」卡')
+      ok(!!card && textOf(card).indexOf('跨设备同步') >= 0, '标题是「跨设备同步」')
+      for (const label of ['检查', '拉取', '推送']) {
+        ok(!!btn(card, label)[0], `三个动作按钮里有「${label}」`)
+      }
+      ok(!!btn(card, '看看有哪些设备')[0], '主机那一行有「看看有哪些设备」')
+      ok(!!hostInput(tree) && !!pathInput(tree), '两个输入框都在（主机 / 远端记忆目录）')
+      ok(String(pathInput(tree).props.placeholder).indexOf('~/shengdian/memory') >= 0,
+        '远端目录的占位符给了一个例子')
+      const order = []
+      walk(tree, (n) => {
+        if (!n.props || typeof n.props.className !== 'string') return
+        if (byClass('smem-syncp')(n)) order.push('panel')
+        if (byClass('smem-sync')(n)) order.push('diff')
+      })
+      ok(order.join(',') === 'panel,diff', `排在「跨设备差异」卡之前（实际 ${order.join(',')}）`)
+      ok(sy.st.calls.filter((c) => c[0] === 'devices').length === 0,
+        '进页面不调 sync.devices（它要起一个 tailscale 子进程）')
+      ok(runCalls(sy).length === 0, '进页面不调 sync.run（一个字节都不动）')
+      ok(mem.st.calls.filter((c) => c[0] === 'getSettings').length >= 1,
+        '挂载时读一次设置（主机 / 远端目录的现值）')
+      ok(textOf(card).indexOf('还没跑过') >= 0, '状态栏写「还没跑过」（不编一个数字）')
+    }
+
+    // 32b 设备候选：点按钮才调、两条排成一列、点一个填进 input（并落盘）
+    {
+      const { rt, C, tree: t0, sy, mem } = await mk()
+      let tree = t0
+      click(btn(panel(tree), '看看有哪些设备')[0])
+      tree = await rt.settle(C, {})
+      ok(sy.st.calls.filter((c) => c[0] === 'devices').length === 1, '点按钮才调一次 sync.devices()')
+      const chips = all(tree, byClass('smem-syncp-dev'))
+      ok(chips.length === 2, `两条候选排成一列（实际 ${chips.length}）`)
+      ok(!!chips[0] && textOf(chips[0]).indexOf('greycloud') >= 0 && textOf(chips[0]).indexOf('linux') >= 0,
+        'chip 上有 host 与 os')
+      ok(!!chips[0] && textOf(chips[0]).indexOf('在线') >= 0, '在线那台写成「在线」')
+      ok(!!chips[1] && textOf(chips[1]).indexOf('离线') >= 0, '离线那台写成「离线」（在线 / 离线是一对，不是错误）')
+      ok(all(tree, byClass('smem-syncp-dot')).map((n) => n.props['data-on']).join(',') === '1,0',
+        '在线点按真实 online 标 data-on（1,0）')
+      const before = mem.st.calls.filter((c) => c[0] === 'setSettings').length
+      click(chips[0])
+      tree = await rt.settle(C, {})
+      ok(hostInput(tree).props.value === 'greycloud',
+        `点一个候选就填进输入框（实际「${hostInput(tree).props.value}」）`)
+      const sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
+      ok(sets.length === before + 1, '点候选也存一次（不然「检查」会拿旧别名去跑）')
+      const patch = sets[sets.length - 1][1]
+      ok(!!patch && JSON.stringify(patch) === '{"sync":{"host":"greycloud"}}',
+        `补丁里只有 sync.host（实际 ${JSON.stringify(patch)}）`)
+    }
+
+    // 32c 降级：没装 Tailscale → 不报错、显示 reason、input 照常手打
+    {
+      const { rt, C, tree: t0, sy, mem } = await mk({
+        devices: { ok: true, available: false, devices: [], reason: '没检测到 Tailscale，手打 SSH 别名即可' },
+      })
+      let tree = t0
+      click(btn(panel(tree), '看看有哪些设备')[0])
+      tree = await rt.settle(C, {})
+      ok(all(tree, byClass('smem-syncp-dev')).length === 0, 'available:false 时一个候选 chip 都不画')
+      ok(textOf(panel(tree)).indexOf('没检测到 Tailscale，手打 SSH 别名即可') >= 0,
+        '把 reason 那句话原样显示出来（不是红框、不是报错）')
+      ok(!all(panel(tree), byClass('smem-err')).length, '降级不是错误态（卡片里没有错误样式）')
+      const input = hostInput(tree)
+      ok(!!input && input.props.disabled !== true, 'input 照常可用（手打别名这条路不许被堵）')
+      typeInto(input, 'mybox')
+      tree = await rt.settle(C, {})
+      hostInput(tree).props.onBlur()
+      tree = await rt.settle(C, {})
+      const sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
+      ok(sets.length === 1 && JSON.stringify(sets[0][1]) === '{"sync":{"host":"mybox"}}',
+        `手打的别名照样能存（实际 ${JSON.stringify(sets[0] && sets[0][1])}）`)
+      ok(sy.st.calls.filter((c) => c[0] === 'devices').length === 1, '降级路径上也没多打一次 devices')
+    }
+
+    // 32d 失焦即存，**一次只带一个键**
+    {
+      const { rt, C, tree: t0, mem } = await mk()
+      let tree = t0
+      ok(hostInput(tree).props.value === '', '初始主机为空（没配过）')
+      typeInto(hostInput(tree), '  greycloud  ')
+      tree = await rt.settle(C, {})
+      hostInput(tree).props.onBlur()
+      tree = await rt.settle(C, {})
+      let sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
+      ok(sets.length === 1, '主机失焦 → 存一次')
+      ok(!!sets[0] && JSON.stringify(sets[0][1]) === '{"sync":{"host":"greycloud"}}',
+        `补丁里只有 sync.host（去空白），实际 ${JSON.stringify(sets[0] && sets[0][1])}`)
+      hostInput(tree).props.onBlur()
+      tree = await rt.settle(C, {})
+      ok(mem.st.calls.filter((c) => c[0] === 'setSettings').length === 1,
+        '值没变就不再发请求（点进点出不白刷一次提示）')
+      typeInto(pathInput(tree), '~/shengdian/memory')
+      tree = await rt.settle(C, {})
+      pathInput(tree).props.onBlur()
+      tree = await rt.settle(C, {})
+      sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
+      ok(sets.length === 2, '远端目录失焦 → 再存一次')
+      ok(!!sets[1] && JSON.stringify(sets[1][1]) === '{"sync":{"remotePath":"~/shengdian/memory"}}',
+        `补丁里只有 sync.remotePath，实际 ${JSON.stringify(sets[1] && sets[1][1])}`)
+      ok(textOf(panel(tree)).indexOf('已保存') >= 0, '给一句「已保存」')
+    }
+
+    // 32e 保存被拒：code + error 必须上屏（不许静默）
+    {
+      const { rt, C, tree: t0, mem } = await mk({ saveFail: true })
+      let tree = t0
+      typeInto(hostInput(tree), 'bad\x01host')
+      tree = await rt.settle(C, {})
+      hostInput(tree).props.onBlur()
+      tree = await rt.settle(C, {})
+      const text = textOf(panel(tree))
+      ok(mem.st.calls.filter((c) => c[0] === 'setSettings').length === 1, '（前提）确实发了保存请求')
+      ok(text.indexOf('invalid_sync') >= 0, '保存失败时把 code 显示出来')
+      ok(text.indexOf('不能有控制字符') >= 0, '宿主给的 error 也显示出来')
+      ok(!!all(panel(tree), byClass('smem-err')).length, '用错误样式画（不是一句灰字）')
+    }
+
+    // 32f 「检查」：只读动作，一次 sync.run({action:'check'})，report 进渲染树
+    {
+      const { rt, C, tree: t0, sy } = await mk()
+      let tree = t0
+      click(btn(panel(tree), '检查')[0])
+      tree = await rt.settle(C, {})
+      const calls = runCalls(sy)
+      ok(calls.length === 1, '点「检查」只调一次 sync.run')
+      ok(calls[0][1] && calls[0][1].action === 'check', `入参是 {action:'check'}（实际 ${JSON.stringify(calls[0] && calls[0][1])}）`)
+      ok(calls[0][1].apply === undefined && calls[0][1].confirm === undefined,
+        '检查不带 apply / confirm（它没有写盘的路）')
+      const pre = all(tree, byClass('smem-syncp-report'))[0]
+      ok(!!pre, 'report 渲染成一块正文')
+      ok(!!pre && textOf(pre).indexOf('# 跨设备同步 · check（预演）') >= 0,
+        'report 原文出现在渲染树里（markdown 原样，不吞）')
+      ok(textOf(panel(tree)).indexOf('检查完了') >= 0, '给一句回执')
+      ok(textOf(panel(tree)).indexOf('上次：检查') >= 0,
+        '状态栏不再写「还没跑过」（报告在下面，两句话会互相打脸）')
+    }
+
+    // 32g 「推送」：第一次预演（apply:false）→ need_confirm 不是错误 → 「确认并推送」带 confirm+apply
+    {
+      const { rt, C, tree: t0, sy } = await mk({
+        queue: [
+          {
+            ok: false, action: 'push', applied: false, code: 'need_confirm',
+            report: '# 跨设备同步 · 推送报告 · 预演（dry-run）\n\n共 **2** 个文件可以处理。',
+            gate: { allow: false, reason: 'first_push', needConfirm: true, deviceId: '8f3a2c1e', deviceLabel: 'greycloud' },
+          },
+          { ok: true, action: 'push', applied: true, report: '# 跨设备同步 · 推送报告 · 已执行' },
+        ],
+      })
+      let tree = t0
+      click(btn(panel(tree), '推送')[0])
+      tree = await rt.settle(C, {})
+      let calls = runCalls(sy)
+      ok(calls.length === 1 && calls[0][1].action === 'push' && calls[0][1].apply === false,
+        `第一次推送是预演（apply:false）：${JSON.stringify(calls[0] && calls[0][1])}`)
+      ok(calls[0][1].confirm === undefined, '预演不带 confirm')
+      ok(!all(panel(tree), byClass('smem-err')).length, 'need_confirm 不画成错误（不做一条大红）')
+      ok(textOf(panel(tree)).indexOf('首次向这台设备推送') >= 0, '改成一句「首次向这台设备推送」')
+      ok(textOf(panel(tree)).indexOf('greycloud') >= 0, '并说清是哪台设备（deviceLabel 上屏）')
+      ok(!btn(panel(tree), '执行推送')[0], '走门这条路时不给「执行推送」（两条路不许并存）')
+      ok(!!all(tree, byClass('smem-syncp-report'))[0], '预演报告照旧摊开')
+      const yes = btn(panel(tree), '确认并推送')[0]
+      ok(!!yes, '出现「确认并推送」按钮')
+      click(yes)
+      tree = await rt.settle(C, {})
+      calls = runCalls(sy)
+      ok(calls.length === 2, '点「确认并推送」→ 第二次调用')
+      ok(calls[1][1] && calls[1][1].action === 'push' && calls[1][1].apply === true && calls[1][1].confirm === true,
+        `第二次带 confirm:true, apply:true（实际 ${JSON.stringify(calls[1] && calls[1][1])}）`)
+      ok(!all(tree, byClass('smem-syncp-gate')).length, '成功之后那道门收起来')
+      ok(textOf(panel(tree)).indexOf('推送执行完了') >= 0, '给一句执行回执')
+      ok(textOf(all(tree, byClass('smem-syncp-report'))[0] || {}).indexOf('已执行') >= 0,
+        '报告换成执行后的那一份')
+    }
+
+    // 32h 门的第二种形状：只有 `ok:false, code:'need_confirm'`（没有 gate 字段）
+    {
+      const { rt, C, tree: t0, sy } = await mk({
+        queue: [{ ok: false, action: 'push', applied: false, code: 'need_confirm', report: '' }],
+      })
+      let tree = t0
+      click(btn(panel(tree), '推送')[0])
+      tree = await rt.settle(C, {})
+      ok(!!btn(panel(tree), '确认并推送')[0], 'ok:false + code=need_confirm（没有 gate 字段）也认')
+      ok(textOf(panel(tree)).indexOf('一台还没登记过的设备') >= 0,
+        '没有 deviceLabel 时给一句「一台还没登记过的设备」（不编一个 id）')
+      ok(!all(panel(tree), byClass('smem-err')).length, '仍然不是错误态')
+      ok(runCalls(sy).length === 1, '没有替人自动重试（门必须由人点开）')
+    }
+
+    // 32i 「拉取」：预演 → 执行拉取 → 模态 → apply:true
+    {
+      const { rt, C, tree: t0, sy } = await mk()
+      let tree = t0
+      click(btn(panel(tree), '拉取')[0])
+      tree = await rt.settle(C, {})
+      let calls = runCalls(sy)
+      ok(calls.length === 1 && calls[0][1].action === 'pull' && calls[0][1].apply === false,
+        '「拉取」第一次是预演')
+      ok(!!btn(panel(tree), '执行拉取')[0], '预演之后按钮变成「执行拉取」')
+      ok(textOf(panel(tree)).indexOf('预演完成') >= 0, '状态栏写「预演完成」')
+      click(btn(panel(tree), '执行拉取')[0])
+      tree = await rt.settle(C, {})
+      ok(!!modalOf(tree), '执行前先弹二次确认模态')
+      ok(!runCalls(sy).some((c) => c[1] && c[1].apply === true), '点「执行拉取」那一刻还没写盘')
+      ok(modalTitleOf(tree).indexOf('用远端那一版覆盖本地？') >= 0,
+        `模态问的是「覆盖本地」（实际「${modalTitleOf(tree)}」）`)
+      ok(textOf(modalOf(tree)).indexOf('改不回来') >= 0, '正文说清盖掉之后改不回来')
+      click(btn(modalOf(tree), '确认并执行')[0])
+      tree = await rt.settle(C, {})
+      calls = runCalls(sy)
+      ok(calls.length === 2 && calls[1][1].apply === true && calls[1][1].action === 'pull',
+        '确认之后第二次才是 apply:true')
+      ok(calls[1][1].confirm === undefined, '拉取不需要 confirm（那道门只属于首次推送）')
+      ok(!modalOf(tree), '确认后模态关掉')
+      ok(textOf(panel(tree)).indexOf('拉取执行完了') >= 0, '给一句执行回执')
+    }
+
+    // 32j 「推送」的常规路径：门放行过 → 预演 → 模态 → apply:true（不带 confirm）
+    {
+      const { rt, C, tree: t0, sy } = await mk()
+      let tree = t0
+      click(btn(panel(tree), '推送')[0])
+      tree = await rt.settle(C, {})
+      click(btn(panel(tree), '执行推送')[0])
+      tree = await rt.settle(C, {})
+      ok(!!modalOf(tree), '推送的第二次点击也要过模态')
+      ok(modalTitleOf(tree).indexOf('把本地这一版推到远端？') >= 0, '模态问的是「推到远端」')
+      click(btn(modalOf(tree), '确认并执行')[0])
+      tree = await rt.settle(C, {})
+      const calls = runCalls(sy)
+      ok(calls.length === 2 && calls[1][1].apply === true && calls[1][1].confirm === undefined,
+        `门放行过的推送不带 confirm（那是门自己的判据），实际 ${JSON.stringify(calls[1] && calls[1][1])}`)
+    }
+
+    // 32k 失败回执：code + error 落在卡里；没有 report 就不画空 <pre>
+    {
+      const { rt, C, tree: t0 } = await mk({
+        queue: [{
+          ok: false, action: 'check', applied: false, report: '',
+          code: 'no_host', error: '错误：no_host — 还没配置远端主机。',
+        }],
+      })
+      let tree = t0
+      click(btn(panel(tree), '检查')[0])
+      tree = await rt.settle(C, {})
+      const text = textOf(panel(tree))
+      ok(text.indexOf('no_host') >= 0, '失败回执的 code 出现在卡里（不被吞）')
+      ok(text.indexOf('还没配置远端主机') >= 0, '宿主给的 error 也带出来了')
+      ok(!!all(panel(tree), byClass('smem-err')).length, '失败用错误样式画（不是灰字）')
+      ok(!all(tree, byClass('smem-syncp-report')).length, '没有 report 时不画一个空的 <pre>')
+    }
+
+    // 32l 进行中：三个按钮禁用 + 一句进度文案（check 要跑几条 ssh）
+    {
+      const { rt, C, tree: t0 } = await mk({ pending: true })
+      let tree = t0
+      click(btn(panel(tree), '检查')[0])
+      tree = await rt.settle(C, {})
+      ok(textOf(panel(tree)).indexOf('检查中') >= 0, '进行中给一句进度文案')
+      for (const label of ['检查', '拉取', '推送']) {
+        ok(btn(panel(tree), label)[0].props.disabled === true, `进行中「${label}」禁用`)
+      }
+      ok(btn(panel(tree), '看看有哪些设备')[0].props.disabled === true,
+        '进行中设备候选按钮也禁用（单飞，不叠两条 ssh）')
+    }
+
+    // 32m 旧宿主没有 sync 面：卡还画、动作全禁用并在 title 里点名缺哪个接口
+    {
+      const rt = makeReact()
+      const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+      const cf = makeConflictRemote({ items: CONFLICT_ITEMS, records: CONFLICT_BODIES })
+      const { comp: C } = await loadClient(rt, { memory: mem, conflict: cf })
+      let tree = await rt.settle(C, {})
+      tree = await tabTo(rt, C, tree, '外部访问')
+      const card = panel(tree)
+      ok(!!card, '没有 sync 面时卡还画（配置那半边跟同步面无关）')
+      ok(!!card && !!hostInput(tree), '输入框照旧可用（配置可以先前置）')
+      for (const label of ['检查', '拉取', '推送']) {
+        const b = btn(card, label)[0]
+        ok(!!b && b.props.disabled === true, `缺 sync 面：${label} 禁用（不是点了没反应）`)
+        ok(!!b && String(b.props.title || '').indexOf('跨设备同步接口') >= 0,
+          `${label} 的 title 点名缺哪个接口`)
+      }
+      ok(!!btn(card, '看看有哪些设备')[0].props.disabled, '设备候选同样禁用')
     }
   }
 
