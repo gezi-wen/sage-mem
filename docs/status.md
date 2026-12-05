@@ -107,6 +107,20 @@
 
     **同一轮查出的同族问题（已修）**：改完哨兵后的第一次全量里 `access-test` 红了，形态是「0 passed, 0 failed, ENOENT」。查下去不是产品回归，而是同一个病因 —— **量具对毫秒级时间的假设在负载下不成立**：`test/access-test.mjs` 原来 `await sleep(40)` 就断言 `access.json` 已落盘（注释写着「首次 flush 是 setTimeout 0」），而紧接着那行 `statSync(LEDGER)` 没有存在性守卫，文件真没出现时整份套件炸成 ENOENT，前面三条 FAIL 全被一坨 stack 淹掉。单跑连绿六次、全量里偶发 —— 「133 个套件连续 spawn」的负载正好能把 40 ms 顶破。改法两处：① 把「猜 40 ms」换成「等到出现，上限 500 ms」（上限刻意留窄：真退化成几百毫秒才落盘照样红）；② 把 `ledgerAppeared` 写进断言用 `&&` 短路，失败永远是一条 FAIL 而非崩溃。改完连跑三次 100/0。
 
+13. **面板「类型筛选」疑似漏筛：一个 `project` 条目在「反馈」「用户」筛选下都出现，且恒排第一（2026-12-06 用户截图，**未复现**）**
+
+    已排除的部分（都查过，不是这里）：
+
+    - **数据侧干净**：只读探针实读 `E:\shengdian\memory` 得 114 条，类型分布 `feedback 3 / project 63 / reference 45 / user 3` —— 与截图的「用户 3 / 反馈 3 / 项目 63 / 参考 45」逐项吻合；`project_sage-mem-history.md` 的 `type` 就是 `"project"`，无重名文件。
+    - **前端判据没变过**：`client/70-memory-panel.js` 的 `typeFilter.indexOf(it.type || "reference") < 0` 从 `v2.27.1` 到 `3.1.1` 一字不差。
+    - **显示与筛选同源**：卡片标签 `TYPE_META[item.type]`（`50-shared-ui.js:296`）和筛选用的是同一个 `item.type`，所以「显示项目、筛出反馈」在代码上不可能同时成立。
+    - **没有置顶/排序**：`FilesView` 用 `filtered.map()` 直接渲染（`72-files-view.js:33`），`items` 由 `setItems(unwrap(remote.listFiles()))` 原样装入（`70-memory-panel.js:222`），全链路无 `sort` / `unshift` / pin。
+
+    所以差异只能在**运行时状态**（`typeFilter` 里可能不止一个值，或面板拿到的不是这份数据）。**要继续必须有两个外部输入**：① 这个面板是桌面版还是网页端（当前 desktop 装 `2.33.4`、web 装 `3.1.0`）；② 把筛选条件**逐个清掉**再观察它是否仍在第一行 —— 若「无任何筛选」时它照样第一行，问题在列表顺序而不在筛选，这条要换方向查。
+
+    **附带缺口（这个比 bug 本身更值得记）**：`client-render-test` 的 `files-list` 屏**只测常态，没有任何「筛选后」的用例**。所以「筛选漏项」这一类在测试里是隐形的 —— 修 bug 时应当同时补一组「点类型 chip → 断言列表只剩该类」的渲染断言。
+
+
 
 ## 六、文档面（2026-12-04 本轮核对）
 
