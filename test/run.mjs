@@ -113,6 +113,14 @@ const SUITES = [
   'sync-check-test.mjs',
   // 2.28.0 跨设备拉取 —— 计划（纯）→ 远端正文（IO）→ 搬入/覆盖/留两份/基线（wiring）。
   'sync-pull-test.mjs',
+  // 3.0.0 推送的前置件 —— ssh 的 stdin 通道：字节往返 / 早退 EPIPE 存活 / 超时 / stdout 封顶。
+  'remote-input-test.mjs',
+  // 3.0.0 推送 —— 写入门（纯：五种结论）→ 上行线格式（纯：逐字节）→ 上行与基线（wiring）。
+  'sync-gate-test.mjs',
+  'sync-upload-test.mjs',
+  'sync-push-test.mjs',
+  // 设备身份（instance.json：幂等建 / 坏文件不覆盖 / 远端探门抛错不降级）与推送信任基线（push-baseline.json：归一 / 幂等 / 稳定排序）。
+  'sync-instance-test.mjs',
   // 2026-12-05：行尾漂移守卫 —— `git status` 会因为 stat 缓存 / autocrlf 把「磁盘 CRLF、blob LF」
   // 显示成干净，而 `npm pack` 打的是磁盘字节，于是本机打的 tgz 与 tag 里那份不同（2.33.0 实测
   // 785,660 B vs 785,415 B，唯一差异是 lib/memory/scan.js 的 775 个 CR）。判据是「文本文件的
