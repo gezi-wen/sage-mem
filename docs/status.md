@@ -21,9 +21,14 @@
 - **2.28.0（2026-12-03）** —— 跨设备拉取；设计 `docs/2.28.0-plan.md`，取舍 D63，工具 `memory_sync_pull`
 - **2.29.0 → 2.33.0 六版全在 2026-12-04 一天内发完**（06:00 UTC 到 12:56 UTC）：界面重做 → 清账 → 判据收口 → 降耦合 + 接入片段 → 视觉收敛 → 交互一致。**这六版没有一版动记忆格式、工具行为或 MCP 协议面**，其中 2.30.0 / 2.31.0 只改了 `listFiles` 的可选字段与 `instructions` 文本
 
-## 二、装机状态（2026-12-05：3.0.0 已发布，**两端都没重装**）
+## 二、装机状态（2026-12-05：web 已装 3.0.0，desktop 待装）
 
-> 下表是 2026-12-04 的核对结果，作为历史保留。2026-12-05 只做了「发 3.0.0」这一件事，没有重装 web / desktop —— **要跑 3.0.0 得两端各装一次，桌面版还要重启主进程**（注入表在启动时钉死，刷新页面不算）。装完把这张表改成新的事实。
+| profile | 版本 | 说明 |
+|---|---|---|
+| web | **3.0.0** | 2026-12-05 17:3x 装（`pnpm install` 在 `profiles/web`）。**没有实例在跑**，所以是「装了、下次启动才加载」。核对方式：`node_modules/sage-mem/package.json` 的 version、`node -e import` 能加载、`dsh --profile web --dump-config` 里 sage-mem 在场、`lib/client.js` 是 3.0.0 的产物（731,564 B） |
+| desktop | **未动** | 等维护者自己装。装完要**重启主进程**（注入表在启动时钉死，刷新页面不算）；版本号以他那边的 `node_modules/sage-mem/package.json` 为准，别照这张表抄 |
+
+> 换版时顺手改了两处、都留了备份：`profiles/web/package.json`（`sage-mem: 3.0.0`）与 `pnpm-workspace.yaml`（豁免表末尾加 `|| 3.0.0`，不加会被发布年龄门槛挡回 `ERR_PNPM_NO_MATURE_MATCHING_VERSION`）。备份后缀 `-before-sagemem-3.0.0`。
 
 | profile | 版本 | 说明 |
 |---|---|---|
