@@ -107,18 +107,23 @@
 
     **同一轮查出的同族问题（已修）**：改完哨兵后的第一次全量里 `access-test` 红了，形态是「0 passed, 0 failed, ENOENT」。查下去不是产品回归，而是同一个病因 —— **量具对毫秒级时间的假设在负载下不成立**：`test/access-test.mjs` 原来 `await sleep(40)` 就断言 `access.json` 已落盘（注释写着「首次 flush 是 setTimeout 0」），而紧接着那行 `statSync(LEDGER)` 没有存在性守卫，文件真没出现时整份套件炸成 ENOENT，前面三条 FAIL 全被一坨 stack 淹掉。单跑连绿六次、全量里偶发 —— 「133 个套件连续 spawn」的负载正好能把 40 ms 顶破。改法两处：① 把「猜 40 ms」换成「等到出现，上限 500 ms」（上限刻意留窄：真退化成几百毫秒才落盘照样红）；② 把 `ledgerAppeared` 写进断言用 `&&` 短路，失败永远是一条 FAIL 而非崩溃。改完连跑三次 100/0。
 
-13. **面板「类型筛选」疑似漏筛：一个 `project` 条目在「反馈」「用户」筛选下都出现，且恒排第一（2026-12-06 用户截图，**未复现**）**
+13. **面板「类型筛选」下残留卡片 —— 真因是 React `key` 不唯一（2026-12-06 当天定位并修复）**
 
-    已排除的部分（都查过，不是这里）：
+    **现象**：某条记忆在「类型筛选」下明明被筛掉，却挂在列表最上面；点「清除全部」/ 切标签几次之后会变成好几张同样的卡（用户截图里同一个 `project_sage-mem-history.md` 出现了三次）。
 
-    - **数据侧干净**：只读探针实读 `E:\shengdian\memory` 得 114 条，类型分布 `feedback 3 / project 63 / reference 45 / user 3` —— 与截图的「用户 3 / 反馈 3 / 项目 63 / 参考 45」逐项吻合；`project_sage-mem-history.md` 的 `type` 就是 `"project"`，无重名文件。
-    - **前端判据没变过**：`client/70-memory-panel.js` 的 `typeFilter.indexOf(it.type || "reference") < 0` 从 `v2.27.1` 到 `3.1.1` 一字不差。
-    - **显示与筛选同源**：卡片标签 `TYPE_META[item.type]`（`50-shared-ui.js:296`）和筛选用的是同一个 `item.type`，所以「显示项目、筛出反馈」在代码上不可能同时成立。
-    - **没有置顶/排序**：`FilesView` 用 `filtered.map()` 直接渲染（`72-files-view.js:33`），`items` 由 `setItems(unwrap(remote.listFiles()))` 原样装入（`70-memory-panel.js:222`），全链路无 `sort` / `unshift` / pin。
+    **排除过程（三处都正确，这就是它难查的原因）**：
 
-    所以差异只能在**运行时状态**（`typeFilter` 里可能不止一个值，或面板拿到的不是这份数据）。**要继续必须有两个外部输入**：① 这个面板是桌面版还是网页端（当前 desktop 装 `2.33.4`、web 装 `3.1.0`）；② 把筛选条件**逐个清掉**再观察它是否仍在第一行 —— 若「无任何筛选」时它照样第一行，问题在列表顺序而不在筛选，这条要换方向查。
+    - **数据干净**：`listMemoryFiles` 实读 114 条、`type: "project"`、无重名；连调六次不累积（每次都是 114 条、零重复）。
+    - **筛选判据正确**：用真实数据重演 `filtered` 计算 —— 无筛选 286 条里确有 3 条 `sage-mem-history`；而「用户」4 条、「反馈」35 条、「用户+反馈」39 条，**这三种筛选下它一条都没有**。
+    - **渲染路径正确**：`FilesView` 只渲染 `filtered`，全链路无 `sort` / `unshift` / pin；`listArchivedMemory` 给的 type 也是真值（活动 `project`、两份归档分别是 `reference` 与 `project`）。
 
-    **附带缺口（这个比 bug 本身更值得记）**：`client-render-test` 的 `files-list` 屏**只测常态，没有任何「筛选后」的用例**。所以「筛选漏项」这一类在测试里是隐形的 —— 修 bug 时应当同时补一组「点类型 chip → 断言列表只剩该类」的渲染断言。
+    **真因**：`FilesView` 的 `key: it.file`。`it.file` 只是 **basename**，而**活动项与归档项会撞** —— 库里实际就存在这种数据（`memory/project_sage-mem-history.md` 与 `memory/archive/project_sage-mem-history.md`）。同一列表出现两个相同 key 之后 React 的 diff 错位：切换筛选时该移除的节点残留，每切一次多一张。
+
+    **修法**：key 加来源前缀（活动 `act:`、归档 `arch:`），`Card` 与 `ArchivedCard` 两处。
+
+    **回归**：新套件 `file-list-key-test.mjs`（11 条）。把真实分片（05/55/50/72）拼进 vm，包一层 `h` 抓 `props.key`，断言「活动+归档同名时两张卡的 key 不同 / 前缀可辨 / 整个混合列表全局唯一」，并带**反向对照**（同一组夹具退回裸 `it.file` 必定撞，证明这组数据真能命中那个 bug）。
+
+    **仍然缺的**：`files-list` 屏没有任何「筛选后」的渲染用例 —— 这类 bug 的入口在筛选状态，而测试只覆盖常态。要补得给 `client-render-test` 加一屏带 `typeFilter` 的夹具，代价是 21 屏快照可能要重出，留作下一次界面改动的顺手项。
 
 
 

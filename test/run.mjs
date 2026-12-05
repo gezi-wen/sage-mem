@@ -200,6 +200,10 @@ const SUITES = [
   // 2.1.21：外部审查 Q16 —— 文件列表展开按钮引用未定义的 setExpanded
   // （真源组件渲染 + 直接调 Card.props.onToggle + 定点 no-undef 接线守卫）。
   'review-211-q16-test.mjs',
+  // 2026-12-06：文件列表的卡片 key 必须唯一 —— 活动项与归档项的 `file` 都是 basename，
+  // 同名时会撞出同一个 React key，于是切换筛选后「已经被筛掉的卡片」残留在屏幕上、
+  // 每切一次多留一张。数据、筛选判据、渲染路径三处都正确，只有 key 不唯一。
+  'file-list-key-test.mjs',
   // 2.1.22（issue #10）：宿主没真正重启时 typert manifest 仍是升级前那份（按包名缓存、进程内
   // 不失效），新客户端第三参会先被网关挡掉。盯降级 helper 的识别 / 重试 / create 探针安全边界，
   // 以及面板四个写入口的接线与双语提示。
