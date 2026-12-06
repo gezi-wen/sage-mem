@@ -23,8 +23,8 @@ function ok(cond, name, extra) {
 function group(t) { console.log('== ' + t + ' ==') }
 
 /** 与 `lib/tools/sync-tool.js` 的两个分支一字不差（改文案请两边一起改）。 */
-const NO_HOST = '错误：no_host — 还没配置远端主机。在「外部访问 → 跨设备」里填 SSH 别名，或这次直接传 host 参数。'
-const NO_REMOTE_PATH = '错误：no_remote_path — 还没配置远端记忆目录。在设置里填，或这次直接传 remotePath 参数。'
+const NO_HOST = '还没配置远端主机 —— 填一个 SSH 别名，或调用时直接传 host 参数。'
+const NO_REMOTE_PATH = '还没配置远端记忆目录 —— 填一个远端路径，或调用时直接传 remotePath 参数。'
 
 /**
  * 一份「真 Tailscale」形状的样本：两个在线 peer、一个离线 peer，外加本机 Self。

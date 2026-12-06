@@ -5425,7 +5425,7 @@ async function main() {
       const { rt, C, tree: t0 } = await mk({
         queue: [{
           ok: false, action: 'check', applied: false, report: '',
-          code: 'no_host', error: '错误：no_host — 还没配置远端主机。',
+          code: 'no_host', error: '还没配置远端主机 —— 填一个 SSH 别名，或调用时直接传 host 参数。',
         }],
       })
       let tree = t0
