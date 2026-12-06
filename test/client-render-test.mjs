@@ -5473,6 +5473,84 @@ async function main() {
     }
   }
 
+  // ── 33. 活动与归档同名时，切换筛选不残留卡片（2026-12-06 key 修复的行为侧）────
+  group('33. 3.1.2 活动与归档同名：筛选后卡片数量与来源必须准确')
+  {
+    /**
+     * 背景：卡片 `key` 曾经直接用 `it.file`（basename），而**活动项与归档项会撞名**
+     * —— 用户的库里实际就有这种数据（同一个文件名在 memory/ 与 memory/archive/ 各一份，
+     * 活动那份 type=project、归档那份 type=reference）。同 key 之后 React 的 diff 错位，
+     * 切换筛选时该移除的卡片残留在屏幕上，每切一次多一张。
+     *
+     * ⚠️ **这一组抓不到 key 冲突** —— 实测过，别指望它：
+     *   把 `client/72-files-view.js` 的 key 改回裸 `it.file`、**重建产物**、再跑本组，
+     *   7 条断言**仍然全绿**。原因是这套假 React 的 `settle()` 每次都完整重渲染，
+     *   不模拟真实 React 的「key 冲突 → 复用错位 → 节点残留」。
+     *   同理，渲染后的树里也拿不到列表层的 key：`smem-card` 是 Card 组件内部的 div，
+     *   它自己的 key 是 Card 给的，不是 `filtered.map` 那一层。
+     *
+     * **key 唯一性由 `file-list-key-test` 守**（它在 `h()` 创建时拦截 props.key，
+     * 直接对两张同名卡比较）。
+     *
+     * 那这一组守什么：**filtered 算出来的结果**。数量对不对、归档那份会不会被错误地
+     * 带进活动视图、来回切之后会不会累积。将来 `statusItems` / `filtered` 的判据
+     * 改坏（比如组间 AND 写成 OR），这一组会红。
+     *
+     * 第 1 组测过「类型 × 状态」的 AND 组合，但它的夹具里没有同名项，覆盖不到这条。
+     */
+    const SHARED_ACT = [
+      { file: 'project_shared.md', type: 'project', description: '活动的同名项', size: 100, tags: ['项目'], revision: 'a'.repeat(64) },
+      { file: 'feedback_z.md', type: 'feedback', description: '另一条活动', size: 100, tags: [], revision: 'b'.repeat(64) },
+    ]
+    const SHARED_ARC = [
+      { file: 'project_shared.md', type: 'reference', description: '归档的同名项', size: 100, tags: [], archivedAt: '2026-11-15 10:00', archivedReason: '整理', revision: 'c'.repeat(64) },
+    ]
+
+    const rt = makeReact()
+    const mem = makeMemoryRemote(SHARED_ACT, SHARED_ARC, {})
+    const { comp: C } = await loadClient(rt, { memory: mem })
+    const props = {}
+    let tree = await rt.settle(C, props)
+
+    const chipIn = (t, text) => all(all(t, byClass('smem-filters'))[0], (n) => n.type === 'button' && String(n.props.className).indexOf('smem-chip') >= 0 && textOf(n) === text)[0]
+    const cards = () => all(tree, byClass('smem-card'))
+    const archCards = () => all(tree, byClass('smem-card--archived'))
+
+    ok(cards().length === 3, `全部状态：3 张卡（同名的两张都在；实际 ${cards().length}）`)
+    ok(archCards().length === 1, '其中 1 张是归档卡')
+
+    click(chipIn(tree, '活动中2'))
+    tree = await rt.settle(C, props)
+    ok(cards().length === 2 && archCards().length === 0,
+      `切到活动中：2 张、无归档卡（实际 ${cards().length} / ${archCards().length}）`)
+
+    click(chipIn(tree, '已归档1'))
+    tree = await rt.settle(C, props)
+    ok(cards().length === 1 && archCards().length === 1,
+      `切到已归档：1 张归档卡（实际 ${cards().length} / ${archCards().length}）`)
+
+    // 来回切三轮：key 不唯一时这里会越切越多（每切一次残留一张）
+    for (let i = 0; i < 3; i++) {
+      click(chipIn(tree, '全部3'))
+      tree = await rt.settle(C, props)
+      click(chipIn(tree, '活动中2'))
+      tree = await rt.settle(C, props)
+    }
+    ok(cards().length === 2 && archCards().length === 0,
+      `来回切三轮之后仍是 2 张（不累积；实际 ${cards().length}）`)
+
+    click(chipIn(tree, '全部3'))
+    tree = await rt.settle(C, props)
+    ok(cards().length === 3 && archCards().length === 1,
+      `回到全部：3 张 / 1 张归档（实际 ${cards().length} / ${archCards().length}）`)
+
+    // 换个筛选维度（类型）确认同名那对的归档份不会被带回来
+    click(chipIn(tree, '反馈1'))
+    tree = await rt.settle(C, props)
+    ok(cards().length === 1 && archCards().length === 0,
+      `按类型筛「反馈」：只剩 1 张活动卡（实际 ${cards().length}）`)
+  }
+
   console.log(`\n结果：${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }
