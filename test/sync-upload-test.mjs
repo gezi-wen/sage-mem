@@ -135,9 +135,9 @@ group('4. 名字是数据，不是代码')
 // ── 5. 远端脚本原文 ────────────────────────────────────────────────
 group('5. buildUploadScript：结构断言')
 {
-  const s = buildUploadScript({ remotePath: '~/shengdian/memory', stateDir: '~/shengdian/.sage-mem' })
-  ok(s.includes(`MEM="$HOME"'/shengdian/memory'`), '~ 在引号外求值（单引号里的 ~ 不展开）')
-  ok(s.includes(`SD="$HOME"'/shengdian/.sage-mem'`), '状态根同样处理')
+  const s = buildUploadScript({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem' })
+  ok(s.includes(`MEM="$HOME"'/sage-mem/memory'`), '~ 在引号外求值（单引号里的 ~ 不展开）')
+  ok(s.includes(`SD="$HOME"'/sage-mem/.sage-mem'`), '状态根同样处理')
   ok(s.includes('INC="$SD/incoming"'), '暂存区在状态根下（不碰记忆目录）')
   ok(s.includes('trap '), '有 EXIT trap：断线也要清暂存区')
   ok(s.includes('sha256sum'), '用 sha256sum 校验（与拉取同一个依赖，不新增）')
@@ -173,8 +173,8 @@ group('5. buildUploadScript：结构断言')
 
 group('5b. buildUploadCommand：脚本走 argv、正文走 stdin')
 {
-  const cmd = buildUploadCommand({ remotePath: '~/shengdian/memory', stateDir: '~/shengdian/.sage-mem' })
-  const script = buildUploadScript({ remotePath: '~/shengdian/memory', stateDir: '~/shengdian/.sage-mem' })
+  const cmd = buildUploadCommand({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem' })
+  const script = buildUploadScript({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem' })
 
   ok(cmd.startsWith("sh -c '"), '命令形状是 `sh -c <单引号脚本>`', cmd.slice(0, 12))
   ok(cmd.endsWith("'"), '以一个未转义的收尾单引号结束')

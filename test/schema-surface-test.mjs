@@ -236,7 +236,7 @@ console.log('== 3.1.0 · sync/devices / sync/run ==')
   ok(argsSchema.safeParse({ action: 'nope' }).success === false,
     '【反向对照】action:"nope" 不合参数 schema（z.enum(PANEL_ACTIONS) 真的在拦）')
   ok(argsSchema.safeParse({ action: 'check' }).success === true, 'action:"check" 合参数 schema')
-  ok(argsSchema.safeParse({ action: 'push', host: 'greycloud', remotePath: '~/mem', apply: true, confirm: true }).success === true,
+  ok(argsSchema.safeParse({ action: 'push', host: 'my-server', remotePath: '~/mem', apply: true, confirm: true }).success === true,
     '四个可选键都给时也合参数 schema（host / remotePath / apply / confirm）')
 
   // 真打一次（不 stub、不走 deps）：`listDevices` 自己**不抛**，所以这里看到的是一个值。

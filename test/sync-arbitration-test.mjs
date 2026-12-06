@@ -38,7 +38,7 @@ function group(t) { console.log('== ' + t + ' ==') }
 const sha = (buf) => createHash('sha256').update(Buffer.isBuffer(buf) ? buf : Buffer.from(buf, 'utf8')).digest('hex')
 
 const NOW = Date.parse('2026-12-05T17:00:00.000Z')
-const HOST = 'greycloud'
+const HOST = 'my-server'
 const REMOTE_PATH = '/srv/sage/memory'
 
 const roots = []

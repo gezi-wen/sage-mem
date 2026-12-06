@@ -692,7 +692,7 @@ const SYNC_PREVIEW_BODIES = {
 const SYNC_PANEL_CHECK_REPORT = [
   '# 跨设备同步 · 检查报告 · 2026-12-05 22:40',
   '',
-  '- 远端：`greycloud` 的 `~/shengdian/memory`',
+  '- 远端：`my-server` 的 `~/sage-mem/memory`',
   '- 本地 27 个参与比对，远端 25 个',
   '- 差异 3 个：本地新 1 / 远端新 1 / 两侧都动过 1',
   '',
@@ -855,7 +855,7 @@ function makeSyncRemote(cfg) {
       ok: true,
       available: true,
       devices: [
-        { host: 'greycloud', dnsName: 'greycloud.tailnet.ts.net', ips: ['100.64.0.2'], os: 'linux', online: true },
+        { host: 'my-server', dnsName: 'my-server.tailnet.ts.net', ips: ['100.64.0.2'], os: 'linux', online: true },
         { host: 'laptop', dnsName: 'laptop.tailnet.ts.net', ips: ['100.64.0.3'], os: 'windows', online: false },
       ],
     },
@@ -872,7 +872,7 @@ function makeSyncRemote(cfg) {
       action: action,
       applied: apply,
       report: '# 跨设备同步 · ' + action + (apply ? '（已执行）' : '（预演）') + '\n\n'
-        + '- 远端：`greycloud` 的 `~/shengdian/memory`\n',
+        + '- 远端：`my-server` 的 `~/sage-mem/memory`\n',
     }
   }
   return {
@@ -1804,7 +1804,7 @@ async function emitPreview() {
     const rt = makeReact()
     const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
     mem.st.settings = DEFAULT_SETTINGS()
-    mem.st.settings.sync = { host: 'greycloud', remotePath: '~/shengdian/memory' }
+    mem.st.settings.sync = { host: 'my-server', remotePath: '~/sage-mem/memory' }
     const cf = makeConflictRemote({ items: SYNC_PREVIEW_ITEMS, records: SYNC_PREVIEW_BODIES })
     const sy = makeSyncRemote({
       queue: [{ ok: true, action: 'check', applied: false, report: SYNC_PANEL_CHECK_REPORT }],
@@ -5154,7 +5154,7 @@ async function main() {
     const inputWith = (tree, needle) => all(panel(tree) || {},
       (n) => n.type === 'input' && String(n.props.placeholder || '').indexOf(needle) >= 0)[0]
     const hostInput = (tree) => inputWith(tree, 'SSH')
-    const pathInput = (tree) => inputWith(tree, '~/shengdian/memory')
+    const pathInput = (tree) => inputWith(tree, '~/sage-mem/memory')
     const runCalls = (sy) => sy.st.calls.filter((c) => c[0] === 'run')
     const mk = async (cfg) => {
       const c = cfg || {}
@@ -5191,7 +5191,7 @@ async function main() {
       }
       ok(!!btn(card, '看看有哪些设备')[0], '主机那一行有「看看有哪些设备」')
       ok(!!hostInput(tree) && !!pathInput(tree), '两个输入框都在（主机 / 远端记忆目录）')
-      ok(String(pathInput(tree).props.placeholder).indexOf('~/shengdian/memory') >= 0,
+      ok(String(pathInput(tree).props.placeholder).indexOf('~/sage-mem/memory') >= 0,
         '远端目录的占位符给了一个例子')
       const order = []
       walk(tree, (n) => {
@@ -5217,7 +5217,7 @@ async function main() {
       ok(sy.st.calls.filter((c) => c[0] === 'devices').length === 1, '点按钮才调一次 sync.devices()')
       const chips = all(tree, byClass('smem-syncp-dev'))
       ok(chips.length === 2, `两条候选排成一列（实际 ${chips.length}）`)
-      ok(!!chips[0] && textOf(chips[0]).indexOf('greycloud') >= 0 && textOf(chips[0]).indexOf('linux') >= 0,
+      ok(!!chips[0] && textOf(chips[0]).indexOf('my-server') >= 0 && textOf(chips[0]).indexOf('linux') >= 0,
         'chip 上有 host 与 os')
       ok(!!chips[0] && textOf(chips[0]).indexOf('在线') >= 0, '在线那台写成「在线」')
       ok(!!chips[1] && textOf(chips[1]).indexOf('离线') >= 0, '离线那台写成「离线」（在线 / 离线是一对，不是错误）')
@@ -5226,12 +5226,12 @@ async function main() {
       const before = mem.st.calls.filter((c) => c[0] === 'setSettings').length
       click(chips[0])
       tree = await rt.settle(C, {})
-      ok(hostInput(tree).props.value === 'greycloud',
+      ok(hostInput(tree).props.value === 'my-server',
         `点一个候选就填进输入框（实际「${hostInput(tree).props.value}」）`)
       const sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
       ok(sets.length === before + 1, '点候选也存一次（不然「检查」会拿旧别名去跑）')
       const patch = sets[sets.length - 1][1]
-      ok(!!patch && JSON.stringify(patch) === '{"sync":{"host":"greycloud"}}',
+      ok(!!patch && JSON.stringify(patch) === '{"sync":{"host":"my-server"}}',
         `补丁里只有 sync.host（实际 ${JSON.stringify(patch)}）`)
     }
 
@@ -5264,25 +5264,25 @@ async function main() {
       const { rt, C, tree: t0, mem } = await mk()
       let tree = t0
       ok(hostInput(tree).props.value === '', '初始主机为空（没配过）')
-      typeInto(hostInput(tree), '  greycloud  ')
+      typeInto(hostInput(tree), '  my-server  ')
       tree = await rt.settle(C, {})
       hostInput(tree).props.onBlur()
       tree = await rt.settle(C, {})
       let sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
       ok(sets.length === 1, '主机失焦 → 存一次')
-      ok(!!sets[0] && JSON.stringify(sets[0][1]) === '{"sync":{"host":"greycloud"}}',
+      ok(!!sets[0] && JSON.stringify(sets[0][1]) === '{"sync":{"host":"my-server"}}',
         `补丁里只有 sync.host（去空白），实际 ${JSON.stringify(sets[0] && sets[0][1])}`)
       hostInput(tree).props.onBlur()
       tree = await rt.settle(C, {})
       ok(mem.st.calls.filter((c) => c[0] === 'setSettings').length === 1,
         '值没变就不再发请求（点进点出不白刷一次提示）')
-      typeInto(pathInput(tree), '~/shengdian/memory')
+      typeInto(pathInput(tree), '~/sage-mem/memory')
       tree = await rt.settle(C, {})
       pathInput(tree).props.onBlur()
       tree = await rt.settle(C, {})
       sets = mem.st.calls.filter((c) => c[0] === 'setSettings')
       ok(sets.length === 2, '远端目录失焦 → 再存一次')
-      ok(!!sets[1] && JSON.stringify(sets[1][1]) === '{"sync":{"remotePath":"~/shengdian/memory"}}',
+      ok(!!sets[1] && JSON.stringify(sets[1][1]) === '{"sync":{"remotePath":"~/sage-mem/memory"}}',
         `补丁里只有 sync.remotePath，实际 ${JSON.stringify(sets[1] && sets[1][1])}`)
       ok(textOf(panel(tree)).indexOf('已保存') >= 0, '给一句「已保存」')
     }
@@ -5329,7 +5329,7 @@ async function main() {
           {
             ok: false, action: 'push', applied: false, code: 'need_confirm',
             report: '# 跨设备同步 · 推送报告 · 预演（dry-run）\n\n共 **2** 个文件可以处理。',
-            gate: { allow: false, reason: 'first_push', needConfirm: true, deviceId: '8f3a2c1e', deviceLabel: 'greycloud' },
+            gate: { allow: false, reason: 'first_push', needConfirm: true, deviceId: '8f3a2c1e', deviceLabel: 'my-server' },
           },
           { ok: true, action: 'push', applied: true, report: '# 跨设备同步 · 推送报告 · 已执行' },
         ],
@@ -5343,7 +5343,7 @@ async function main() {
       ok(calls[0][1].confirm === undefined, '预演不带 confirm')
       ok(!all(panel(tree), byClass('smem-err')).length, 'need_confirm 不画成错误（不做一条大红）')
       ok(textOf(panel(tree)).indexOf('首次向这台设备推送') >= 0, '改成一句「首次向这台设备推送」')
-      ok(textOf(panel(tree)).indexOf('greycloud') >= 0, '并说清是哪台设备（deviceLabel 上屏）')
+      ok(textOf(panel(tree)).indexOf('my-server') >= 0, '并说清是哪台设备（deviceLabel 上屏）')
       ok(!btn(panel(tree), '执行推送')[0], '走门这条路时不给「执行推送」（两条路不许并存）')
       ok(!!all(tree, byClass('smem-syncp-report'))[0], '预演报告照旧摊开')
       const yes = btn(panel(tree), '确认并推送')[0]

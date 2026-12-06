@@ -77,7 +77,7 @@ function firstRemoteOf(base) {
 const GOOD_JSON = JSON.stringify({
   instanceVersion: INSTANCE_VERSION,
   deviceId: '8f3a2c1e',
-  deviceLabel: 'greycloud',
+  deviceLabel: 'my-server',
   createdAt: '2026-12-05T13:20:00.000Z',
 })
 
@@ -146,7 +146,7 @@ group('A2. readLocalInstance：读不出来就说读不出来')
   const inst = good.instance ?? {}
   ok(good.ok === true, '合格文件 → ok:true')
   ok(inst.deviceId === '8f3a2c1e', 'deviceId 读得回来', String(inst.deviceId))
-  ok(inst.deviceLabel === 'greycloud', 'deviceLabel 读得回来', String(inst.deviceLabel))
+  ok(inst.deviceLabel === 'my-server', 'deviceLabel 读得回来', String(inst.deviceLabel))
   ok(inst.instanceVersion === INSTANCE_VERSION, 'instanceVersion 读得回来', String(inst.instanceVersion))
   ok(inst.createdAt === '2026-12-05T13:20:00.000Z', 'createdAt 原样读回', String(inst.createdAt))
   ok(!('error' in good), '成功时没有 error 字段残留')
@@ -270,7 +270,7 @@ group('A6. readRemoteInstance：主机名与命令在两处被守住')
   let out = null
   let probeErr = null
   try {
-    out = await readRemoteInstance({ host: '  greycloud  ', remotePath: '~/mem', run })
+    out = await readRemoteInstance({ host: '  my-server  ', remotePath: '~/mem', run })
   } catch (err) {
     probeErr = err
   }
@@ -278,13 +278,13 @@ group('A6. readRemoteInstance：主机名与命令在两处被守住')
   ok(calls.length === 1, '一次 ssh 同时问完两条硬闸（不为门禁多花一次往返）', String(calls.length))
   ok(String(calls[0]?.command ?? '').includes('.sage-mem'), '命令里带了状态目录（.sage-mem）', String(calls[0]?.command))
   ok(calls[0]?.command === buildGateCommand('~/mem'), '命令就是 buildGateCommand 的产物（判据只此一份）')
-  ok(calls[0]?.host === 'greycloud', 'host 两端空白被 trim 之后再交给执行器', String(calls[0]?.host))
+  ok(calls[0]?.host === 'my-server', 'host 两端空白被 trim 之后再交给执行器', String(calls[0]?.host))
   ok(out?.stateDir === remoteStateDirOf('~/mem'), '回执带上 stateDir（报告里要指名哪个目录）', String(out?.stateDir))
   ok(out?.stateDir === '~/.sage-mem', 'stateDir 是记忆目录的兄弟（POSIX 口径）', String(out?.stateDir))
 
   const relPath = fakeRun({ stdout: 'NO_STATE\n' })
   const badPath = await rejects(() => readRemoteInstance({
-    host: 'greycloud', remotePath: 'memory', run: relPath.run,
+    host: 'my-server', remotePath: 'memory', run: relPath.run,
   }))
   ok(badPath !== null, '相对路径的远端记忆目录直接抛错（会随登录目录漂移）')
   ok(relPath.calls.length === 0, '路径不合法时也没有发出去一条命令')
@@ -293,21 +293,21 @@ group('A6. readRemoteInstance：主机名与命令在两处被守住')
 group('A7. readRemoteInstance：三行式输出的三条分支')
 {
   const noState = await readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: 'NO_STATE\n' }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: 'NO_STATE\n' }).run,
   })
   ok(noState?.hasStateDir === false, 'NO_STATE → hasStateDir false')
   ok(noState?.instanceText === null, 'NO_STATE → 没有正文')
   ok(noState?.status === 'no_state', 'status 是 no_state', String(noState?.status))
 
   const noInst = await readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: 'STATE\nNO_INSTANCE\n' }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: 'STATE\nNO_INSTANCE\n' }).run,
   })
   ok(noInst?.hasStateDir === true, 'STATE + NO_INSTANCE → hasStateDir true')
   ok(noInst?.instanceText === null, 'STATE + NO_INSTANCE → 没有正文')
   ok(noInst?.status === 'no_instance', 'status 是 no_instance', String(noInst?.status))
 
   const withBody = await readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: `STATE\nINSTANCE\n${GOOD_JSON}\n` }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: `STATE\nINSTANCE\n${GOOD_JSON}\n` }).run,
   })
   ok(withBody?.status === 'ok', 'STATE + INSTANCE → status ok', String(withBody?.status))
   ok(withBody?.instanceText === GOOD_JSON, '正文逐字等于 JSON（多了少了都不是同一份身份）',
@@ -317,7 +317,7 @@ group('A7. readRemoteInstance：三行式输出的三条分支')
   ok(withBody?.stateDir === '~/.sage-mem', '每一条分支都带 stateDir（回执形状固定）', String(withBody?.stateDir))
 
   const crlf = await readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: `STATE\r\nINSTANCE\r\n${GOOD_JSON}\r\n` }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: `STATE\r\nINSTANCE\r\n${GOOD_JSON}\r\n` }).run,
   })
   ok(crlf?.instanceText === GOOD_JSON, 'CRLF 的 ssh 客户端输出也能逐字取回', JSON.stringify(crlf?.instanceText))
 }
@@ -328,7 +328,7 @@ group('A8. readRemoteInstance：失败一律抛错，不许降级成「不是 sa
   // 与「那台机器不是 sage-mem 库」是两件完全不同的事（处置方向也不同）。
   const STDERR = 'cd: No such file or directory'
   const shellDead = await rejects(() => readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: '', stderr: `${STDERR}\n` }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: '', stderr: `${STDERR}\n` }).run,
   }))
   ok(shellDead !== null, '空 stdout + 非空 stderr → 抛错')
   ok(String(shellDead?.message ?? '').includes(STDERR), '错误消息带上那段 stderr（人能照着修）',
@@ -336,30 +336,30 @@ group('A8. readRemoteInstance：失败一律抛错，不许降级成「不是 sa
   ok(!String(shellDead?.message ?? '').includes('no_state'), '没有把它读成 no_state')
 
   const garbage = await rejects(() => readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: 'garbage\n' }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: 'garbage\n' }).run,
   }))
   ok(garbage !== null, '第一行读不懂 → 抛错')
   ok(String(garbage?.message ?? '').includes('读不懂'), '错误文案说清了是输出读不懂', String(garbage?.message))
 
   const halfOutput = await rejects(() => readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun({ stdout: 'STATE\n' }).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun({ stdout: 'STATE\n' }).run,
   }))
   ok(halfOutput !== null, '只有 STATE 没有第二行 → 抛错（半截输出不能当结论）')
 
   const timedOutErr = new Error('ssh: connect timeout')
   timedOutErr.timedOut = true
   const timedOut = await rejects(() => readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', timeoutMs: 1234, run: fakeRun(timedOutErr).run,
+    host: 'my-server', remotePath: '~/mem', timeoutMs: 1234, run: fakeRun(timedOutErr).run,
   }))
   ok(timedOut !== null, '执行器报超时 → 抛错')
   ok(String(timedOut?.message ?? '').includes('超时'), '错误消息点明是超时', String(timedOut?.message))
   ok(String(timedOut?.message ?? '').includes('1234'), '带上本次的 timeoutMs（排错要看是哪个数）',
     String(timedOut?.message))
-  ok(String(timedOut?.message ?? '').includes('greycloud'), '带上主机名（多机时才知道是哪条）')
+  ok(String(timedOut?.message ?? '').includes('my-server'), '带上主机名（多机时才知道是哪条）')
 
   const rawErr = new Error('network unreachable')
   const unreachable = await rejects(() => readRemoteInstance({
-    host: 'greycloud', remotePath: '~/mem', run: fakeRun(rawErr).run,
+    host: 'my-server', remotePath: '~/mem', run: fakeRun(rawErr).run,
   }))
   ok(unreachable !== null && String(unreachable.message).includes('network unreachable'),
     '执行器抛普通错误时也抛，且保留原文', String(unreachable?.message))
@@ -368,16 +368,16 @@ group('A8. readRemoteInstance：失败一律抛错，不许降级成「不是 sa
 // ── B1. remoteKeyOf ───────────────────────────────────────────────
 group('B1. remoteKeyOf：比较与存储走同一个归一（否则 ~/mem 与 ~/mem/ 是两个远端）')
 {
-  const a = remoteKeyOf('  greycloud  ', '  ~/mem/  ')
-  ok(a.host === 'greycloud', 'host 两端 trim', JSON.stringify(a.host))
+  const a = remoteKeyOf('  my-server  ', '  ~/mem/  ')
+  ok(a.host === 'my-server', 'host 两端 trim', JSON.stringify(a.host))
   ok(a.remotePath === '~/mem', 'remotePath 两端 trim 且去掉结尾斜杠', JSON.stringify(a.remotePath))
-  ok(remoteKeyOf('greycloud', '~/mem').remotePath === remoteKeyOf('greycloud', '~/mem/').remotePath,
+  ok(remoteKeyOf('my-server', '~/mem').remotePath === remoteKeyOf('my-server', '~/mem/').remotePath,
     '~/mem/ 与 ~/mem 归一成同一个远端')
-  ok(remoteKeyOf('greycloud', '~/mem///').remotePath === '~/mem', '多个结尾斜杠一起去掉')
-  ok(remoteKeyOf('GreyCloud', '~/mem').host === 'GreyCloud', 'host 不改大小写（SSH 别名是大小写敏感的）')
+  ok(remoteKeyOf('my-server', '~/mem///').remotePath === '~/mem', '多个结尾斜杠一起去掉')
+  ok(remoteKeyOf('MyServer', '~/mem').host === 'MyServer', 'host 不改大小写（SSH 别名是大小写敏感的）')
   ok(remoteKeyOf('/srv/mem').remotePath === '', '缺 remotePath → 空串（调用方据此拒绝）')
   ok(remoteKeyOf().host === '', '无参调用不炸，给空串（不是 undefined）')
-  ok(remoteKeyOf('greycloud', '/').remotePath === '', '只有斜杠的 remotePath 归一成空串')
+  ok(remoteKeyOf('my-server', '/').remotePath === '', '只有斜杠的 remotePath 归一成空串')
 }
 
 // ── B2. readPushBaseline ──────────────────────────────────────────
@@ -404,7 +404,7 @@ group('B2. readPushBaseline：读不出来就是「没确认过」（宁可多�
   const oldVersion = await readPushBaseline(await seed({ version: PUSH_BASE_VERSION + 1, remotes: [] }))
   ok(remotesOf(oldVersion).length === 0, '版本不是当前版本 → 空表（旧结构不猜）')
 
-  const noVersion = await readPushBaseline(await seed({ remotes: [{ host: 'greycloud', remotePath: '~/mem' }] }))
+  const noVersion = await readPushBaseline(await seed({ remotes: [{ host: 'my-server', remotePath: '~/mem' }] }))
   ok(remotesOf(noVersion).length === 0, '缺 version → 空表（不能凭一条记录的形状就当它可信）')
 
   const notArray = await readPushBaseline(await seed({ version: PUSH_BASE_VERSION, remotes: 'nope' }))
@@ -416,12 +416,12 @@ group('B2. readPushBaseline：读不出来就是「没确认过」（宁可多�
   const full = await readPushBaseline(await seed({
     version: PUSH_BASE_VERSION,
     remotes: [{
-      host: ' greycloud ', remotePath: '~/mem/', deviceId: ' 8F3A2C1E ', confirmedAt: '2026-12-05T13:20:00.000Z',
+      host: ' my-server ', remotePath: '~/mem/', deviceId: ' 8F3A2C1E ', confirmedAt: '2026-12-05T13:20:00.000Z',
     }],
   }))
   const one = firstRemoteOf(full)
   ok(remotesOf(full).length === 1, '一条合格记录读得回来', String(remotesOf(full).length))
-  ok(one.host === 'greycloud' && one.remotePath === '~/mem', '读的时候也归一（两侧都生效）',
+  ok(one.host === 'my-server' && one.remotePath === '~/mem', '读的时候也归一（两侧都生效）',
     `${one.host} / ${one.remotePath}`)
   ok(one.deviceId === '8f3a2c1e', 'deviceId 归一小写', String(one.deviceId))
   ok(one.confirmedAt === '2026-12-05T13:20:00.000Z', 'confirmedAt 原样读出', String(one.confirmedAt))
@@ -430,8 +430,8 @@ group('B2. readPushBaseline：读不出来就是「没确认过」（宁可多�
     version: PUSH_BASE_VERSION,
     remotes: [
       { host: '', remotePath: '~/mem' },
-      { host: 'greycloud', remotePath: '' },
-      { host: 'greycloud', remotePath: '~/mem' },
+      { host: 'my-server', remotePath: '' },
+      { host: 'my-server', remotePath: '~/mem' },
       'nope',
       null,
     ],
@@ -451,7 +451,7 @@ group('B3. rememberConfirmedRemote：落盘结构与幂等')
 
   const root = await sandbox()
   const payload = await rememberConfirmedRemote(root, {
-    host: 'greycloud', remotePath: '~/mem', deviceId: '8f3a2c1e', at: AT1,
+    host: 'my-server', remotePath: '~/mem', deviceId: '8f3a2c1e', at: AT1,
   })
 
   const p = pushBasePathOf(root)
@@ -465,14 +465,14 @@ group('B3. rememberConfirmedRemote：落盘结构与幂等')
   const item = firstRemoteOf(onDisk)
   ok(Object.keys(item).sort().join(',') === 'confirmedAt,deviceId,host,remotePath', '每项只有四个字段',
     Object.keys(item).join(','))
-  ok(item.host === 'greycloud', 'host 落盘', String(item.host))
+  ok(item.host === 'my-server', 'host 落盘', String(item.host))
   ok(item.remotePath === '~/mem', 'remotePath 落盘', String(item.remotePath))
   ok(item.deviceId === '8f3a2c1e', 'deviceId 落盘', String(item.deviceId))
   ok(item.confirmedAt === AT1, 'confirmedAt 就是传进去的那一刻', String(item.confirmedAt))
   ok(text.endsWith('\n'), '文件以换行结尾')
 
   // 同一条远程确认两次：只留一条，时间取后一次。
-  await rememberConfirmedRemote(root, { host: 'greycloud', remotePath: '~/mem/', deviceId: '8f3a2c1e', at: AT2 })
+  await rememberConfirmedRemote(root, { host: 'my-server', remotePath: '~/mem/', deviceId: '8f3a2c1e', at: AT2 })
   const again = await readPushBaseline(root)
   ok(remotesOf(again).length === 1, '同一 (host, remotePath) 确认两次仍是一条', String(remotesOf(again).length))
   ok(firstRemoteOf(again).confirmedAt === AT2, 'confirmedAt 取后一次', String(firstRemoteOf(again).confirmedAt))
@@ -483,8 +483,8 @@ group('B3. rememberConfirmedRemote：落盘结构与幂等')
 group('B4. rememberConfirmedRemote：一台机器两个库 = 两条记录')
 {
   const root = await sandbox()
-  await rememberConfirmedRemote(root, { host: 'greycloud', remotePath: '~/work', deviceId: 'aaaaaaaa' })
-  await rememberConfirmedRemote(root, { host: 'greycloud', remotePath: '~/private', deviceId: 'bbbbbbbb' })
+  await rememberConfirmedRemote(root, { host: 'my-server', remotePath: '~/work', deviceId: 'aaaaaaaa' })
+  await rememberConfirmedRemote(root, { host: 'my-server', remotePath: '~/private', deviceId: 'bbbbbbbb' })
   const base = await readPushBaseline(root)
   ok(remotesOf(base).length === 2, '同一 host 的两个不同 remotePath 都在（确认一个不等于确认另一个）',
     String(remotesOf(base).length))
@@ -497,13 +497,13 @@ group('B4. rememberConfirmedRemote：一台机器两个库 = 两条记录')
 group('B5. rememberConfirmedRemote：deviceId 归一 + 顺序稳定 + 坏输入抛错')
 {
   const upper = await sandbox()
-  await rememberConfirmedRemote(upper, { host: 'greycloud', remotePath: '~/mem', deviceId: '8F3A2C1E' })
+  await rememberConfirmedRemote(upper, { host: 'my-server', remotePath: '~/mem', deviceId: '8F3A2C1E' })
   ok(firstRemoteOf(readJsonSafe(pushBasePathOf(upper))).deviceId === '8f3a2c1e',
     '大写 hex 落盘成小写（否则同一次确认会认成两个身份）',
     String(firstRemoteOf(readJsonSafe(pushBasePathOf(upper))).deviceId))
 
   const blankId = await sandbox()
-  await rememberConfirmedRemote(blankId, { host: 'greycloud', remotePath: '~/mem', deviceId: '  8F3A2C1E  ' })
+  await rememberConfirmedRemote(blankId, { host: 'my-server', remotePath: '~/mem', deviceId: '  8F3A2C1E  ' })
   ok(firstRemoteOf(readJsonSafe(pushBasePathOf(blankId))).deviceId === '8f3a2c1e',
     '两端空白也 trim 掉', String(firstRemoteOf(readJsonSafe(pushBasePathOf(blankId))).deviceId))
 
@@ -526,8 +526,8 @@ group('B5. rememberConfirmedRemote：deviceId 归一 + 顺序稳定 + 坏输入�
   for (const [label, input] of [
     ['host 空串', { host: '', remotePath: '~/mem', deviceId: 'aaaaaaaa' }],
     ['host 只有空白', { host: '   ', remotePath: '~/mem', deviceId: 'aaaaaaaa' }],
-    ['remotePath 空串', { host: 'greycloud', remotePath: '', deviceId: 'aaaaaaaa' }],
-    ['remotePath 只有斜杠', { host: 'greycloud', remotePath: '/', deviceId: 'aaaaaaaa' }],
+    ['remotePath 空串', { host: 'my-server', remotePath: '', deviceId: 'aaaaaaaa' }],
+    ['remotePath 只有斜杠', { host: 'my-server', remotePath: '/', deviceId: 'aaaaaaaa' }],
     ['两个都空', { host: '', remotePath: '', deviceId: 'aaaaaaaa' }],
   ]) {
     const err = await rejects(() => rememberConfirmedRemote(emptyRoot, input))
@@ -543,18 +543,18 @@ group('B6. readConfirmedRemote：查得到 / 查不到')
 {
   const AT = '2026-12-05T13:20:00.000Z'
   const root = await sandbox()
-  const before = await readConfirmedRemote(root, { host: 'greycloud', remotePath: '~/mem' })
+  const before = await readConfirmedRemote(root, { host: 'my-server', remotePath: '~/mem' })
   ok(before === null, '没有记录 → null（门据此判定首次推送）')
 
-  await rememberConfirmedRemote(root, { host: 'greycloud', remotePath: '~/mem', deviceId: '8F3A2C1E', at: AT })
-  const hit = await readConfirmedRemote(root, { host: ' greycloud ', remotePath: '~/mem/' })
+  await rememberConfirmedRemote(root, { host: 'my-server', remotePath: '~/mem', deviceId: '8F3A2C1E', at: AT })
+  const hit = await readConfirmedRemote(root, { host: ' my-server ', remotePath: '~/mem/' })
   ok(hit !== null, '用带尾斜杠 / 带空白的路径去查 → 查得到（归一在两侧都生效）', JSON.stringify(hit))
   ok(hit?.deviceId === '8f3a2c1e', 'deviceId 是小写', String(hit?.deviceId))
   ok(hit?.confirmedAt === AT, 'confirmedAt 带回来', String(hit?.confirmedAt))
   ok(Object.keys(hit ?? {}).sort().join(',') === 'confirmedAt,deviceId', '只回这两个字段（门不需要别的）',
     Object.keys(hit ?? {}).join(','))
 
-  ok(await readConfirmedRemote(root, { host: 'greycloud', remotePath: '~/other' }) === null,
+  ok(await readConfirmedRemote(root, { host: 'my-server', remotePath: '~/other' }) === null,
     '另一个 remotePath → null（同机两库互不代签）')
   ok(await readConfirmedRemote(root, { host: 'otherbox', remotePath: '~/mem' }) === null,
     '另一个 host → null')
@@ -575,7 +575,7 @@ group('B7. 反向对照：坏基线不该阻塞后续写入')
   ok(read?.version === PUSH_BASE_VERSION, '版本仍报当前版本（空表是空表，不是「坏了」）', String(read?.version))
   ok(readFileSync(p, 'utf8').includes('nope'), '读的时候不修文件（只在自己这一侧当空表）')
 
-  const written = await rememberConfirmedRemote(root, { host: 'greycloud', remotePath: '~/mem', deviceId: '8f3a2c1e' })
+  const written = await rememberConfirmedRemote(root, { host: 'my-server', remotePath: '~/mem', deviceId: '8f3a2c1e' })
   const out = readJsonSafe(p)
   ok(out.version === PUSH_BASE_VERSION, '坏文件被一份合格结构取代（坏基线不是终局）', String(out.version))
   ok(Array.isArray(out.remotes) && out.remotes.length === 1, '新结构里就有刚确认的那条', JSON.stringify(out.remotes))

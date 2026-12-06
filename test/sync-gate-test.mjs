@@ -129,7 +129,7 @@ group('3. parseGateOutput：三行式输出')
 // ── 4. remoteStateDirOf ────────────────────────────────────────────
 group('4. remoteStateDirOf：兄弟目录规则（POSIX 分隔符）')
 {
-  ok(remoteStateDirOf('~/shengdian/memory') === '~/shengdian/.sage-mem', '~ 开头')
+  ok(remoteStateDirOf('~/sage-mem/memory') === '~/sage-mem/.sage-mem', '~ 开头')
   ok(remoteStateDirOf('/home/u/.sage-mem/memory') === '/home/u/.sage-mem/.sage-mem',
     '默认布局：状态的兄弟仍是 .sage-mem（与本地 resolveStateRoot 同构）')
   ok(remoteStateDirOf('~/memory') === '~/.sage-mem', '一层深')
@@ -146,8 +146,8 @@ group('4. remoteStateDirOf：兄弟目录规则（POSIX 分隔符）')
 // ── 5. buildGateCommand ────────────────────────────────────────────
 group('5. buildGateCommand：一次 ssh 同时回答两条硬闸')
 {
-  const cmd = buildGateCommand('~/shengdian/memory')
-  ok(cmd.includes('SD="$HOME"\'/shengdian/.sage-mem\''), '状态根赋给 SD 且 ~ 在引号外求值', cmd)
+  const cmd = buildGateCommand('~/sage-mem/memory')
+  ok(cmd.includes('SD="$HOME"\'/sage-mem/.sage-mem\''), '状态根赋给 SD 且 ~ 在引号外求值', cmd)
   ok(cmd.includes('[ -d "$SD" ]'), '查目录用 "$SD"（不重复拼路径）')
   ok(cmd.includes('[ -f "$SD/instance.json" ]'), '查 instance.json 用 "$SD"')
   ok(cmd.includes("printf '%s\\n' STATE") && cmd.includes("printf '%s\\n' NO_STATE"),

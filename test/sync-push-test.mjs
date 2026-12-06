@@ -78,18 +78,18 @@ async function makeWorld({ remote = {}, local = {}, base = null, instance, confi
   for (const [name, body] of Object.entries(remote)) await writeFile(join(remoteDir, name), body, 'utf8')
 
   if (base) {
-    await writeBase(stateRoot, { files: new Map(Object.entries(base)), host: 'greycloud', remotePath: '/srv/sage/memory' })
+    await writeBase(stateRoot, { files: new Map(Object.entries(base)), host: 'my-server', remotePath: '/srv/sage/memory' })
   }
 
   const instanceText = instance === undefined
-    ? JSON.stringify({ instanceVersion: INSTANCE_VERSION, deviceId: '8f3a2c1e', deviceLabel: 'greycloud', createdAt: 'T' })
+    ? JSON.stringify({ instanceVersion: INSTANCE_VERSION, deviceId: '8f3a2c1e', deviceLabel: 'my-server', createdAt: 'T' })
     : instance
 
   if (confirmed) {
     await mkdir(join(stateRoot, 'sync'), { recursive: true })
     writeFileSync(pushBasePathOf(stateRoot), JSON.stringify({
       version: 1,
-      remotes: [{ host: 'greycloud', remotePath: '/srv/sage/memory', deviceId: confirmed, confirmedAt: 'T' }],
+      remotes: [{ host: 'my-server', remotePath: '/srv/sage/memory', deviceId: confirmed, confirmedAt: 'T' }],
     }, null, 2) + '\n')
   }
 
@@ -192,7 +192,7 @@ async function makeWorld({ remote = {}, local = {}, base = null, instance, confi
   world.push = (over = {}) => runSyncPush({
     memoryDir,
     stateRoot,
-    host: 'greycloud',
+    host: 'my-server',
     remotePath: '/srv/sage/memory',
     now: Date.parse('2026-12-05T17:00:00.000Z'),
     ...over,
@@ -564,21 +564,21 @@ group('14. 参数与路径：配置错误立刻抛，不留半成品')
 {
   const w = await makeWorld({ ...FIXTURE, base: FIXTURE.base() })
   const bad = await rejects(() => runSyncPush({
-    memoryDir: w.memoryDir, stateRoot: w.stateRoot, host: 'greycloud', remotePath: 'memory',
+    memoryDir: w.memoryDir, stateRoot: w.stateRoot, host: 'my-server', remotePath: 'memory',
     deps: { readRemoteInstance: w.readRemoteInstance },
   }))
   ok(bad !== null, '相对路径抛错')
   ok(String(bad.message).includes('绝对路径'), '错误文案说清要绝对路径')
 
   const empty = await rejects(() => runSyncPush({
-    memoryDir: w.memoryDir, stateRoot: w.stateRoot, host: 'greycloud', remotePath: '',
+    memoryDir: w.memoryDir, stateRoot: w.stateRoot, host: 'my-server', remotePath: '',
     deps: { readRemoteInstance: w.readRemoteInstance },
   }))
   ok(empty !== null, '空路径抛错')
 
   // 远端连不上 → 抛（与 check/pull 同口径：这是「连不上」，不是「不是 sage-mem 库」）
   const unreachable = await rejects(() => w.push({
-    deps: { readRemoteInstance: async () => { throw new Error('连不上远端 `greycloud`：超时（30000 ms）') } },
+    deps: { readRemoteInstance: async () => { throw new Error('连不上远端 `my-server`：超时（30000 ms）') } },
   }))
   ok(unreachable !== null && String(unreachable.message).includes('连不上'), '连不上就抛，不返回半成品')
 }

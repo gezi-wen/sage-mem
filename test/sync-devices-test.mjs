@@ -43,16 +43,16 @@ const SAMPLE = {
   Peer: {
     'node-a': {
       ID: 'node-a',
-      HostName: 'greycloud',
-      DNSName: 'greycloud.tail1234.ts.net.',
+      HostName: 'my-server',
+      DNSName: 'my-server.tail1234.ts.net.',
       OS: 'linux',
       Online: true,
       TailscaleIPs: ['100.64.0.5', 'fd7a:115c:a1e0::5'],
     },
     'node-b': {
       ID: 'node-b',
-      HostName: 'honor-magic5',
-      DNSName: 'honor-magic5.tail1234.ts.net.',
+      HostName: 'phone',
+      DNSName: 'phone.tail1234.ts.net.',
       OS: 'android',
       Online: true,
       TailscaleIPs: ['100.64.0.9'],
@@ -89,19 +89,19 @@ group('1. parseTailscaleStatus：正常样本（两个在线 + 一个离线）')
 
   ok(r.reason === null, 'reason 为 null 表示「拿到了候选」', String(r.reason))
   ok(r.devices.length === 2, `只留在线节点的两个（实际 ${r.devices.length}）`)
-  ok(json(hosts) === json(['greycloud', 'honor-magic5']), 'host 取 HostName（ssh 直接用）', json(hosts))
+  ok(json(hosts) === json(['my-server', 'phone']), 'host 取 HostName（ssh 直接用）', json(hosts))
   ok(hosts.includes('old-vps') === false, '离线节点（old-vps）不出现')
   ok(hosts.includes('thinkbook') === false, 'Self（本机）不出现 —— 只列 peer')
   ok(r.devices.every((d) => d.online === true), '列出来的都是 online: true')
 
-  const grey = r.devices.find((d) => d.host === 'greycloud')
-  ok(grey?.dnsName === 'greycloud.tail1234.ts.net', 'dnsName 去掉了尾点', String(grey?.dnsName))
+  const grey = r.devices.find((d) => d.host === 'my-server')
+  ok(grey?.dnsName === 'my-server.tail1234.ts.net', 'dnsName 去掉了尾点', String(grey?.dnsName))
   ok(grey?.dnsName.endsWith('.') === false, 'dnsName 末尾没有点')
   ok(json(grey?.ips) === json(['100.64.0.5', 'fd7a:115c:a1e0::5']),
     'ips 保留 TailscaleIPs 的两条（IPv4 + IPv6，顺序不变）', json(grey?.ips))
   ok(grey?.os === 'linux', 'os 原样透出', String(grey?.os))
 
-  const phone = r.devices.find((d) => d.host === 'honor-magic5')
+  const phone = r.devices.find((d) => d.host === 'phone')
   ok(phone?.os === 'android', '第二个节点的 os 也对', String(phone?.os))
   ok(json(phone?.ips) === json(['100.64.0.9']), '第二个节点只有一条 IP 也照收')
 
@@ -109,8 +109,8 @@ group('1. parseTailscaleStatus：正常样本（两个在线 + 一个离线）')
   const flipped = JSON.parse(json(SAMPLE))
   flipped.Peer['node-a'].Online = false
   const r2 = parseTailscaleStatus(json(flipped))
-  ok(r2.devices.length === 1 && r2.devices[0].host === 'honor-magic5',
-    '把 greycloud 改成离线后只剩一个 —— 筛的是 Online 字段', json(r2.devices.map((d) => d.host)))
+  ok(r2.devices.length === 1 && r2.devices[0].host === 'phone',
+    '把 my-server 改成离线后只剩一个 —— 筛的是 Online 字段', json(r2.devices.map((d) => d.host)))
 }
 
 // ── 2. parseTailscaleStatus：非法输入 ───────────────────────────
@@ -260,7 +260,7 @@ group('4. runSyncAction：参数不全就停，一个下游都不碰')
     runSyncPull: async (args) => { calls.push({ name: 'pull', args }); return { ok: true, report: 'x' } },
     runSyncPush: async (args) => { calls.push({ name: 'push', args }); return { ok: true, report: 'x' } },
   }
-  const base = { host: 'greycloud', remotePath: '/srv/sage/memory', memoryDir: 'M', stateRoot: 'S', deps }
+  const base = { host: 'my-server', remotePath: '/srv/sage/memory', memoryDir: 'M', stateRoot: 'S', deps }
 
   const bad = await runSyncAction({ ...base, action: 'destroy' })
   ok(bad.ok === false, '未知动作 → ok: false')
@@ -297,7 +297,7 @@ group('5. runSyncAction：check 分派（updateBase 写死 false）')
   const seen = []
   const out = await runSyncAction({
     action: 'check',
-    host: '  greycloud  ',
+    host: '  my-server  ',
     remotePath: '/srv/sage/memory/',
     memoryDir: 'M',
     stateRoot: 'S',
@@ -313,7 +313,7 @@ group('5. runSyncAction：check 分派（updateBase 写死 false）')
   })
   const a = seen[0]
   ok(seen.length === 1, 'check 只调一次下游')
-  ok(a?.host === 'greycloud', 'host 去了空白之后才往下走', String(a?.host))
+  ok(a?.host === 'my-server', 'host 去了空白之后才往下走', String(a?.host))
   ok(a?.remotePath === '/srv/sage/memory/', 'remotePath 原样（尾斜杠是路径的一部分）', String(a?.remotePath))
   ok(a?.memoryDir === 'M' && a?.stateRoot === 'S', '两个目录原样传给下游')
   ok(a?.now === 1700000000000, 'now 透传（测试可注入时间）', String(a?.now))
@@ -331,7 +331,7 @@ group('6. runSyncAction：pull 分派（apply 透传，不传 confirm）')
   const seen = []
   const out = await runSyncAction({
     action: 'pull',
-    host: 'greycloud',
+    host: 'my-server',
     remotePath: '/srv/sage/memory',
     memoryDir: 'M',
     stateRoot: 'S',
@@ -358,7 +358,7 @@ group('6. runSyncAction：pull 分派（apply 透传，不传 confirm）')
 
   const seenDefault = []
   await runSyncAction({
-    action: 'pull', host: 'greycloud', remotePath: '/srv/mem', memoryDir: 'M', stateRoot: 'S',
+    action: 'pull', host: 'my-server', remotePath: '/srv/mem', memoryDir: 'M', stateRoot: 'S',
     deps: { runSyncPull: async (args) => { seenDefault.push(args); return { ok: true } } },
   })
   ok(seenDefault[0]?.apply === false, '没给 apply 就是 false（默认预演，不写盘）', String(seenDefault[0]?.apply))
@@ -369,7 +369,7 @@ group('7. runSyncAction：push 分派（confirm + apply 都透传）')
   const seen = []
   const out = await runSyncAction({
     action: 'push',
-    host: 'greycloud',
+    host: 'my-server',
     remotePath: '/srv/sage/memory',
     memoryDir: 'M',
     stateRoot: 'S',
@@ -386,7 +386,7 @@ group('7. runSyncAction：push 分派（confirm + apply 都透传）')
   ok(seen.length === 1, 'push 只调一次下游')
   ok(a?.confirm === true, 'push 的 confirm 原样透传（true）', String(a?.confirm))
   ok(a?.apply === true, 'push 的 apply 原样透传（true）', String(a?.apply))
-  ok(a?.host === 'greycloud' && a?.remotePath === '/srv/sage/memory', '目标主机与目录原样')
+  ok(a?.host === 'my-server' && a?.remotePath === '/srv/sage/memory', '目标主机与目录原样')
   ok(out.action === 'push', '补了 action')
   ok(out.applied === true, 'push 的 applied 取下游', String(out.applied))
   ok(out.report === 'PUSH-REPORT', 'report 原样带出')
@@ -394,7 +394,7 @@ group('7. runSyncAction：push 分派（confirm + apply 都透传）')
 
   const seenIdle = []
   const idle = await runSyncAction({
-    action: 'push', host: 'greycloud', remotePath: '/srv/mem', memoryDir: 'M', stateRoot: 'S',
+    action: 'push', host: 'my-server', remotePath: '/srv/mem', memoryDir: 'M', stateRoot: 'S',
     deps: { runSyncPush: async (args) => { seenIdle.push(args); return { ok: true } } },
   })
   ok(seenIdle[0]?.confirm === false, '没给 confirm 就是 false（不替人点头）', String(seenIdle[0]?.confirm))
@@ -411,12 +411,12 @@ group('8. runSyncAction：下游抛错翻成一个码（UI 不用写两套分支
   try {
     out = await runSyncAction({
       action: 'pull',
-      host: 'greycloud',
+      host: 'my-server',
       remotePath: '/srv/mem',
       memoryDir: 'M',
       stateRoot: 'S',
       deps: {
-        runSyncPull: async () => { throw new Error('连不上远端 `greycloud`：超时（30000 ms）') },
+        runSyncPull: async () => { throw new Error('连不上远端 `my-server`：超时（30000 ms）') },
       },
     })
   } catch {

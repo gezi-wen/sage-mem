@@ -66,7 +66,7 @@ const PERSONAL = ['\u6587\u6b4c\u5b50', '\u663c\u6bbf', '\u5723\u6bbf', '\u7070\
 const FORBIDDEN = [
   ['no-personal-name', '不含真名', (t) => !t.includes(PERSONAL[0])],
   ['no-sage-name', '不含三殿内部称呼', (t) => !PERSONAL.slice(1).some((w) => t.includes(w))],
-  ['no-local-path', '不含本机路径', (t) => !/E:\\\\?shengdian|E:\/shengdian/.test(t)],
+  ['no-local-path', '不含本机路径', (t) => !/[A-Za-z]:[\\/]/.test(t)],
   ['no-version', '不含版本号字面量', (t) => !/\b\d+\.\d+\.\d+\b/.test(t)],
   ['no-env-vars', '不写 SAGE_MEM_* 环境变量', (t) => !t.includes('SAGE_MEM_')],
   ['no-frontmatter-table', '不抄 frontmatter 字段表（机制住随包技能）', (t) => !t.includes('node_type')],

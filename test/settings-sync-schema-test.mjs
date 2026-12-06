@@ -84,10 +84,10 @@ group('1. setSettings({ sync })：补丁过传输层后 sync 必须还在')
     'settingsPatchSchema 声明了 sync —— 不声明就会被 zod 剥掉，这是本 bug 的唯一根因',
     keysOf(codec.schema).join(','))
 
-  const patch = { sync: { host: 'greycloud', remotePath: '~/shengdian/memory' } }
+  const patch = { sync: { host: 'my-server', remotePath: '~/sage-mem/memory' } }
   const parsed = codec.schema.safeParse(patch)
   ok(parsed.success, '含 sync 的补丁过 settingsPatchSchema', parsed.success ? '' : JSON.stringify(parsed.error?.issues?.slice(0, 2)))
-  ok(parsed.success && parsed.data.sync?.host === 'greycloud' && parsed.data.sync?.remotePath === '~/shengdian/memory',
+  ok(parsed.success && parsed.data.sync?.host === 'my-server' && parsed.data.sync?.remotePath === '~/sage-mem/memory',
     'sync 的两个字段都活下来了（不是被 strip 成 {}）',
     parsed.success ? JSON.stringify(parsed.data) : '')
 
@@ -98,7 +98,7 @@ group('1. setSettings({ sync })：补丁过传输层后 sync 必须还在')
 
   // 传输层的下一棒：业务判据（这是 `applySettingsPatch` 内部真的会调的那个函数）
   const judged = parseSyncPatch(parsed.data?.sync)
-  ok(judged.ok === true && judged.patch?.host === 'greycloud' && judged.patch?.remotePath === '~/shengdian/memory',
+  ok(judged.ok === true && judged.patch?.host === 'my-server' && judged.patch?.remotePath === '~/sage-mem/memory',
     '活下来的 sync 能直接喂给 lib/sync/policy.js 的 parseSyncPatch（两侧字段同名同义）',
     JSON.stringify(judged))
 
@@ -107,18 +107,18 @@ group('1. setSettings({ sync })：补丁过传输层后 sync 必须还在')
   ok(applied.ok === true,
     '含 sync 的补丁经 applySettingsPatch 落盘成功（不再被判成 empty patch）',
     JSON.stringify(applied.error || applied))
-  ok(applied.ok && applied.settings?.sync?.host === 'greycloud',
+  ok(applied.ok && applied.settings?.sync?.host === 'my-server',
     '回执里带回来的快照就是新值（面板不必再读一次才知道成没成）',
     JSON.stringify(applied.settings?.sync))
 
   const disk = reads(SETTINGS_FILE)
-  ok(disk.sync?.host === 'greycloud' && disk.sync?.remotePath === '~/shengdian/memory',
+  ok(disk.sync?.host === 'my-server' && disk.sync?.remotePath === '~/sage-mem/memory',
     '磁盘上的 settings.json 真有 sync 段（写盘那一步没被跳过）',
     JSON.stringify(disk.sync))
 
   // 整份重写时的老坑：保存别的段把 sync 段抹掉（settings.js:455 的注释点名这件事）
   const other = await applySettingsPatch(ctx, { limits: { maxResults: 12 } })
-  ok(other.ok === true && reads(SETTINGS_FILE).sync?.host === 'greycloud',
+  ok(other.ok === true && reads(SETTINGS_FILE).sync?.host === 'my-server',
     '保存别的段（limits）时不会把 sync 段写丢',
     JSON.stringify(reads(SETTINGS_FILE).sync))
 
@@ -141,7 +141,7 @@ group('2. getSettings()：sync / syncDiagnostics 必须读得回来')
     '宿主侧 readSettingsSnapshot() 确实无条件返回这两项（所以缺的是传输声明，不是产出）')
   const out = schema.safeParse(snapshot)
   ok(out.success, '真实快照过 getSettings 的 result schema', out.success ? '' : JSON.stringify(out.error?.issues?.slice(0, 2)))
-  ok(out.success && out.data.sync?.host === 'greycloud',
+  ok(out.success && out.data.sync?.host === 'my-server',
     '同步设置读得回来（改前这里是 undefined：面板上永远是空的）',
     JSON.stringify(out.success && out.data.sync))
   ok(out.success && Array.isArray(out.data.syncDiagnostics),
