@@ -164,8 +164,12 @@
 			'.smem-subtab--on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px 2px 0 0;background:var(--dsw-alias-label-primary);}',
 			".smem-subtab-n{opacity:.6;margin-left:5px;font-variant-numeric:tabular-nums;}",
 			// 五个注入参数排两列：一行放两个，扫读反而更清楚（吸收方案 A 的做法）。
-			".smem-ad-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 18px;}",
-			".smem-ad-field{display:flex;align-items:center;gap:8px;min-width:0;}",
+			// **3.1.7 列宽回调到 280px**：3.1.6 拍平卡套卡后卡内少了一层内距，面板内容变宽，
+			// 260px 的 auto-fit 在 1240px 下从 3 列挤成 4 列，而 `.smem-ad-field` 的内容实宽 307px
+			// > 列宽 265px —— 「当前 10 → 重启后 12」直接压到右邻的「单条字符上限」上。
+			// 280px 让 1240px 下稳定回到 3 列；`flex-wrap` 是保险：再窄也不会横向溢出，只会折行。
+			".smem-ad-grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:4px 18px;}",
+			".smem-ad-field{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;}",
 			".smem-ad-field .smem-autodream-key{min-width:96px;}",
 			".smem-actions{display:flex;gap:6px;}",
 			// ── 模态确认框（2.5.0，D39）：替掉全部就地确认条 ──
@@ -275,17 +279,26 @@
 			// 列表本身是 `position:absolute;inset:0`（为了在定高里自己滚），高度改 auto 之后必须
 			// 回到文档流，否则父容器量不到内容高度；同时把卡的 flex 骨架松掉，高度才真的由内容决定。
 			// `min-height` 留 200px 是给详情浮层用的（它 absolute 在 `.smap-wrap` 里，太矮会挤成一条）。
-			".smem-starmap:has(.smap-timeline){height:auto;}",
-			".smem-starmap:has(.smap-timeline) .smap-card,.smem-starmap:has(.smap-timeline) .smap-wrap{flex:none;}",
-			".smem-starmap:has(.smap-timeline) .smap-wrap{min-height:200px;}",
-			".smem-starmap:has(.smap-timeline) .smap-timeline{position:static;overflow:visible;}",
+			// **3.1.7 加回上限**：上一轮为了「3 条也别留一大片空白」把高度改成 auto，方向对，但漏了
+			// 另一半 —— 列表没有上限。500 条时页面约 20,967px，`.smap-panel`（absolute top:10/bottom:10）
+			// 跟着被拉成整条列表高，点开详情几乎看不到（它铺满整页）。
+			// 现在两头都管住：外框 `max-height` 封顶 55vh/620，时间线自己滚；详情浮层钉在顶部、
+			// 最高只到外框内部，于是「3 条塌下去」和「80 条不炸开」同时成立。
+			// `- 96px` 是给卡头与列表头留的固定高（搜索条 + 排序行），不随内容变。
+			".smem-starmap:has(.smap-timeline){height:auto;max-height:clamp(320px,55vh,620px);}",
+			".smem-starmap:has(.smap-timeline) .smap-card{flex:none;min-height:0;}",
+			".smem-starmap:has(.smap-timeline) .smap-wrap{flex:none;min-height:200px;}",
+			".smem-starmap:has(.smap-timeline) .smap-timeline{position:static;overflow-y:auto;max-height:calc(clamp(320px,55vh,620px) - 96px);}",
+			".smem-starmap:has(.smap-timeline) .smap-panel{top:10px;bottom:auto;max-height:calc(100% - 36px);}",
 			// ── 「自动做梦」面板 ──
 			// 融入型：全部走宿主变量，控件复用已有的 chip / input / btn 语言，不另造一套。
-			".smem-autodream{display:flex;flex-direction:column;gap:12px;}",
+			// **3.1.7：gap 12 → 16**。这一条在文件里**晚于** `.smem-module-card{gap:16px}`，同权重
+			// 会把它覆盖掉 —— 于是「卡内节间距」出现两种值（模块卡 16、自动做梦 12），
+			// 「卡套卡拍平后靠间距分组」这件事就打了折。统一到 16。
+			".smem-autodream{display:flex;flex-direction:column;gap:16px;}",
 			// **2026-12-10 拍平**：这一层原先自带边框 + 圆角 + 底色，而它总是长在 `.smem-module-card`
 			// （同底色）里面 —— 内外两层同色、各画一圈线，屏上只剩「框套框」（外部访问一屏曾有 6 层）。
 			// 现在它只是一个分组：无框、无底、无内距，节与节之间靠外层卡的 gap 分开。
-			// 例外只有一个：拍平后真分不清节的地方才加 `.smem-autodream-sec--boxed`（本轮没用到）。
 			".smem-autodream-sec{display:flex;flex-direction:column;gap:9px;}",
 			".smem-autodream-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;}",
 			".smem-autodream-key{font-size:12px;color:var(--dsw-alias-label-secondary);flex:none;min-width:78px;}",
@@ -402,15 +415,36 @@
 			// 上一轮为了「跟徽标排在一起要规整」把它做成了徽标同款几何，结果头部一行里出现了
 			// 四种形状混读（无框计数 / 灰框徽标 / 红框徽标 / 带框的链接），最像徽标的那枚反而是动作。
 			// 现在它只靠 ★ 那点琥珀色被看见 —— 状态是框、动作是按钮、这枚是字。
-			".smem-star-cta{display:inline-flex;align-items:center;gap:2px;position:relative;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;text-decoration:none;white-space:nowrap;padding:0;transition:color .16s;}",
-			".smem-star-cta:hover,.smem-star-cta:focus-visible{color:var(--dsw-alias-state-warn-primary);outline:none;}",
+			// **3.1.7 又把细边框还回来**（用户拍板，2026-12-10）：无框版本在一行徽标里显得「飘」，
+			// 像漏了样式的一串裸字。所以恢复 `1px + radius 6 + padding 0 6px`，但**不加底色** ——
+			// 它跟徽标的区别靠「没有填充」维持，形状上不再无依无据。hover / 焦点时边框转琥珀，
+			// 与 ★ 同色，于是「变热」这件事是整枚一起发生的。
+			".smem-star-cta{display:inline-flex;align-items:center;gap:2px;position:relative;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;text-decoration:none;white-space:nowrap;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:0 6px;transition:color .16s,border-color .16s;}",
+			// **3.1.7：hover 与 focus-visible 拆成两条**。上一轮同一条里写了 `outline:none`，
+			// 键盘焦点于是只剩颜色变化（灰 → 琥珀），在浅色主题下几乎看不出「现在焦点在哪」。
+			// hover 仍然不要 outline（鼠标用户不需要额外的环）；focus-visible 补一个宿主蓝的实心环，
+			// 叠在细边框之外（outline-offset:2px），两种提示互不抹掉。
+			".smem-star-cta:hover{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary);outline:none;}",
+			".smem-star-cta:focus-visible{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary);outline:2px solid var(--dsw-alias-border-selected);outline-offset:2px;}",
 			// ★ 常驻琥珀色：整串灰字里唯一的颜色。**这就是「存在感」的来源** ——
-			// 靠一点颜色，不靠尺寸、不靠边框、不靠闪烁。
+			// 就这一枚字靠颜色（链接那圈细边框只负责「别飘」，不承担存在感）。
 			".smem-star-glyph{color:var(--dsw-alias-state-warn-primary);font-size:13px;line-height:1;}",
 			// 浮窗朝**下**展开：链接在面板最上面一行，朝上会被面板边缘裁掉。
 			// z-index 要高过列表（列表里有自己的 sticky 头）。
-			".smem-star-tip{position:absolute;top:calc(100% + 6px);left:0;z-index:30;padding:5px 9px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-size:12px;line-height:17px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.22);opacity:0;pointer-events:none;transition:opacity .16s;}",
+			// **3.1.7：不再 nowrap**。这句实话是整串中文里最长的一条，`white-space:nowrap` +
+			// `left:0` 的绝对定位在 320/420px 下会越界 29–34px（把整个文档横向撑出滚动条）。
+			// 改成限宽 + 允许折行：宽屏照样一行，窄屏在自己的宽度内换行。
+			// ⚠️ 只写 `max-width` + `white-space:normal` **不够**：这个浮层的包含块是
+			// `.smem-star-cta`（position:relative，宽仅 68px），绝对定位盒子的 shrink-to-fit
+			// 可用宽度就是那 68px —— 一旦允许折行，它会缩成「4 字一列」（2026-12-10 截图实测）。
+			// `width:max-content` 把宽度钉回内容宽（实测 150px），于是 normal 只在内容真超过
+			// `max-width` 时才起作用，与「限宽防溢出」的原意一致。
+			".smem-star-tip{position:absolute;top:calc(100% + 6px);left:0;z-index:30;padding:5px 9px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-size:12px;line-height:17px;width:max-content;max-width:min(320px,calc(100vw - 24px));white-space:normal;box-shadow:0 6px 18px rgba(0,0,0,.22);opacity:0;pointer-events:none;transition:opacity .16s;}",
 			".smem-star-cta:hover .smem-star-tip,.smem-star-cta:focus-visible .smem-star-tip{opacity:1;}",
+			// **3.1.7：≤480px 干脆不显示浮层**。限宽 + 折行已经能不出横向滚动条，
+			// 但窄屏上这枚浮层会盖住头部整行 —— 一句话的收益不值这个代价。
+			// 链接本身照常可点、`aria-label` 仍在（读屏用户照样知道它指向哪），只是不再弹视觉提示。
+			"@media (max-width:480px){.smem-star-tip{display:none;}}",
 			"@media (prefers-reduced-motion:reduce){.smem-star-cta,.smem-star-tip{transition:none;}}",
 			// 插件详情页那枚（2.16.0）：整张卡底部靠右，和折叠行一起常显。
 			".smem-plugin-card-star{margin:2px 0 0;display:flex;justify-content:flex-end;}",

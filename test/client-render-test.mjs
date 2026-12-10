@@ -3650,7 +3650,7 @@ async function main() {
     ok(css.indexOf('@media (max-width:420px)') >= 0, '有 ≤420px 的窄窗媒体查询')
     ok(css.indexOf('.smem-clamp-2') >= 0 && css.indexOf('.smem-actions-sep') >= 0, 'clamp 与动作分隔规则都在')
     ok(/\.smem-starmap\{[^}]*height:clamp\(320px,55vh,620px\)/.test(css), '星图高度用 clamp（矮窗口不再撑出弹窗）')
-    ok(/\.smem-ad-grid2\{[^}]*minmax\(260px,1fr\)/.test(css), '两列网格在 ~560px 就能成立')
+    ok(/\.smem-ad-grid2\{[^}]*minmax\(280px,1fr\)/.test(css), '参数网格 280px 一列：1240px 下回 3 列，560px 容器下 1 列')
 
     // 15g 抽屉可访问性
     tree = await rt.settle(C, {})

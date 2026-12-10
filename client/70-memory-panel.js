@@ -1298,29 +1298,32 @@
 					h(StarLink, { key: "star" }),
 					h("span", { className: "smem-head-spacer", key: "sp" }),
 					// 动作归到右端操作组（2026-12-10）：状态是徽标、动作是按钮，一行里不再混着。
-					// 这一组**常显**（原来是 `tab === "files"` 才渲染）：里面那颗「复制修复提示词」
-					// 只在库健康页有用，收起整组会让它跟着消失。
-					h("span", { className: "smem-head-actions", key: "act" }, [
-						tab === "files"
-							? h("button", { type: "button", className: "smem-btn", key: "open", disabled: busy || !dirOk, title: t("header.openFolderTitle"), onClick: openMemoryFolder }, t("header.openFolder"))
-							: null,
-						tab === "files"
-							? h("button", { type: "button", className: "smem-btn", key: "refresh", disabled: busy || loading, onClick: load }, t("header.refresh"))
-							: null,
-						// 2.6.0「复制修复提示词」：只在真有内容时出现（体检有问题 或 冲突待裁决）。
-						// 提示词里 A / B 两段分开写，所以一颗按钮不会把「要修」与「只判断」混成一件事。
-						(healthWork > 0)
-							? h("button", {
-									type: "button", className: "smem-btn", key: "cp",
-									title: t("header.copyHealthTitle", { count: healthWork }),
-									"aria-label": t("header.copyHealthTitle", { count: healthWork }),
-									onClick: copyHealthPrompt,
-								}, t("header.copyFixPrompt"))
-							: null,
-						tab === "files"
-							? h("button", { type: "button", className: "smem-btn smem-btn-primary", key: "add", onClick: openAdd }, t("action.add"))
-							: null,
-					]),
+					// **3.1.7 改成有条件渲染**：这一组原来无条件挂着，可它内部四颗按钮全都带
+					// `tab === "files"` 或 `healthWork > 0` 的前置 —— 于是在星图 / 自动做梦 / 实验性
+					// 页签上它只是个空 flex 项，白吃头部 `gap` 的一份 16px，把右边的按钮往左推。
+					// 现在外壳跟内容同条件：真有一颗按钮才渲染这一组。
+					(tab === "files" || healthWork > 0)
+						? h("span", { className: "smem-head-actions", key: "act" }, [
+							tab === "files"
+								? h("button", { type: "button", className: "smem-btn", key: "open", disabled: busy || !dirOk, title: t("header.openFolderTitle"), onClick: openMemoryFolder }, t("header.openFolder"))
+								: null,
+							tab === "files"
+								? h("button", { type: "button", className: "smem-btn", key: "refresh", disabled: busy || loading, onClick: load }, t("header.refresh"))
+								: null,
+							// 2.6.0「复制修复提示词」：只在真有内容时出现（体检有问题 或 冲突待裁决）。
+							// 提示词里 A / B 两段分开写，所以一颗按钮不会把「要修」与「只判断」混成一件事。
+							(healthWork > 0)
+								? h("button", {
+										type: "button", className: "smem-btn", key: "cp",
+										title: t("header.copyHealthTitle", { count: healthWork }),
+										"aria-label": t("header.copyHealthTitle", { count: healthWork }),
+										onClick: copyHealthPrompt,
+									}, t("header.copyFixPrompt"))
+								: null,
+							tab === "files"
+								? h("button", { type: "button", className: "smem-btn smem-btn-primary", key: "add", onClick: openAdd }, t("action.add"))
+								: null,
+						]) : null,
 				]),
 				// 更新提示：四个 tab 共用一条，只在真有新版时出现；「×」只是这次不看
 				updateInfo
