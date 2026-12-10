@@ -1,4 +1,4 @@
-# sage-mem 进度真相（2026-12-10 20:57 核对 · 3.1.7 已发；web / desktop 仍 3.1.6）
+# sage-mem 进度真相（2026-12-10 21:12 核对 · 3.1.7 已发；web 已装 3.1.7 / desktop 3.1.6）
 
 > **本文件由发版流程维护，不是旁注。** 规矩只有一条：**每次 `git tag` 之前，把 `npm view sage-mem version` / `git tag` / 两端装机 这三处现查一遍，改对这张表再发。**
 >
@@ -26,8 +26,8 @@
 
 | profile | 版本 | 说明 |
 |---|---|---|
-| web | **3.1.6** | 2026-12-10 18:55 装（`dsh plugin --profile web add sage-mem@3.1.6`）。**3.1.7 待装**。核对方式：`node_modules/sage-mem/package.json` 的 version、`node -e import` 能加载、`dsh --profile web --dump-config` 里 sage-mem 在场 |
-| desktop | **3.1.6** | 2026-12-10 19:20 由用户手动升级（`profiles/desktop/package.json` mtime 19:20:17；`node_modules` 里的文件 mtime 18:55 是 store 硬链时间，不是安装时间）。桌面主进程 19:22:13 启动，晚于安装，**注入表已带上 3.1.6**。**3.1.7 待装** |
+| web | **3.1.7** | 2026-12-10 21:11 装（`dsh plugin --profile web add sage-mem@3.1.7`）。核对方式：`node_modules/sage-mem/package.json` 的 version、`node -e import` 能加载、`dsh --profile web --dump-config` 里 sage-mem 在场 |
+| desktop | **3.1.6** | 2026-12-10 19:20 由用户手动升级（`profiles/desktop/package.json` mtime 19:20:17；`node_modules` 里的文件 mtime 18:55 是 store 硬链时间，不是安装时间）。桌面主进程 19:22:13 启动，晚于安装，**注入表已带上 3.1.6**。**3.1.7 由用户自己装** |
 
 ## 三、版本号语义（哪里容易搞混）
 
