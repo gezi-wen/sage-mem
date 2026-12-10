@@ -57,16 +57,21 @@
 			".smem-card:hover{border-color:var(--dsw-alias-border-l3);}",
 			".smem-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}",
 			".smem-card-title{font-weight:600;flex:1;min-width:120px;overflow-wrap:anywhere;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}",
-			".smem-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:1px 6px;white-space:nowrap;}",
+			// 状态徽标**只有一种外观**（2026-12-10 统一）：1px 线 + 6px 圆角 + 11px 字 + 0/6 内距。
+			// 头部那一行原来混着「无框灰字计数」与「灰框 / 红框徽标」两种，读起来像两种东西；
+			// 现在 `.smem-badge` 与 `.smem-tool-badge` 同款，红只留在 `--bad` 的文字与边框上。
+			".smem-badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:0 6px;white-space:nowrap;}",
 			".smem-narrative{color:var(--dsw-alias-label-secondary);font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere;}",
 			'.smem-narrative[data-clamp="1"]{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}',
 			".smem-card-foot{display:flex;justify-content:flex-end;}",
 			// ── 档案馆（文件列表）──
-			// 归档条目整体「退役」：虚线边框 + 灰底 + 内容压灰。
+			// 归档条目整体「退役」：灰底 + 内容压灰（2026-12-10 起边框回到实线，见下面那条）。
 			// ⚠️ 灰的只许是**内容**（下面这几条只点标题/类型章/标签/正文的字色）。
 			// 绝不给整张卡片加 opacity / filter —— 那会把里面的「编辑 / 恢复」按钮一起灰掉，
 			// 用户会以为按钮不可按（同类误读已经栽过一次）。
-			".smem-card--archived{border-style:dashed;background:var(--dsw-alias-bg-layer-2);}",
+			// 2026-12-10：**虚线改实线**。虚线在工具界面里显旧（像草稿 / 像占位），而「这条已归档」
+			// 已经由底色差（bg-layer-2）+ 下面两条压灰规则说清楚了，不需要再用线型重复一遍。
+			".smem-card--archived{background:var(--dsw-alias-bg-layer-2);}",
 			".smem-card--archived .smem-card-title,.smem-card--archived .smem-badge,.smem-card--archived .smem-tag,.smem-card--archived .smem-narrative{color:var(--dsw-alias-label-secondary);}",
 			".smem-card--archived .smem-badge,.smem-card--archived .smem-tag{opacity:.78;}",
 			// 归档文件的「原样文本」编辑器：等宽字体，正文一字不改。
@@ -222,10 +227,20 @@
 			// 一屏两张模块卡，就必须看得出「这张卡到哪儿为止」——
 			// 否则下面那张会被读成「当前这一段的内容」（2026-11-08 维护时一眼看到的正是这个）。
 			// 所以每张卡自己带边框；卡头（开关 + 标题 + 状态）在分段之外，底下一条线把它和内容分开。
-			".smem-module-card{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);padding:14px 16px;}",
+			// **2026-12-10 拍平「卡套卡」**：卡**里面**不再套框。原来每个 `.smem-autodream-sec`
+			// 也带边框 + 圆角 + 同一层底色，于是一屏叠出好几层「同底色 + 各画一圈线」的盒子 ——
+			// 那些线不提供任何信息，只提供噪音。现在卡内只有间距（gap 16px）分组，
+			// 卡头的 border-bottom 是这张卡里唯一的线。
+			".smem-module-card{border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);padding:14px 16px;display:flex;flex-direction:column;gap:16px;}",
+			// 分段容器（60/62 里那三个 `key:"seg-*"` 的无类名 div）里的节也一样靠间距分组 ——
+			// 它们不是卡的直接子节点，吃不到上面那条 gap，所以在这一层补一份。
+			// 用「无类名」选中它们是为了不动 60/62 的渲染结构（本轮只改样式层）。
+			".smem-module-card > div:not([class]){display:flex;flex-direction:column;gap:16px;}",
 			".smem-module-head{padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l1);margin-bottom:12px;}",
-			".smem-module-card .smem-modcard-head{padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l1);margin-bottom:12px;}",
-			".smem-module-card .smem-subtabs{margin-bottom:12px;}",
+			// 卡头 / 分段条的下边距交给 gap —— 两条线之间只该有一种间距来源。
+			".smem-module-card .smem-module-head{padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l1);margin-bottom:0;}",
+			".smem-module-card .smem-modcard-head{padding-bottom:10px;border-bottom:1px solid var(--dsw-alias-border-l1);margin-bottom:0;}",
+			".smem-module-card .smem-subtabs{margin-bottom:0;}",
 			".smem-modcard-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}",
 			".smem-modcard-title{font-weight:600;font-size:13px;}",
 			".smem-modcard-head .smem-modcard-status{margin-left:auto;color:var(--dsw-alias-label-tertiary);font-size:12px;}",
@@ -252,10 +267,26 @@
 			// 高度预算压到 62vh（原 70vh）：设置弹窗本身高度有限，
 			// 70vh 在较矮的设置弹窗视口下会把星图底部的图例和计数挤出面板之外。
 			".smem-starmap{display:flex;flex-direction:column;height:clamp(320px,55vh,620px);min-height:280px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;overflow:hidden;}",
+			// ── 「列表」视角按内容收缩（2026-12-10）──
+			// 上面那条定高是给**星空**视角的：画布按容器尺寸算像素，动它等于动绘制参数，不许动。
+			// 列表视角没有画布，定高只会在数据少时留一大片空白（3 条数据 → 空白占八成）。
+			// 判据是 `.smap-timeline` 在不在（`13-starmap-panel.js` 只在列表视角渲染它），
+			// 所以不必把视角状态往上抬一层；浏览器不支持 `:has()` 时退回原来的定高，不会坏。
+			// 列表本身是 `position:absolute;inset:0`（为了在定高里自己滚），高度改 auto 之后必须
+			// 回到文档流，否则父容器量不到内容高度；同时把卡的 flex 骨架松掉，高度才真的由内容决定。
+			// `min-height` 留 200px 是给详情浮层用的（它 absolute 在 `.smap-wrap` 里，太矮会挤成一条）。
+			".smem-starmap:has(.smap-timeline){height:auto;}",
+			".smem-starmap:has(.smap-timeline) .smap-card,.smem-starmap:has(.smap-timeline) .smap-wrap{flex:none;}",
+			".smem-starmap:has(.smap-timeline) .smap-wrap{min-height:200px;}",
+			".smem-starmap:has(.smap-timeline) .smap-timeline{position:static;overflow:visible;}",
 			// ── 「自动做梦」面板 ──
 			// 融入型：全部走宿主变量，控件复用已有的 chip / input / btn 语言，不另造一套。
 			".smem-autodream{display:flex;flex-direction:column;gap:12px;}",
-			".smem-autodream-sec{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:10px 12px;display:flex;flex-direction:column;gap:9px;}",
+			// **2026-12-10 拍平**：这一层原先自带边框 + 圆角 + 底色，而它总是长在 `.smem-module-card`
+			// （同底色）里面 —— 内外两层同色、各画一圈线，屏上只剩「框套框」（外部访问一屏曾有 6 层）。
+			// 现在它只是一个分组：无框、无底、无内距，节与节之间靠外层卡的 gap 分开。
+			// 例外只有一个：拍平后真分不清节的地方才加 `.smem-autodream-sec--boxed`（本轮没用到）。
+			".smem-autodream-sec{display:flex;flex-direction:column;gap:9px;}",
 			".smem-autodream-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;}",
 			".smem-autodream-key{font-size:12px;color:var(--dsw-alias-label-secondary);flex:none;min-width:78px;}",
 			/**
@@ -367,11 +398,12 @@
 			// 「太不显眼」——2.5.0 已经按那句话抬过一轮透明度与底色，再抬就是贴脸了。
 			// 真正的问题是**它不在用户做决定的位置上**：记忆面板是来干活的地方，
 			// 角落那枚小字得靠运气才被看见。现在它跟体检/冲突徽标排在同一行 —— 一开面板就在。
-			// 几何上**故意跟旁边那排徽标一模一样**（1px 实线 + 6px 圆角 + 11px 字 + 0/6 内距，
-			// 见 `.smem-tool-badge`）：用户把这一排当成「状态条」在读，一枚不描边的灰字
-			// 混在里面才叫不合规整。区别只留在两处 —— ★ 是琥珀色、hover 整枚变琥珀。
-			".smem-star-cta{display:inline-flex;align-items:center;gap:2px;position:relative;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;text-decoration:none;white-space:nowrap;padding:0 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;transition:color .16s,border-color .16s,background .16s;}",
-			".smem-star-cta:hover,.smem-star-cta:focus-visible{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary);background:var(--dsw-alias-bg-layer-2);outline:none;}",
+			// **2026-12-10 降级成纯文字链接**：去掉了 1px 边框与内距（`padding:0`）。
+			// 上一轮为了「跟徽标排在一起要规整」把它做成了徽标同款几何，结果头部一行里出现了
+			// 四种形状混读（无框计数 / 灰框徽标 / 红框徽标 / 带框的链接），最像徽标的那枚反而是动作。
+			// 现在它只靠 ★ 那点琥珀色被看见 —— 状态是框、动作是按钮、这枚是字。
+			".smem-star-cta{display:inline-flex;align-items:center;gap:2px;position:relative;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:18px;text-decoration:none;white-space:nowrap;padding:0;transition:color .16s;}",
+			".smem-star-cta:hover,.smem-star-cta:focus-visible{color:var(--dsw-alias-state-warn-primary);outline:none;}",
 			// ★ 常驻琥珀色：整串灰字里唯一的颜色。**这就是「存在感」的来源** ——
 			// 靠一点颜色，不靠尺寸、不靠边框、不靠闪烁。
 			".smem-star-glyph{color:var(--dsw-alias-state-warn-primary);font-size:13px;line-height:1;}",

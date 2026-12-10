@@ -1278,17 +1278,9 @@
 								: conflictOpen > 0 ? t("header.conflictOpen", { count: conflictOpen })
 								: t("header.conflictEmpty"))
 						: null,
-					// 2.6.0：**一颗**按钮收在两组徽标之后（2026-11-10 定：保持界面简洁）。
-					// 只在真有内容时出现（体检有问题 或 冲突待裁决）；提示词里 A / B 两段分开写，
-					// 所以一颗按钮不会把「要修」与「只判断」混成一件事。
-					(healthWork > 0)
-						? h("button", {
-								type: "button", className: "smem-btn", key: "cp",
-								title: t("header.copyHealthTitle", { count: healthWork }),
-								"aria-label": t("header.copyHealthTitle", { count: healthWork }),
-								onClick: copyHealthPrompt,
-							}, t("header.copyFixPrompt"))
-						: null,
+					// 2.6.0 那颗「复制修复提示词」**已挪进右端操作组**（2026-12-10）：它是一颗按钮，
+					// 原来夹在体检 / 冲突徽标中间，同一行里状态与动作混着读。现在排在「刷新」之后、
+					// 「+ 添加记忆」之前（见下面的 `.smem-head-actions`）。
 					restartPending
 						? h("button", {
 								type: "button", key: "rs", className: "smem-tool-badge smem-ad-badge--warn",
@@ -1305,11 +1297,30 @@
 					// 免得跟「刷新/添加」抢同一排按钮的位置。
 					h(StarLink, { key: "star" }),
 					h("span", { className: "smem-head-spacer", key: "sp" }),
-					h("span", { className: "smem-head-actions", key: "act" }, tab === "files" ? [
-						h("button", { type: "button", className: "smem-btn", key: "open", disabled: busy || !dirOk, title: t("header.openFolderTitle"), onClick: openMemoryFolder }, t("header.openFolder")),
-						h("button", { type: "button", className: "smem-btn", key: "refresh", disabled: busy || loading, onClick: load }, t("header.refresh")),
-						h("button", { type: "button", className: "smem-btn smem-btn-primary", key: "add", onClick: openAdd }, t("action.add")),
-					] : null),
+					// 动作归到右端操作组（2026-12-10）：状态是徽标、动作是按钮，一行里不再混着。
+					// 这一组**常显**（原来是 `tab === "files"` 才渲染）：里面那颗「复制修复提示词」
+					// 只在库健康页有用，收起整组会让它跟着消失。
+					h("span", { className: "smem-head-actions", key: "act" }, [
+						tab === "files"
+							? h("button", { type: "button", className: "smem-btn", key: "open", disabled: busy || !dirOk, title: t("header.openFolderTitle"), onClick: openMemoryFolder }, t("header.openFolder"))
+							: null,
+						tab === "files"
+							? h("button", { type: "button", className: "smem-btn", key: "refresh", disabled: busy || loading, onClick: load }, t("header.refresh"))
+							: null,
+						// 2.6.0「复制修复提示词」：只在真有内容时出现（体检有问题 或 冲突待裁决）。
+						// 提示词里 A / B 两段分开写，所以一颗按钮不会把「要修」与「只判断」混成一件事。
+						(healthWork > 0)
+							? h("button", {
+									type: "button", className: "smem-btn", key: "cp",
+									title: t("header.copyHealthTitle", { count: healthWork }),
+									"aria-label": t("header.copyHealthTitle", { count: healthWork }),
+									onClick: copyHealthPrompt,
+								}, t("header.copyFixPrompt"))
+							: null,
+						tab === "files"
+							? h("button", { type: "button", className: "smem-btn smem-btn-primary", key: "add", onClick: openAdd }, t("action.add"))
+							: null,
+					]),
 				]),
 				// 更新提示：四个 tab 共用一条，只在真有新版时出现；「×」只是这次不看
 				updateInfo
@@ -1462,7 +1473,7 @@
 										h("span", { className: "smem-label", key: "l" }, t("form.type")),
 										h("div", { className: "smem-chips", key: "chips" }, TYPE_ORDER.map(function (id) {
 											const meta = TYPE_META[id];
-											return h(Chip, { key: id, label: meta[0] + " " + typeLabel(id), on: formType === id, onClick: function () { setFormType(id); } });
+											return h(Chip, { key: id, label: (meta[0] ? meta[0] + " " : "") + typeLabel(id), on: formType === id, onClick: function () { setFormType(id); } });
 										})),
 									]),
 									h("label", { className: "smem-label", key: "ln" }, t("form.fileName", { type: formType })),

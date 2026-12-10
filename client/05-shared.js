@@ -219,11 +219,17 @@
 		const TYPE_ORDER = ["user", "feedback", "project", "reference"];
 		const TYPE_SORT = ["user", "feedback", "project", "reference", "special"];
 		const TYPE_LABEL = { user: "用户", feedback: "反馈", project: "项目", reference: "参考", special: "特殊" };
+		// 类型徽标的词表。**2026-12-10 起不再带 emoji 图标** —— 徽标已经有「文字 + 框」两种区分手段，
+		// 再叠一个 emoji 只是噪音（而且 emoji 的基线 / 字重跟正文永远对不齐）。
+		// ⚠️ 保留二元组形状（第 0 位留空串），没有缩成一元或字符串：三处消费点（`50-shared-ui.js`
+		// 的两张卡片徽标、`70-memory-panel.js` 的建卡 chip）都按 `meta[0]` 解构图标位，
+		// 改成 `[TYPE_LABEL.user]` 会印出「用户 用户」，改成字符串则 `meta[0]` 读到「用」。
+		// 拼串处已写成「图标位为空就不加空格」，所以空串不会在徽标里留下前导空格。
 		const TYPE_META = {
-			user: ["👤", TYPE_LABEL.user],
-			feedback: ["📌", TYPE_LABEL.feedback],
-			project: ["📁", TYPE_LABEL.project],
-			reference: ["🔗", TYPE_LABEL.reference],
+			user: ["", TYPE_LABEL.user],
+			feedback: ["", TYPE_LABEL.feedback],
+			project: ["", TYPE_LABEL.project],
+			reference: ["", TYPE_LABEL.reference],
 		};
 		// 星图配色：深色档（夜空）与浅色档（暖纸 + 矿物颜料）各一套，色相错开才分得清类型。
 		const TYPE_COLOR_DARK = {

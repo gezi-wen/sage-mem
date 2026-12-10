@@ -297,7 +297,7 @@
 			const isOpen = !!props.expanded;
 			return h("div", { className: "smem-card", key: item.file }, [
 				h("div", { className: "smem-card-head", key: "head" }, [
-					h("span", { className: "smem-badge", key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, meta[0] + " " + typeLabel(TYPE_META[item.type] ? item.type : "reference")),
+					h("span", { className: "smem-badge", key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, (meta[0] ? meta[0] + " " : "") + typeLabel(TYPE_META[item.type] ? item.type : "reference")),
 					h("span", { className: "smem-card-title", key: "title" }, item.file),
 					h("span", { className: "smem-muted", key: "size" }, fmtSize(item.size)),
 				]),
@@ -411,7 +411,7 @@
 			const descOpen = sDescOpen[0], setDescOpen = sDescOpen[1];
 			return h("div", { className: "smem-card smem-card--archived", key: item.file }, [
 				h("div", { className: "smem-card-head", key: "head" }, [
-					h("span", { className: "smem-badge", key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, meta[0] + " " + typeLabel(TYPE_META[item.type] ? item.type : "reference")),
+					h("span", { className: "smem-badge", key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, (meta[0] ? meta[0] + " " : "") + typeLabel(TYPE_META[item.type] ? item.type : "reference")),
 					h("span", { className: "smem-card-title", key: "title" }, item.file),
 					h("span", { className: "smem-ar-meta", key: "at", title: t("card.archivedAtTitle") }, t("card.archivedAt", { at: item.archivedAt || t("card.unknownTime") })),
 					h("span", { className: "smem-muted", key: "size" }, fmtSize(item.size)),
