@@ -1,4 +1,4 @@
-# sage-mem 进度真相（2026-12-10 21:47 核对 · 3.1.7 已发；web / desktop 都已装 3.1.7）
+# sage-mem 进度真相（2026-12-13 01:40 核对 · 3.1.8 已发；web / desktop 待装 3.1.8）
 
 > **本文件由发版流程维护，不是旁注。** 规矩只有一条：**每次 `git tag` 之前，把 `npm view sage-mem version` / `git tag` / 两端装机 这三处现查一遍，改对这张表再发。**
 >
@@ -8,26 +8,26 @@
 
 ## 一、已发版本（npm / tag / Release 三处一致）
 
-最近 18 个版本号在 npm 上有、本地 tag 有、GitHub Release 有，**逐个对齐**：
+最近 23 个版本号在 npm 上有、本地 tag 有、GitHub Release 有，**逐个对齐**：
 
 ```
 2.27.0  2.27.1  2.28.0  2.29.0  2.29.1  2.30.0  2.31.0  2.32.0  2.33.0
 2.33.1  2.33.2  2.33.3  2.33.4  3.0.0   3.1.0   3.1.1   3.1.2   3.1.3
-3.1.4   3.1.5   3.1.6   3.1.7
+3.1.4   3.1.5   3.1.6   3.1.7   3.1.8
 ```
 
-- 当前 `latest` = **3.1.7**（2026-12-10 发布；GitHub Release 标 Latest）
+- 当前 `latest` = **3.1.8**（2026-12-13 发布；GitHub Release 标 Latest）
 - 2.23.x / 2.24.x 是「收尾三笔债」拆开发的结果：①删 `use` 死字段 → 2.23.0；③冲突副本挡在 `isMemoryEntry` 门外 → 2.23.1；②对账结果进整理声明 → 2.24.0；2.24.1 是致谢重写的纯文档版
 - **2.25.0 / 2.26.0 / 2.26.1 / 2.27.0 是 12-01 一天发的四版**：读侧 / 写侧 / 收尾 / 跨设备只读检查
 - **2.28.0（2026-12-03）** —— 跨设备拉取；设计 `docs/2.28.0-plan.md`，取舍 D63，工具 `memory_sync_pull`
 - **2.29.0 → 2.33.0 六版全在 2026-12-04 一天内发完**（06:00 UTC 到 12:56 UTC）：界面重做 → 清账 → 判据收口 → 降耦合 + 接入片段 → 视觉收敛 → 交互一致。**这六版没有一版动记忆格式、工具行为或 MCP 协议面**，其中 2.30.0 / 2.31.0 只改了 `listFiles` 的可选字段与 `instructions` 文本
 
-## 二、装机状态（2026-12-10 20:57 核对）
+## 二、装机状态（2026-12-13 01:40 核对）
 
 | profile | 版本 | 说明 |
 |---|---|---|
-| web | **3.1.7** | 2026-12-10 21:11 装（`dsh plugin --profile web add sage-mem@3.1.7`）。核对方式：`node_modules/sage-mem/package.json` 的 version、`node -e import` 能加载、`dsh --profile web --dump-config` 里 sage-mem 在场 |
-| desktop | **3.1.7** | 2026-12-10 21:14 由用户手动升级（`profiles/desktop/package.json` mtime 21:14:47）。桌面主进程 21:29:59 启动，晚于安装，**注入表已带上 3.1.7** |
+| web | **3.1.7** | 2026-12-10 21:11 装（`dsh plugin --profile web add sage-mem@3.1.7`）；待升级 3.1.8。核对方式：`node_modules/sage-mem/package.json` 的 version、`node -e import` 能加载、`dsh --profile web --dump-config` 里 sage-mem 在场 |
+| desktop | **3.1.7** | 2026-12-10 21:14 由用户手动升级；当前装有 0.3.0 兼容的本地临时补丁，待替换为 npm 3.1.8。桌面主进程 21:29:59 启动，晚于安装，**注入表已带上 3.1.7** |
 
 ## 三、版本号语义（哪里容易搞混）
 
@@ -65,6 +65,7 @@
 - **2.33.4 判据统一**：索引链接大小写不敏感、`revisionOf` 拆成 `revisionOfBytes` / `revisionOfText`、`.toLowerCase()` 名字比较全部改走 `nameKey`
 - **3.0.0 跨设备第 3、4 步**：`memory_sync_push`（三道写入门 + 一次 ssh 上行，默认预演）、「跨设备差异」裁决卡（逐行对比 + 留本地/留远端/手工合并）、冲突记录加 `origin`/`host`/`remotePath`、顺手修掉 `spawnSsh` 不关 stdin 导致约 15% 概率白等 30 秒的传输缺陷
 - **3.1.0 跨设备面板化**：外部访问页多一张「跨设备同步」卡（主机 + Tailscale 候选 + 检查/拉取/推送 + 预演执行两态 + 首次确认门），两个远程方法 `sync.devices` / `sync.run`；Tailscale 只列候选、不做鉴权，拿不到就退回手打
+- **3.1.8 兼容补丁**：`memory_sync_check` / `memory_sync_pull` / `memory_sync_push` 补上 DSH 0.3.0 必需的 `output` 声明；六个记忆工具在 0.3.0 上全部恢复注册
 
 ## 五、悬而未决 / 欠账
 
