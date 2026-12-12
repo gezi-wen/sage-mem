@@ -7,6 +7,35 @@
 
 ---
 
+## 3.1.8
+
+**主题：给三个同步工具补 0.3.0 必需的 `output` 声明，修「升级到 DSH 0.3.0 后同步三件套整组不注册」。**
+
+版本判定：3.1.8（PATCH）｜理由：兼容性修复，无新对外面（工具名 / 参数 / 返回值 / 界面均未变）｜运行时源文件 1（`lib/tools/sync-tool.js`）、有效改动 12 行｜护栏内
+
+### 行为变更
+
+**一处，只在 DSH 0.3.0 及以上可见：三个同步工具恢复注册。**
+
+DSH 0.3.0 的 `dsh-tools` 在 `register()` 里执行 `assertToolDefinition`，要求每个工具声明 `output { schema, render, presentationMeta? }`，且 `output.render` 必须是函数。3.1.7 的检索三件套（`search_memory` / `read_memory` / `trim_memory`）本来就有 `output`，同步三件套（`memory_sync_check` / `memory_sync_pull` / `memory_sync_push`）漏了 —— 注册时抛出的错误被 `mountMemoryTools` 的 `try/catch` 吞成一条 warning，后面的工具也不再注册。本版在这三个工具的定义里各补一段 `output`：`schema: { type: 'object' }`，`render` 把返回值序列化成文本。
+
+0.2.x 宿主对多出来的 `output` 字段无感（检索三件套从早于此的版本起就带着它发布）。
+
+### 不变
+
+- 工具名、参数 schema、返回值结构、工具行为与界面一律未动；记忆格式、同步协议与设置项未动。
+- `lib/` 下只改 `sync-tool.js`；`client/` 零改动；`package.json` 只改版本号。
+
+### 新增测试
+
+无新增测试文件。原有 `memory-tools-test.mjs` 的注册集合用例（六个工具、不多不少）继续覆盖；本版另用 0.3.0-rc.1 的真实 `dsh-tools` 的 `assertToolDefinition` 对三个定义做了直接校验，并在隔离实验室完成真机确认。
+
+### 实测
+
+- `node test/run.mjs`：7762 passed / 0 failed，89.6 s（3.1.7 + 本补丁的净树）
+- 0.3.0-rc.1 真实 `dsh-tools` 的 `assertToolDefinition`：三个同步工具全部通过
+- 插件实验室（DSH 0.3.0-rc.1，独立 profile）：六个记忆工具全部在场
+
 ## 3.1.7
 
 **主题：把 3.1.6 那轮视觉收口漏下的三处 P1 回归补上，另结三条小账。**
