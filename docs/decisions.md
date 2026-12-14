@@ -1559,7 +1559,7 @@ P2 还原失败，P1 与 P3 都以为自己持锁。反向也会出现 0 个赢�
 
 ## D68 · 压缩前提醒取数纪律与 D2 探针（3.1.9 · P0-D）
 
-**D1 决定**：reserved 的唯一来源是 `requestHeader()?.config?.maxTokens`；缺失/非法按 0 + logOnce（写明「大预留时可能偏晚」的边界），不再静默 return null。W 以 `contextPressure()` 为主，`session.requestContext()` 仅在 provider/model 与当前 header 一致时可用（投影没有 provider/model 字段，不能自证同路由）；都缺就跳过 + logOnce，不自建缓存。`measure(session, header)` 显式传当步同一个 header。`worthMeasuring` threshold-aware：`threshold === null || <= 0` → false 且 measure 次数 0；否则 `min(0.5W, max(0.6×阈值, min(1024, 阈值)))`。
+**D1 决定**：reserved 的唯一来源是 `requestHeader()?.config?.maxTokens`；缺失/非法按 0 + logOnce（写明「大预留时可能偏晚」的边界），不再静默 return null。W 先看 `contextPressure()` 的投影；但投影没有 provider/model 字段、无法自证路由，所以一旦 `session.requestContext()` 证明自己与当前 header 同路由并给出容量，就以它为准（这是对计划 §7.2.4「contextPressure 为主」字面的有据偏差：投影可能还挂着旧路由容量）；两个来源都不可用就跳过 + logOnce，不自建缓存。`measure(session, header)` 显式传当步同一个 header。`worthMeasuring` threshold-aware：`threshold === null || <= 0` → false 且 measure 次数 0；否则 `min(0.5W, max(0.6×阈值, min(1024, 阈值)))`。
 
 **D2 实验室探针（DSH 0.3.0-rc.1）**：`dsh-compaction-basic` **没有** `agent/request` 监听（4 个 ctx.on 是 pre-step / status / session-event / request-error；文档所说「agent/request 压力压缩」与实装不符）。模型切换压缩走 `agent/pre-step` 的 `modelSelection` 分支。**D2 原方案前提不成立，不实现，另评审**。`modelPolicies` 匹配是 `===` 精确、大小写敏感、不 trim（`resolveTargetPolicy`）。
 
