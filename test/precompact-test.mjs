@@ -35,7 +35,9 @@ const {
   fmtTokens,
   pct,
   resolveLines,
+  resolvePolicy,
   resolveThreshold,
+  switchedHeader,
   worthMeasuring,
 } = await import('../lib/precompact/policy.js')
 const { armTier, forgetSession, isArmed, resetSession, stateOf } = await import('../lib/precompact/state.js')
@@ -209,11 +211,11 @@ console.log('== 5b. 数字显示 ==')
 // ── 6. 接线：mount 之后的行为 ────────────────────────────────────
 console.log('== 6. 接线：开关 / 门槛 / 子代理 / 去重 / 复位 ==')
 
-function mockCtx({ compactionConfig } = {}) {
+function mockCtx({ compactionConfig, modelInfo } = {}) {
   const handlers = new Map()
   // `warnings` / `measureHeaders` 是 D1 的取证点：logOnce 只响一次、measure 收到的 header
   // 必须是调用方当步取的那一个（不是重取的新对象）。
-  const calls = { measure: 0, measureHeaders: [], warnings: [] }
+  const calls = { measure: 0, measureHeaders: [], warnings: [], modelInfo: [] }
   const config = compactionConfig ?? { thresholdRatio: 0.8, headroomTokens: 65536 }
   const ctx = {
     logger: {
@@ -236,6 +238,16 @@ function mockCtx({ compactionConfig } = {}) {
         }
       }
       if (name === 'compaction') return { config }
+      if (name === 'llm' && modelInfo !== null) {
+        return {
+          async resolveModelInfo(provider, model, signal) {
+            calls.modelInfo.push({ provider, model, signal })
+            const info = typeof modelInfo === 'function' ? await modelInfo(provider, model, signal) : modelInfo
+            if (info instanceof Error) throw info
+            return info ?? { provider, id: model }
+          },
+        }
+      }
       return undefined
     },
   }
@@ -261,10 +273,12 @@ function makeSession({
   model = 'deepseek-v4',
   window = W,
   requestContext,
+  adapterDefaults,
 } = {}) {
   const headerConfig = { provider, model }
   if (!omitMaxTokens) headerConfig.maxTokens = maxTokens
   const lastHeader = { config: headerConfig }
+  if (adapterDefaults !== undefined) lastHeader.adapterDefaults = adapterDefaults
   const session = {
     window,
     tokens,
@@ -278,7 +292,7 @@ function makeSession({
   return session
 }
 
-const payloadOf = (session) => ({ agent: { session }, signal: { aborted: false } })
+const payloadOf = (session, extra = {}) => ({ agent: { session }, signal: { aborted: false }, ...extra })
 const enterWith = (messages = []) => async () => ({ kind: 'enter', messages })
 
 {
@@ -394,8 +408,8 @@ console.log('== 7. reserved：只来自 header.config.maxTokens，缺失/非法�
 // ── 8. 接线取数（D1）：同源 header、W 回退、门槛阈值化 ────────────
 console.log('== 8. 接线取数：reserved 唯一来源 / W 同源回退 / measure 收到同一 header ==')
 
-function mountFresh(compactionConfig) {
-  const made = mockCtx(compactionConfig ? { compactionConfig } : {})
+function mountFresh(compactionConfig, opts = {}) {
+  const made = mockCtx({ ...(compactionConfig ? { compactionConfig } : {}), ...opts })
   mountPreCompact(made.ctx, { memoryDir: MEM })
   return { ...made, pre: made.handlers.get('agent/pre-step').fn }
 }
@@ -506,7 +520,7 @@ applyRuntimeExperimental({ preCompact: 1, preCompactLead: 8 })
       '投影窗口 131072 与同源 1048576 冲突时用同源的（否则 reserved 撑满小窗口、阈值算成 null）')
   }
 
-  // — 8g. D1 不合并 modelPolicies：命中策略也仍按顶层 headroom 算 —
+  // — 8g. D2：modelPolicies 严格精确比中后覆盖 thresholdRatio / headroomTokens —
   {
     const { pre } = mountFresh({
       thresholdRatio: 0.8,
@@ -514,10 +528,10 @@ applyRuntimeExperimental({ preCompact: 1, preCompactLead: 8 })
       modelPolicies: [{ provider: 'deepseek', model: 'deepseek-v4', thresholdRatio: 0.5, headroomTokens: 4096 }],
     })
     const out = await pre(payloadOf(makeSession({ tokens: 700000 })), enterWith(['m1']))
-    ok(out.messages.length === 2, 'D1 尚未实现 modelPolicies 合并：本步仍会提醒')
+    ok(out.messages.length === 2, 'modelPolicy 命中：本步会提醒')
     const text3 = out.messages[1]?.content?.[0]?.text ?? ''
-    ok(text3.includes('69.3') && !text3.includes('50%'),
-      '触发线仍是顶层的 69.3%（策略里的 headroom 4096 / ratio 0.5 本批不生效）', text3.slice(0, 60))
+    ok(text3.includes('50%') && !text3.includes('69.3'),
+      '触发线用策略的 thresholdRatio 0.5 → 50%（顶层 69.3% 不再生效）', text3.slice(0, 60))
   }
 
   // — 8h. 门槛阈值化：低阈值不再被 0.5W 整段吞掉 —
@@ -562,6 +576,245 @@ applyRuntimeExperimental({ preCompact: 1, preCompactLead: 8 })
     const warm = await pre(payloadOf(warmS), enterWith(['m1']))
     ok(calls.measure === 1, 'threshold=1：压力 1 时恰好调一次 measure')
     ok(warm.messages.length === 2, 'threshold=1：极小阈值仍会提醒（尊重阈值，不永远沉默）')
+  }
+
+  // — 8l. N4：首轮/新会话 header 整缺 → 宿主不做压力压缩，本挂载静默跳过 —
+  {
+    const { pre, calls } = mountFresh()
+    const s = makeSession({ tokens: 900000 })
+    s.requestHeader = () => undefined
+    const out = await pre(payloadOf(s), enterWith(['m1']))
+    ok(out.messages.length === 1 && calls.measure === 0 && calls.warnings.length === 0,
+      'header 整缺：不测压、不提醒、不告警（与宿主 compactIfNeeded 的行为一致）')
+  }
+
+  // — 8m. N5：普通路径（窗口来自投影）也把同一个 header 对象传给 measure —
+  {
+    const { pre, calls } = mountFresh()
+    const s = makeSession({ tokens: 700000 })
+    const out = await pre(payloadOf(s), enterWith(['m1']))
+    ok(out.messages.length === 2 && calls.measureHeaders.length === 1 && calls.measureHeaders[0] === s.lastHeader,
+      '普通路径：measure 收到的就是当步 header（对象同一性）')
+  }
+}
+
+// ── 9. D2：模型切换步与 modelPolicies（口径与宿主 0.3.0-rc.1 一致）──────
+console.log('== 9. D2：切换步按新路由取数 / modelPolicies 精确匹配 ==')
+{
+  // — 9a. modelPolicy 只覆盖它带了的字段，其余继承顶层；未命中/近似不误命中 —
+  {
+    const onlyHeadroom = mountFresh({
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [{ provider: 'deepseek', model: 'deepseek-v4', headroomTokens: 4096 }],
+    })
+    const a = await onlyHeadroom.pre(payloadOf(makeSession({ tokens: 790000 })), enterWith(['m1']))
+    const ta = a.messages[1]?.content?.[0]?.text ?? ''
+    ok(ta.includes('75.2') && !ta.includes('69.3'),
+      '策略只写 headroomTokens：触发线 = (W−reserved−4096) → 75.2%', ta.slice(0, 80))
+
+    const onlyRatio = mountFresh({
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [{ provider: 'deepseek', model: 'deepseek-v4', thresholdRatio: 0.6 }],
+    })
+    const b = await onlyRatio.pre(payloadOf(makeSession({ tokens: 700000 })), enterWith(['m1']))
+    const tb = b.messages[1]?.content?.[0]?.text ?? ''
+    ok(tb.includes('60%') && !tb.includes('69.3'),
+      '策略只写 thresholdRatio：继承顶层 headroom，触发线 = W×0.6 → 60%', tb.slice(0, 80))
+
+    for (const [label, policy] of [
+      ['大小写不同', { provider: 'DeepSeek', model: 'deepseek-v4', thresholdRatio: 0.5 }],
+      ['model 多空格', { provider: 'deepseek', model: ' deepseek-v4', thresholdRatio: 0.5 }],
+    ]) {
+      const m = mountFresh({
+        thresholdRatio: 0.8,
+        headroomTokens: 65536,
+        modelPolicies: [policy],
+      })
+      const out = await m.pre(payloadOf(makeSession({ tokens: 700000 })), enterWith(['m1']))
+      const text = out.messages[1]?.content?.[0]?.text ?? ''
+      ok(text.includes('69.3') && !text.includes('50%'),
+        `modelPolicy 严格 ===：${label}不命中，回落顶层 69.3%`, text.slice(0, 80))
+    }
+
+    const withSummaryCap = mountFresh({
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [{ provider: 'deepseek', model: 'deepseek-v4', maxTokens: 1024 }],
+    })
+    const c = await withSummaryCap.pre(payloadOf(makeSession({ tokens: 130000, window: 204800, omitMaxTokens: true })),
+      enterWith(['m1']))
+    const tc = c.messages[1]?.content?.[0]?.text ?? ''
+    ok(tc.includes('68%') && !tc.includes('67.5'),
+      'modelPolicy.maxTokens 是摘要上限，绝不混进 reserved（reserved 仍按 header 缺失→0）', tc.slice(0, 80))
+  }
+
+  // — 9b. 纯函数 switchedHeader：与宿主同形（删旧推理档位、按 adapterDefaults 删 maxTokens）—
+  {
+    const prev = {
+      config: { provider: 'a', model: 'x', maxTokens: 100, reasoningEffort: 'high' },
+      adapterDefaults: { maxTokens: true },
+      extra: 1,
+    }
+    const h1 = switchedHeader(prev, { provider: 'b', model: 'y' })
+    ok(h1 !== undefined && h1.config.provider === 'b' && h1.config.model === 'y',
+      'switchedHeader：provider/model 换成 selection 的')
+    ok(h1 !== undefined && h1.config.reasoningEffort === undefined,
+      'selection 没带 reasoningEffort → 旧的被删掉，不跨路由继承')
+    ok(h1 !== undefined && h1.config.maxTokens === undefined && h1.adapterDefaults === undefined,
+      '旧 header 的 adapterDefaults.maxTokens=true → 新 header 删掉 maxTokens 与 adapterDefaults')
+    ok(prev.config.maxTokens === 100 && prev.config.reasoningEffort === 'high' && prev.adapterDefaults?.maxTokens === true,
+      '不改原 header（纯函数、无副作用）')
+    const h2 = switchedHeader({ config: { provider: 'a', model: 'x', maxTokens: 100, reasoningEffort: 'high' } },
+      { provider: 'b', model: 'y', reasoningEffort: 'low' })
+    ok(h2 !== undefined && h2.config.maxTokens === 100 && h2.config.reasoningEffort === 'low',
+      'selection 带了 reasoningEffort / 旧 adapterDefaults 不为 true → 保留 maxTokens、用新档位')
+    ok(switchedHeader(prev, { provider: 'a', model: 'x' }) === undefined, '同一路由 → 不是切换步')
+    ok(switchedHeader(undefined, { provider: 'b', model: 'y' }) === undefined, '旧 header 缺失 → undefined')
+    ok(switchedHeader({ config: { provider: '', model: 'x' } }, { provider: 'b', model: 'y' }) === undefined,
+      '旧路由不完整 → undefined')
+  }
+
+  // — 9c. 纯函数 resolvePolicy：精确匹配、字段级回落 —
+  {
+    const cfg = {
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [
+        { provider: 'p1', model: 'm1', thresholdRatio: 0.5, headroomTokens: 4096, maxTokens: 1024 },
+        { provider: 'p2', model: 'm2', headroomTokens: 2048 },
+      ],
+    }
+    const p1 = resolvePolicy(cfg, { provider: 'p1', model: 'm1' })
+    ok(p1.thresholdRatio === 0.5 && p1.headroomTokens === 4096, '命中策略取它自己的两个字段')
+    const p2 = resolvePolicy(cfg, { provider: 'p2', model: 'm2' })
+    ok(p2.thresholdRatio === 0.8 && p2.headroomTokens === 2048, '策略缺 thresholdRatio → 继承顶层')
+    const miss = resolvePolicy(cfg, { provider: 'P1', model: 'm1' })
+    ok(miss.thresholdRatio === 0.8 && miss.headroomTokens === 65536, '大小写不同不命中，回落顶层')
+    ok(resolvePolicy(undefined, { provider: 'p1', model: 'm1' }).thresholdRatio === undefined, '配置缺失安全返回 undefined')
+  }
+
+  // — 9d. 切换步：新路由窗口/默认输出上限/reserved/measure 全走宿主同一口径 —
+  {
+    const cfg = {
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [],
+    }
+    const { pre, calls } = mountFresh(cfg, {
+      modelInfo: (provider, model) => ({
+        provider,
+        id: model,
+        context: { contextWindow: 131072 },
+        defaultMaxTokens: 16384,
+      }),
+    })
+    const old = makeSession({
+      provider: 'old-p', model: 'old-m', tokens: 60000, window: W, maxTokens: 256000,
+      adapterDefaults: { maxTokens: true },
+    })
+    const selection = { provider: 'new-p', model: 'new-m' }
+    const signal = { aborted: false }
+    const out = await pre({ agent: { session: old }, signal, modelSelection: selection }, enterWith(['m1']))
+    const text = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(out.messages.length === 2, '切换步会按新路由提醒（旧路由 1M 窗口下 60k 本来不触发）')
+    ok(text.includes('37.5%') && text.includes('131k') && !text.includes('69.3'),
+      '触发线/窗口用新路由：W=131072、默认输出 16384、headroom 65536 → 37.5%', text.slice(0, 100))
+    ok(calls.modelInfo.length === 1 && calls.modelInfo[0].provider === 'new-p' && calls.modelInfo[0].model === 'new-m'
+      && calls.modelInfo[0].signal === signal, 'resolveModelInfo 收到 selection 的新 provider/model 与当步 signal')
+    const measured = calls.measureHeaders[0]
+    ok(measured !== undefined && measured !== old.lastHeader
+      && measured.config.provider === 'new-p' && measured.config.model === 'new-m',
+      'measure 收到切换后的 header（不是仍挂着旧路由的 requestHeader()）')
+    ok(measured !== undefined && measured.config.maxTokens === undefined && measured.adapterDefaults === undefined,
+      '切换 header 按 adapterDefaults.maxTokens=true 删掉了旧 maxTokens 与 adapterDefaults')
+    ok(old.lastHeader.config.provider === 'old-p' && old.lastHeader.config.maxTokens === 256000,
+      '不改动会话记录的旧 header')
+  }
+
+  // — 9e. 切换步沿用旧 maxTokens（宿主不删时），不拿 defaultMaxTokens 冒充它 —
+  {
+    const { pre } = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65536 }, {
+      modelInfo: (provider, model) => ({
+        provider, id: model, context: { contextWindow: 262144 }, defaultMaxTokens: 8000,
+      }),
+    })
+    const old = makeSession({
+      provider: 'old-p', model: 'old-m', tokens: 100000, window: W, maxTokens: 131072,
+    })
+    const out = await pre({ agent: { session: old }, signal: { aborted: false }, modelSelection: { provider: 'new-p', model: 'new-m' } },
+      enterWith(['m1']))
+    const text = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(out.messages.length === 2 && text.includes('25%') && !text.includes('80%'),
+      '旧 header 没标 adapterDefaults.maxTokens=true → 新路由沿用 maxTokens 131072 → 触发线 25%（不是 80%）',
+      text.slice(0, 100))
+  }
+
+  // — 9f. 切换步命中新路由的 modelPolicy：headroom/ratio 都按策略算 —
+  {
+    const { pre } = mountFresh({
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [{ provider: 'new-p', model: 'new-m', thresholdRatio: 0.5 }],
+    }, {
+      modelInfo: (provider, model) => ({
+        provider, id: model, context: { contextWindow: 262144 }, defaultMaxTokens: 16384,
+      }),
+    })
+    const old = makeSession({
+      provider: 'old-p', model: 'old-m', tokens: 190000, window: W, maxTokens: 256000,
+      adapterDefaults: { maxTokens: true },
+    })
+    const out = await pre({ agent: { session: old }, signal: { aborted: false }, modelSelection: { provider: 'new-p', model: 'new-m' } },
+      enterWith(['m1']))
+    const text = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(out.messages.length === 2 && text.includes('50%') && !text.includes('68.8'),
+      '切换步也走 resolvePolicy：新路由策略 ratio 0.5 → 50%（顶层会是 68.8%）', text.slice(0, 100))
+  }
+
+  // — 9g. 同一路由的 modelSelection 不算切换：不调 resolveModelInfo，照常走旧路径 —
+  {
+    const { pre, calls } = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65536 }, {
+      modelInfo: { provider: 'deepseek', id: 'deepseek-v4', context: { contextWindow: 131072 } },
+    })
+    const s = makeSession({ tokens: 700000 })
+    const out = await pre({ agent: { session: s }, signal: { aborted: false }, modelSelection: { provider: 'deepseek', model: 'deepseek-v4' } },
+      enterWith(['m1']))
+    const text = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(out.messages.length === 2 && text.includes('69.3') && calls.modelInfo.length === 0,
+      'selection 与当前路由相同：不走切换分支，仍用当前 header 的 69.3%')
+  }
+
+  // — 9h. 切换步取不到新路由信息：失败关闭（跳过 + logOnce，不拿旧容量凑数）—
+  {
+    const selection = { provider: 'new-p', model: 'new-m' }
+    const mkOld = () => makeSession({
+      provider: 'old-p', model: 'old-m', tokens: 300000, window: W, maxTokens: 256000,
+      adapterDefaults: { maxTokens: true },
+    })
+
+    const noLlm = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65536 }, { modelInfo: null })
+    const o1 = await noLlm.pre({ agent: { session: mkOld() }, signal: { aborted: false }, modelSelection: selection }, enterWith(['m1']))
+    ok(o1.messages.length === 1 && noLlm.calls.measure === 0 && noLlm.calls.warnings.length === 1
+      && /resolveModelInfo/.test(noLlm.calls.warnings[0]),
+    '取不到 llm 服务：跳过、不测压、warn 一次', noLlm.calls.warnings.join(' | '))
+
+    const reject = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65536 }, {
+      modelInfo: () => new Error('adapter down'),
+    })
+    const o2 = await reject.pre({ agent: { session: mkOld() }, signal: { aborted: false }, modelSelection: selection }, enterWith(['m1']))
+    ok(o2.messages.length === 1 && reject.calls.measure === 0 && reject.calls.warnings.length === 1
+      && /adapter down/.test(reject.calls.warnings[0]),
+    'resolveModelInfo 抛错：失败关闭、不注入、warn 带原因', reject.calls.warnings.join(' | '))
+
+    const noWindow = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65536 }, {
+      modelInfo: (provider, model) => ({ provider, id: model, defaultMaxTokens: 8000 }),
+    })
+    const o3 = await noWindow.pre({ agent: { session: mkOld() }, signal: { aborted: false }, modelSelection: selection }, enterWith(['m1']))
+    ok(o3.messages.length === 1 && noWindow.calls.measure === 0 && noWindow.calls.warnings.length === 1
+      && /窗口容量/.test(noWindow.calls.warnings[0]),
+    '新路由没有 context.contextWindow：不猜容量、跳过并 warn', noWindow.calls.warnings.join(' | '))
   }
 }
 resetRuntimeExperimental()
