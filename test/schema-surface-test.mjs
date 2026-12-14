@@ -41,8 +41,8 @@ console.log('== 2.15.6 · getSettings.limitDiagnostics ==')
     ui: { entry: 'sidebar', sidebarEntry: true },
     reserved: ['session-log.md'],
     reservedExtra: [],
-    experimental: { mmr: 0, todoBoard: 1, preCompact: 0, preCompactLead: 8 },
-    pendingExperimental: { mmr: 0, todoBoard: 1, preCompact: 0, preCompactLead: 8 },
+    experimental: { mmr: 0, todoBoard: 1, preCompact: 0, preCompactLead: 8, writeHygiene: 0 },
+    pendingExperimental: { mmr: 0, todoBoard: 1, preCompact: 0, preCompactLead: 8, writeHygiene: 0 },
     // Q04 的真实形态：坏设置 / 越界项 / 启动期告警各一条
     limitDiagnostics: ['settings.json 不是合法 JSON', 'maxResults 越界（1）', '启动期：SAGE_MEM_MAX_CHARS 非法'],
     // 2.25.0：外部访问（读侧）—— settings 快照必带这两项。
@@ -53,6 +53,9 @@ console.log('== 2.15.6 · getSettings.limitDiagnostics ==')
   ok(r.success, 'getSettings 的真实返回过 schema', r.success ? '' : JSON.stringify(r.error?.issues?.slice(0, 3)))
   ok(r.success && Array.isArray(r.data.limitDiagnostics) && r.data.limitDiagnostics.length === 3,
     'limitDiagnostics 没被 strip（三条诊断都在）', r.success ? JSON.stringify(r.data.limitDiagnostics) : '')
+  ok(r.success && r.data.experimental.writeHygiene === 0 && r.data.pendingExperimental.writeHygiene === 0,
+    'writeHygiene 在 experimental / pendingExperimental 里都没被 zod 剥掉（面板开关的传输层前提）',
+    r.success ? JSON.stringify({ on: r.data.experimental.writeHygiene, pending: r.data.pendingExperimental.writeHygiene }) : '')
   const extra = parse('sage-mem#memory/getSettings', { ...payload, somethingNew: 1 })
   ok(extra.success && extra.data.somethingNew === undefined, '没声明的字段会被 strip（这是既定语义，不是 bug）')
   const bad = parse('sage-mem#memory/getSettings', { ...payload, limitDiagnostics: 'not-an-array' })

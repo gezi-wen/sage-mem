@@ -410,6 +410,51 @@ group('9. experimental.todoBoard：默认关、写盘、不触发重启、严格
   ok(patchCodec.safeParse({ experimental: { todoBoard: 1 } }).data.experimental.todoBoard === 1, 'patch 侧不剥 todoBoard')
 }
 
+// ── 10. 3.2.x 写后体检面板开关：传输层不剥、live 生效、默认关、严格校验 ──
+group('10. experimental.writeHygiene：面板开关可读可写、live 生效、默认关')
+{
+  delete process.env.SAGE_MEM_WRITE_HYGIENE
+  // 先归零前几组留下的实验性漂移（mmr=35 等），让 restartRequired 只反映本组。
+  await gw.setSettings({ experimental: { mmr: 0 }, limits: { maxResults: 10 } })
+  const w0 = await gw.getSettings()
+  ok(w0.experimental && w0.experimental.writeHygiene === 0, '默认 writeHygiene=0（公开默认关）', JSON.stringify(w0.experimental))
+  ok(w0.pendingExperimental && w0.pendingExperimental.writeHygiene === 0, 'pendingExperimental 也带 writeHygiene=0',
+    JSON.stringify(w0.pendingExperimental))
+
+  const set = await gw.setSettings({ experimental: { writeHygiene: 1 } })
+  ok(set.ok === true, '面板写 {experimental:{writeHygiene:1}} 成功', JSON.stringify(set))
+  ok(set.restartRequired === false, 'writeHygiene 带 live 标记 → 不提示重启', JSON.stringify({ rr: set.restartRequired }))
+  const disk = JSON.parse(readFileSync(SETTINGS_FILE, 'utf8'))
+  ok(disk.experimental && disk.experimental.writeHygiene === 1, '落到 settings.json.experimental.writeHygiene',
+    JSON.stringify(disk.experimental))
+  const w1 = await gw.getSettings()
+  ok(w1.experimental.writeHygiene === 1 && w1.pendingExperimental.writeHygiene === 1,
+    '改完立刻生效：experimental 与 pending 都是 1（live 覆盖层生效，不用重启）',
+    JSON.stringify({ active: w1.experimental.writeHygiene, pending: w1.pendingExperimental.writeHygiene }))
+
+  const before = readFileSync(SETTINGS_FILE, 'utf8')
+  for (const [label, patch, expect] of [
+    ['越界', { experimental: { writeHygiene: 2 } }, 'must be an integer in [0, 1]'],
+    ['负值', { experimental: { writeHygiene: -1 } }, 'must be an integer in [0, 1]'],
+    ['类型不对', { experimental: { writeHygiene: '开' } }, 'must be a number'],
+  ]) {
+    const r = await gw.setSettings(patch)
+    ok(r.ok === false && String(r.error).includes(expect), `拒绝：writeHygiene ${label}`, JSON.stringify(r))
+  }
+  ok(readFileSync(SETTINGS_FILE, 'utf8') === before, '被拒的 writeHygiene 一次都没写盘')
+
+  const { TYPERT } = await import(new URL('typert.host.js', LIB).href)
+  const inv = new Map(TYPERT.invocations.map((i) => [i.method, i]))
+  const rs = inv.get('getSettings').result.schema.safeParse(await gw.getSettings())
+  ok(rs.success && rs.data.experimental.writeHygiene === 1 && rs.data.pendingExperimental.writeHygiene === 1,
+    'getSettings 的 strict schema 保留了 writeHygiene（没被 zod 剥掉）',
+    rs.success ? JSON.stringify({ a: rs.data.experimental.writeHygiene, p: rs.data.pendingExperimental.writeHygiene }) : JSON.stringify(rs.error?.issues?.slice(0, 3)))
+  const patchCodec = inv.get('setSettings').parameters[0].codec.schema
+  const parsed = patchCodec.safeParse({ experimental: { writeHygiene: 1 } })
+  ok(parsed.success && parsed.data.experimental.writeHygiene === 1, 'setSettings 的 patch schema 认得并保留 experimental.writeHygiene')
+  await gw.setSettings({ experimental: { writeHygiene: 0 } })
+}
+
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

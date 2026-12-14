@@ -259,6 +259,8 @@ const SUITES = [
   'sync-diff-test.mjs',
   // 2.17.0：压缩前提醒那张卡的渲染层 —— 开关写没写对设置、越界有没有先拦住、重挂载读不读回。
   'precompact-render-test.mjs',
+  // 3.2.x：写后体检面板开关卡的渲染层 —— 只写这一项、重挂载读回、宿主拒绝不假装成功。
+  'write-hygiene-render-test.mjs',
   // 2.15.6 起：宿主真实返回值（含失败分支）逐条过 manifest schema —— 六处「代码在、话说不出口」。
   'schema-surface-test.mjs',
   // 2026-12-04：`settings.sync` 的 patch / result 两侧声明（不声明就被 zod 剥掉 → 写不进也读不出），

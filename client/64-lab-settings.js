@@ -166,10 +166,89 @@
 				// ── 2.17.0 新增：压缩前记忆提醒（默认关；host 侧 live，改完立刻生效）──
 				h(PreCompactLabCard, { key: "precompact", ctx: props.ctx }),
 
+				// ── 3.2.x 补：写后体检（默认关；host 侧 live，改完立刻生效）──
+				h(WriteHygieneLabCard, { key: "writehygiene", ctx: props.ctx }),
+
 				// ── 2.11.0 新增：待办清单看板（界面入口类开关，改完立刻生效）──
 				h(TodoBoardLabCard, { key: "todos", ctx: props.ctx }),
 
 				// 错误与回执留在最后：不管在哪按的，结果都得看得见。
+				err ? h("div", { className: "smem-err", key: "err" }, "⚠ " + err) : null,
+				notice ? h("div", { className: "smem-ok", key: "ok" }, "✓ " + notice) : null,
+			]);
+		}
+
+		/**
+		 * 实验性页里的「写后体检」卡（3.2.x，补 3.2.0 的面板缺口）。
+		 *
+		 * 与 `PreCompactLabCard` 同构的读 → 开关 → 说明 → 错误与回执，只是没有数值项。
+		 * 开关默认关；live 生效，不用重启（host 每次写后现读）。代价说明必须写清：
+		 * 打开后会读刚写完的记忆、体检格式、缺索引时只追加一行、提示近似重复，
+		 * 并在 `<状态根>/hygiene.json` 记台账；**不改正文、不合并、不删除**。
+		 */
+		function WriteHygieneLabCard(props) {
+			const remote = stableRemote(props.ctx, "remote.memory");
+			const sSet = react.useState(null); const memSet = sSet[0], setMemSet = sSet[1];
+			const sOn = react.useState(false); const on = sOn[0], setOn = sOn[1];
+			const sBusy = react.useState(false); const busy = sBusy[0], setBusy = sBusy[1];
+			const sErr = react.useState(null); const err = sErr[0], setErr = sErr[1];
+			const sNotice = react.useState(""); const notice = sNotice[0], setNotice = sNotice[1];
+
+			react.useEffect(function () {
+				if (!remote || typeof remote.getSettings !== "function") {
+					setErr(t("hygiene.lab.err.noSettings"));
+					return;
+				}
+				Promise.resolve(remote.getSettings()).then(function (res) {
+					const d = unwrap(res) || {};
+					setMemSet(d);
+					const lab = d.pendingExperimental || d.experimental || {};
+					setOn(Number(lab.writeHygiene) > 0);
+				}, function (e) { setErr(String((e && e.message) || e)); });
+			}, []);
+
+			function toggle() {
+				if (!remote || typeof remote.setSettings !== "function") {
+					setErr(t("hygiene.lab.err.noSettings"));
+					return;
+				}
+				const next = on ? 0 : 1;
+				setBusy(true); setErr(null); setNotice("");
+				// setSettings 自带 {ok, settings, restartRequired}：直接读，不要 unwrap。
+				Promise.resolve(remote.setSettings({ experimental: { writeHygiene: next } })).then(function (out) {
+					setBusy(false);
+					if (out && out.ok === false) { setErr(out.error || t("lab.err.rejected")); return; }
+					if (out && out.settings) setMemSet(out.settings);
+					setOn(next > 0);
+					setNotice(t(next > 0 ? "hygiene.lab.notice.on" : "hygiene.lab.notice.off"));
+				}, function (e) {
+					setBusy(false);
+					setErr(String((e && e.message) || e));
+				});
+			}
+
+			const statusText = busy
+				? t("lab.action.saving")
+				: (on ? t("hygiene.lab.status.on") : t("hygiene.lab.status.off"));
+
+			return h("div", { className: "smem-module-card" }, [
+				h("div", { className: "smem-modcard-head", key: "head" }, [
+					h(Switch, {
+						key: "sw",
+						on: on,
+						label: t("hygiene.lab.switch"),
+						title: t("hygiene.lab.switch.title"),
+						disabled: busy || !memSet,
+						onClick: toggle,
+					}),
+					h("span", { className: "smem-modcard-title", key: "t" }, t("hygiene.lab.title")),
+					h("span", { className: "smem-modcard-status", key: "s" }, statusText),
+				]),
+				h("div", { className: "smem-autodream-sec", key: "what" }, [
+					h("div", { className: "smem-autodream-note", key: "p1" }, t("hygiene.lab.what1")),
+					h("div", { className: "smem-autodream-note", key: "p2" }, t("hygiene.lab.what2")),
+					h("div", { className: "smem-autodream-note", key: "p3" }, t("hygiene.lab.what3")),
+				]),
 				err ? h("div", { className: "smem-err", key: "err" }, "⚠ " + err) : null,
 				notice ? h("div", { className: "smem-ok", key: "ok" }, "✓ " + notice) : null,
 			]);

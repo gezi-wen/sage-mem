@@ -842,6 +842,19 @@
 			"pre.compact.notice.lead": "提前量已保存为 {value} 个百分点",
 			"pre.compact.err.range": "提前量要是 3–20 的整数",
 			"pre.compact.err.noSettings": "宿主没有提供设置接口",
+
+			// ── 3.2.x：写后体检（实验性）────────────────────────────────
+			"hygiene.lab.title": "写后体检（实验性）",
+			"hygiene.lab.switch": "启用写后体检",
+			"hygiene.lab.switch.title": "写完一条记忆后读盘复核格式、补缺的索引行、提示近似重复",
+			"hygiene.lab.what1": "模型刚写完一条记忆，sage-mem 会读盘体检：frontmatter 能不能解析、类型/描述有没有缺、MEMORY.md 索引里有没有这一条。能确定的问题会给模型一步独立提示，并记进状态目录的 hygiene.json。",
+			"hygiene.lab.what2": "它不替代写入、不改你的记忆正文、不合并、不删除。缺索引时只往 MEMORY.md 追加一行；近似重复只做高确定性提示，不启用模糊打分。",
+			"hygiene.lab.what3": "默认关闭：关着时零写盘、零提示、零自动索引。改完立刻生效，不用重启；是否长期打开由你决定。",
+			"hygiene.lab.status.on": "已开启",
+			"hygiene.lab.status.off": "关闭（默认）",
+			"hygiene.lab.notice.on": "已开启：下一次写记忆后会体检",
+			"hygiene.lab.notice.off": "已关闭：不再体检、不再写台账",
+			"hygiene.lab.err.noSettings": "宿主没有提供设置接口",
 		};
 
 		const EN = {
@@ -1668,6 +1681,19 @@
 			"pre.compact.notice.lead": "Lead time saved as {value} percentage points",
 			"pre.compact.err.range": "Lead time must be an integer between 3 and 20",
 			"pre.compact.err.noSettings": "This host exposes no settings API",
+
+			// ── 3.2.x：写后体检（实验性）────────────────────────────────
+			"hygiene.lab.title": "Post-write check (experimental)",
+			"hygiene.lab.switch": "Enable the post-write check",
+			"hygiene.lab.switch.title": "After a memory file is written, re-read it to check its format, add a missing index line, and flag near-duplicates",
+			"hygiene.lab.what1": "Right after the model writes a memory, sage-mem reads it back: whether the frontmatter parses, whether type/description are missing, and whether MEMORY.md indexes it. Clear-cut issues produce a one-step notice and are recorded in hygiene.json under the state directory.",
+			"hygiene.lab.what2": "It never replaces the write, edits memory bodies, merges or deletes. A missing index entry only appends one line to MEMORY.md; near-duplicate hints are limited to high-confidence evidence, with no fuzzy scoring.",
+			"hygiene.lab.what3": "Off by default: while off it writes nothing, shows nothing and touches no index. Takes effect immediately, no restart; whether to leave it on is your call.",
+			"hygiene.lab.status.on": "On",
+			"hygiene.lab.status.off": "Off (default)",
+			"hygiene.lab.notice.on": "On: the next memory write will be checked",
+			"hygiene.lab.notice.off": "Off: no more checks or ledger writes",
+			"hygiene.lab.err.noSettings": "This host exposes no settings API",
 		};
 
 		/**
