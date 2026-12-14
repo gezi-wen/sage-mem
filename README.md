@@ -711,6 +711,8 @@ memory_sync_push({ apply: true })                 // 之后不必再确认
 
 一次 ssh 灌完整批正文（`STAGE n` + 头/正文交替 + `COMMIT`），正文走 stdin、脚本走命令行。远端先把全部正文收进 `incoming/` 并逐条核 sha256，读到 `COMMIT` 才动记忆目录 —— 断线等于什么都没进去。
 
+**3.1.9（未发版）起**：每次推送都有自己的远端暂存格 `$SD/incoming/<runId>`（排他 `mkdir`，同 runId 撞名报 `FATAL run_exists`，不再清共享 `incoming/*`）；备份目录是 `$SD/backup/<runId>-<TS>`。断线留下的暂存残骸用 `memory_sync_cleanup` 维护 —— 默认只出 manifest（dry-run），`apply:true` 要带 dry-run 里的 `expectedDeviceId`，只清 `*.tmp` / `.plan` 再 rmdir，目录里有别的文件就整目录保留。
+
 ## 跨设备差异：裁决（3.0.0）
 
 拉取与推送遇到「两边都动过」都不会替你选，而是留一条记录。它们现在有统一出口：**外部访问 → 跨设备差异**（只列跨设备来源的那些；autodream 造的冲突仍在「库健康 → 冲突队列」里，两处不混）。

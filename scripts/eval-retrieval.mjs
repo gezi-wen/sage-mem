@@ -427,7 +427,7 @@ function evaluateQuestion(q, scope, corpus, limit, perFile, sharedTokenPairs, ex
     score: Number(h.score),
     matchedBy: Array.isArray(h.matchedBy) ? h.matchedBy : [],
     excerptBytes: String(h.excerpt ?? '').length,
-    // 正文证据门槛的**现场数值**（摘要层没有门槛，这几个字段是 null）。
+    // 正文证据门槛的**现场数值**（摘要层的门槛按语料 IDF 归一，未采集现场数值，这几个字段是 null）。
     // 诊断报告要回答「这条凭什么被放进来」，只给总分不够。
     evidence: Number.isFinite(h.evidence) ? h.evidence : null,
     evidenceSum: Number.isFinite(h.evidenceSum) ? h.evidenceSum : null,
@@ -955,7 +955,7 @@ function renderDiagnostics({ opts, corpus, rows, m, r, audit, corpusHash, questi
     if (row.hits.length) {
       push('| # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |', '|---|---|---|---|---|---|')
       for (const [i, h] of row.hits.entries()) {
-        const ev = h.evidence === null ? '—（摘要层无门槛）' : `${h.evidence} / ${h.evidenceSum} / ${h.evidenceRarestDf} / ${h.evidenceRun}`
+        const ev = h.evidence === null ? '—（摘要层，无现场数值）' : `${h.evidence} / ${h.evidenceSum} / ${h.evidenceRarestDf} / ${h.evidenceRun}`
         push(`| ${i + 1} | ${h.file} | ${h.lines ? `${h.lines[0]}-${h.lines[1]}` : '—'} | ${h.score} | ${h.matchedBy.join('+')} | ${ev} |`)
       }
       push('')
@@ -969,7 +969,7 @@ function renderDiagnostics({ opts, corpus, rows, m, r, audit, corpusHash, questi
         h.matchedBy.some((x) => ['description', 'alias', 'filename', 'summary'].includes(x)),
       )
       if (summaryLayer.length) {
-        push('- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。')
+        push('- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。')
       } else {
         push('- 误注入来自**正文路径**：下面是它通过证据门槛的现场数值。')
       }
@@ -1004,7 +1004,7 @@ function renderDiagnostics({ opts, corpus, rows, m, r, audit, corpusHash, questi
   push('- **注入字节**用候选片段字节代理；真实注入还受单场会话预算裁切（契约 2.5，软上限）。')
   push(`- **失效抑制**：注入前先按 \`invalid_at\`（评测时钟固定为 ${new Date(EVAL_NOW_MS).toISOString()}）判 \`expired_source\`；被抑制的命中仍占检索候选位次，但不计入注入、也不计入误注入。误注入归零时请对照难负例表里的「被抑制 / 旧版被抑制」列，别把抑制当成检索变好了。`)
   push(`- **黑名单主指标**按「有黑名单检查的题」计，不按检查项计；本版是 ${m.blacklistViolationQuestions}/${m.blacklistQuestions} 题、检查项 ${m.blacklistChecks} 个。`)
-  push('- **摘要层没有 evidence 门槛**是有意设计（摘要只有一句话，词面重合已经是较强信号）；代价是共享常用词的记忆会被误注入，这正是 1.7.2 难负例扩容要压的。')
+  push('- **摘要层也有 evidence 门槛**（`MIN_SUMMARY_EVIDENCE_RATIO=0.6`，按语料 IDF 尺度归一，见 `lib/memory/retrieval.js`）；摘要只有一句话，词面重合已是较强信号，但共享常用词仍可能被误注入。')
   push('')
   push('## 复现', '')
   push('```powershell')

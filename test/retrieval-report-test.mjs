@@ -48,7 +48,7 @@ try {
   for (const id of ['a08', 'b12', 'b14', 'b15']) {
     ok(report.includes(`### ${id} `), `报告包含已知误注入案例 ${id}`)
   }
-  ok(report.includes('摘要层') && report.includes('没有 evidence 门槛'), '报告解释了摘要层误注入的机制')
+  ok(report.includes('摘要层') && report.includes('MIN_SUMMARY_EVIDENCE_RATIO=0.6'), '报告解释了摘要层误注入的机制')
   ok(report.includes('词元贡献'), '正文命中附带逐词元贡献')
   ok(report.includes('Precision@k') && report.includes('无答案题拒绝率') && report.includes('注入字节'),
     '报告包含新增的 Precision@k / 拒绝率 / 注入字节三项诊断指标')

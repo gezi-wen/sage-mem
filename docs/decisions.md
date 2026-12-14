@@ -7,7 +7,7 @@
 
 ## 目录
 
-D1 台账单文件 · D2 不建持久索引 · D3 热度默认关 · D4 写入门接版本闸 · D19 回归基线重立 · D20 性能热点 · D5 ctx.inject 挂子 fiber · D6 意图不做分类器 · D7 明确不做 · D8 相关性门槛 · D9 baseline 不吃段落替换 · D10 chunk.id 加 ~n · D11 摘要与正文取并集 · D12 重立评测基线 · D13 检索阶段发现的模块缺陷 · D14 版本号跳号 · D15 不开启同 revision 抑制 · D16 预算保护用排序 · D17 摘要侧门槛 · D18 台账路径随目录 · D21 注入链搬出组合根 · D22 同一判据只许一份 · D23 客户端基元收敛 · D24 1.5.0 界面取舍 · D25 1.7.0 调试视图 · D26 i18n pilot · D27 三份外部报告 · D28 残篇修复 · D29 2.0.0 矛盾检测 · D30 有效性抑制明细 · D31 i18n 第三批 · D32 加一条 remote 的清单 · D33–D44 见正文（本目录行一直没补，2026-11-15 补注） · D45 体积治理
+D1 台账单文件 · D2 不建持久索引 · D3 热度默认关 · D4 写入门接版本闸 · D19 回归基线重立 · D20 性能热点 · D5 ctx.inject 挂子 fiber · D6 意图不做分类器 · D7 明确不做 · D8 相关性门槛 · D9 baseline 不吃段落替换 · D10 chunk.id 加 ~n · D11 摘要与正文取并集 · D12 重立评测基线 · D13 检索阶段发现的模块缺陷 · D14 版本号跳号 · D15 不开启同 revision 抑制 · D16 预算保护用排序 · D17 摘要侧门槛 · D18 台账路径随目录 · D21 注入链搬出组合根 · D22 同一判据只许一份 · D23 客户端基元收敛 · D24 1.5.0 界面取舍 · D25 1.7.0 调试视图 · D26 i18n pilot · D27 三份外部报告 · D28 残篇修复 · D29 2.0.0 矛盾检测 · D30 有效性抑制明细 · D31 i18n 第三批 · D32 加一条 remote 的清单 · D33–D44 见正文（本目录行一直没补，2026-11-15 补注） · D45 体积治理 · D65–D69 见正文
 
 **编号不等于顺序**：D19 / D20 是后补的（插在 D4 之后）；读取时以出现顺序为准。
 
@@ -1519,5 +1519,58 @@ P2 还原失败，P1 与 P3 都以为自己持锁。反向也会出现 0 个赢�
 旧基线描述的是**另一个库**，拿它分类会把「两边都不一样」读成「远端没动过」—— 那是推送最危险的一种误判，因为它让一次覆盖看起来完全安全。所以识别到换库就把旧基线清零、整轮按「首次」重新看。真正的兜底不在基线，在远端那侧的 revision 复核：`expect` 对不上就什么都不写。基线只是第一道。
 
 **代价**：换库那一轮所有条目都要重算一遍，报告比平时长；这是刻意选「多看一眼」而不是「少问一句」。
+
+---
+
+## D65 · 跨设备推送暂存按 runId 隔离（3.1.9 · P0-A）
+
+**决定**：每次推送在远端暂存区有自己的一格 `$SD/incoming/<runId>`，用**排他** `mkdir` 创建；撞名（同 runId 的残骸或并发）就 `FATAL run_exists`，不清理、不覆盖、不退化成共享目录。启动时对 `$SD/incoming/*` 的全局清扫删掉；EXIT trap 只清自己的目录。备份目录改成 `$SD/backup/<runId>-<TS>`，`DONE <TS>` 的戳仍是纯时间戳。
+
+**为什么不是远端锁**：锁若覆盖整个脚本会把慢链路（Tailscale 一次握手 5–20 秒）的暂存段串行化，撞 30 秒超时。per-run 只解**暂存期**竞争 —— **提交期 `[ -e ] → mv` 的 TOCTOU 是既有问题，本轮一个字没动，也不能把本条读成「并发同步整体安全」**。
+
+**runId 白名单**：首字符 ASCII 字母或数字，后续只 `[A-Za-z0-9_-]`，总长 1–64，**不允许点号**（`.`/`..` 从字符集层面出局）。JS 侧校验之外，生成的 shell 里还有 `$RUN` 同形校验（防绕过 JS 的调用方）。缺省每次 randomUUID，绝不能用固定常量。
+
+**残骸**：独立 `memory_sync_cleanup` 工具，默认 dry-run 只出 manifest；apply 必须带 dry-run manifest 的 `deviceId` 并在同一条 ssh 里再核；只删 `*.tmp` 与 `.plan` 再 rmdir；有别的文件整目录保留；**无 `rm -rf`**、不嵌上传脚本、不做后台定时。
+
+**代价**：同 runId 碰撞直接失败（换个 runId 重跑）；按旧 `<TS>` 扫 `backup/` 的外部工具会失配（未取证）。
+
+---
+
+## D66 · 写后体检只提示不代笔（3.1.9 · P0-B）
+
+**决定**：`tools/result` 的 `exec` 只有调用描述，没有 success/result/error —— **不能判写成功**。改成「观察到记忆目录内的 write/edit 调用 → 延后读盘复核」。write/edit **只进 hygiene 分支：不 `recordRead`、不标 `active_read`、不碰 access 台账**（那是自动归档阈值的唯一数据源）。
+
+**判据唯一来源**：frontmatter / YAML ` #` 与 `: ` / type 前缀 / CRLF 抽到 `memory/frontmatter.js`，`audit.js` 改 import。审计只吸收 `hash`、不吸收 `colon`（避免所有既有库红灯一次性跳变，需先估误报率）。
+**索引**：读盘确认合法 `.md` 后调 `ensureIndexEntry`，只追加缺失行；无索引不新建；读索引失败绝不覆盖。
+**近似重复**：只做摘要面字面相同（同 name / 同 description / 共享别名），**一条模糊阈值都不启用**；只提示，绝不自动合并。
+**开关/送达**：`experimental.writeHygiene` 默认 0（关）；独立 `sage-mem:hygiene` context（签名去重、正常零输出、不塞 recall 缺口卡）；notice 不实现。
+
+**代价/缺口**：面板上暂无这个开关（typert 的闭合 schema 会把派生出的 writeHygiene 剥掉，需另切片）；60 ms 延后未标定；300 扫描上限会漏更大的库。
+
+---
+
+## D67 · autodream 声明：机械 changeType 与模型自述分轨（3.1.9 · P0-C）
+
+**决定**：`changeRecord.extra.changeType` additive，六值 `preserve / rewrite / merge / addition / unverifiable-source / unknown`，只从现有数据保守推导。`op=create` 只能叫 `addition`（新建条目），**不是「新增推断」**；「新增推断」只许模型在 `reason` 自述。`verbatimWarnings` 复用 `diffRemovedFacts` / `renderRemovedFacts`，只警告不拒写。prompt 的检索面改为 `description + aliases + 文件名`，要求新建/改写补 3–8 个 aliases、合并时命令/路径/配置项/API 字段/版本号/时间数值逐字保留，并保留「一个字不改也是正常结果」退路。
+
+**代价**：`verbatimKinds` 的词面启发式未做真实库精度评测；「模型是否照 prompt 做」须实验室实跑验收（aliases 非空率 ≥80%）。
+
+---
+
+## D68 · 压缩前提醒取数纪律与 D2 探针（3.1.9 · P0-D）
+
+**D1 决定**：reserved 的唯一来源是 `requestHeader()?.config?.maxTokens`；缺失/非法按 0 + logOnce（写明「大预留时可能偏晚」的边界），不再静默 return null。W 以 `contextPressure()` 为主，`session.requestContext()` 仅在 provider/model 与当前 header 一致时可用（投影没有 provider/model 字段，不能自证同路由）；都缺就跳过 + logOnce，不自建缓存。`measure(session, header)` 显式传当步同一个 header。`worthMeasuring` threshold-aware：`threshold === null || <= 0` → false 且 measure 次数 0；否则 `min(0.5W, max(0.6×阈值, min(1024, 阈值)))`。
+
+**D2 实验室探针（DSH 0.3.0-rc.1）**：`dsh-compaction-basic` **没有** `agent/request` 监听（4 个 ctx.on 是 pre-step / status / session-event / request-error；文档所说「agent/request 压力压缩」与实装不符）。模型切换压缩走 `agent/pre-step` 的 `modelSelection` 分支。**D2 原方案前提不成立，不实现，另评审**。`modelPolicies` 匹配是 `===` 精确、大小写敏感、不 trim（`resolveTargetPolicy`）。
+
+**代价**：D2 缺口仍未解（模型切换那次提醒可能仍按旧路由的窗口）。
+
+---
+
+## D69 · 写入 CAS：宿主 FsVersion 与 revision 不同域，未解决（3.1.9 · P1-E）
+
+**探针结论**：`ctx.fs.stat().version` 是 `dev:ino:size:mtimeNs:ctimeNs` 的 69 字符元组；`revisionOfBytes()` 是 64 位 sha256 hex，**两个值域不可互换**。`replaceIfVersion` 只有 `dsh-fs-local` 的进程内 `locks` Map（`withLock`），`writeTarget` 的比对 → `publish` 不是跨进程原子。**不修改 `write-protocol.js`**；边界照旧：内容 hash 守卫 + 进程内 write queue，不是跨进程锁。
+
+**代价**：外部编辑器与面板并发仍可能互相覆盖（已知未解决）。
 
 **明确不做**：双向自动合并（markdown 的三方合并产物能让 frontmatter 全空而不报错）；后台自动推送（推送是写动作，必须由人触发）；删除的自动执行（两个方向）；代写远端 `instance.json`（那等于绕开硬闸二）；把 Tailscale 当鉴权；面板入口（等第 4 步的裁决 UI 一起做）。

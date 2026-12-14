@@ -1,7 +1,7 @@
 # 检索诊断报告
 
 > 由 `scripts/eval-retrieval.mjs --report` 生成，**不要手改**。
-> 生成时间：2026-11-29T15:51:22.397Z；mode=all，limit=5，per-file=2。
+> 生成时间：2026-12-14T09:40:54.561Z；mode=all，limit=5，per-file=2。
 
 ## 运行信息
 
@@ -26,7 +26,7 @@
 | 无答案题拒绝率 | 9/21 = 42.9% |
 | Precision@k（标注相关集·下界） | 88/237 = 37.1%（可评题 80） |
 | 注入字节（候选片段代理） | 14057 总 / 136.5 平均每题 |
-| 延迟 p50 / p95 | 0.997 ms / 1.740 ms |
+| 延迟 p50 / p95 | 1.083 ms / 1.760 ms |
 
 ## 难负例（按为什么难单列）
 
@@ -53,13 +53,13 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | project_tide-scheduler.md | 11-13 | 58.6128 | description+alias+body | 0.8761 / 38.92 / 1 / 7 |
-| 2 | project_tide-failures.md | — | 0.2143 | description+alias | —（摘要层无门槛） |
-| 3 | project_tide-window.md | — | 0.2143 | description+alias | —（摘要层无门槛） |
-| 4 | reference_birdwatching-log.md | — | 0.0714 | description | —（摘要层无门槛） |
+| 2 | project_tide-failures.md | — | 0.2143 | description+alias | —（摘要层，无现场数值） |
+| 3 | project_tide-window.md | — | 0.2143 | description+alias | —（摘要层，无现场数值） |
+| 4 | reference_birdwatching-log.md | — | 0.0714 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_tide-scheduler.md` 正文门槛：✓ ratio 0.8761 ≥ 0.35；✓ sum 38.92 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 7 ≥ 2（通过）
   - 词元贡献（前 6）：`窗与` idf=4.50 tf=1 → 6.12；`等约` idf=4.50 tf=1 → 6.12；`汐定` idf=3.40 tf=2 → 5.72；`时任` idf=3.40 tf=2 → 5.72；`与幂` idf=3.99 tf=1 → 5.43；`定时` idf=3.20 tf=2 → 5.38
 
@@ -84,10 +84,10 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | project_lumen-sync.md | 21-25 | 10.0475 | description+body | 0.3675 / 11.3792 / 1 / 3 |
-| 2 | reference_sagemem-frontmatter.md | — | 0.0769 | description+alias | —（摘要层无门槛） |
-| 3 | project_harbor-backpressure.md | — | 0.0769 | description | —（摘要层无门槛） |
-| 4 | reference_harbor-config.md | — | 0.0769 | description | —（摘要层无门槛） |
-| 5 | reference_lumen-shortcuts.md | — | 0.0769 | description | —（摘要层无门槛） |
+| 2 | reference_sagemem-frontmatter.md | — | 0.0769 | description+alias | —（摘要层，无现场数值） |
+| 3 | project_harbor-backpressure.md | — | 0.0769 | description | —（摘要层，无现场数值） |
+| 4 | reference_harbor-config.md | — | 0.0769 | description | —（摘要层，无现场数值） |
+| 5 | reference_lumen-shortcuts.md | — | 0.0769 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -128,13 +128,13 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_tide-scheduler.md | — | 0.0909 | description+alias | —（摘要层无门槛） |
+| 1 | project_tide-scheduler.md | — | 0.0909 | description+alias | —（摘要层，无现场数值） |
 | 2 | project_tide-window.md | 11-16 | 17.4677 | body | 0.7344 / 16.4668 / 1 / 2 |
-| 3 | reference_birdwatching-log.md | — | 0.0909 | description | —（摘要层无门槛） |
+| 3 | reference_birdwatching-log.md | — | 0.0909 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_tide-window.md` 正文门槛：✓ ratio 0.7344 ≥ 0.35；✓ sum 16.4668 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 2 ≥ 2（通过）
   - 词元贡献（前 4）：`备份` idf=3.99 tf=2 → 4.99；`重叠` idf=3.99 tf=2 → 4.99；`叠时` idf=4.50 tf=1 → 3.93；`让出` idf=3.99 tf=1 → 3.49
 
@@ -147,14 +147,14 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_lumen-sync.md | — | 0.0714 | description+alias | —（摘要层无门槛） |
-| 2 | project_tide-scheduler.md | — | 0.0714 | description+alias | —（摘要层无门槛） |
+| 1 | project_lumen-sync.md | — | 0.0714 | description+alias | —（摘要层，无现场数值） |
+| 2 | project_tide-scheduler.md | — | 0.0714 | description+alias | —（摘要层，无现场数值） |
 | 3 | reference_sagemem-frontmatter.md | 11-17 | 17.0637 | body | 0.5131 / 14.9547 / 1 / 3 |
-| 4 | reference_birdwatching-log.md | — | 0.0714 | description | —（摘要层无门槛） |
+| 4 | reference_birdwatching-log.md | — | 0.0714 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `reference_sagemem-frontmatter.md` 正文门槛：✓ ratio 0.5131 ≥ 0.35；✓ sum 14.9547 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 3 ≥ 2（通过）
   - 词元贡献（前 4）：`手写` idf=4.50 tf=1 → 5.12；`写日` idf=4.50 tf=1 → 5.12；`日期` idf=4.50 tf=1 → 5.12；`时间` idf=1.46 tf=1 → 1.65
 
@@ -166,9 +166,9 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_tide-failures.md | — | 0.0909 | description | —（摘要层无门槛） |
-| 2 | project_tide-scheduler.md | — | 0.0909 | description | —（摘要层无门槛） |
-| 3 | project_tide-window.md | — | 0.0909 | description | —（摘要层无门槛） |
+| 1 | project_tide-failures.md | — | 0.0909 | description | —（摘要层，无现场数值） |
+| 2 | project_tide-scheduler.md | — | 0.0909 | description | —（摘要层，无现场数值） |
+| 3 | project_tide-window.md | — | 0.0909 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -183,7 +183,7 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | reference_lumen-shortcuts.md | 19-24 | 4.9897 | body | 0.4087 / 6.8794 / 1 / 2 |
-| 2 | feedback_deploy-frozen.md | — | 0.1111 | description | —（摘要层无门槛） |
+| 2 | feedback_deploy-frozen.md | — | 0.1111 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -259,7 +259,7 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_cobalt-quota-revised.md | — | 0.0909 | description | —（摘要层无门槛） |
+| 1 | project_cobalt-quota-revised.md | — | 0.0909 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -293,7 +293,7 @@
 | 1 | project_tide-scheduler.md | 15-17 | 26.6504 | description+alias+body | 0.694 / 20.7648 / 1 / 5 |
 | 2 | project_tide-failures.md | 15-19 | 14.6256 | description+alias+body | 0.4187 / 12.5273 / 3 / 3 |
 | 3 | project_tide-window.md | 18-22 | 10.1353 | description+alias+body | 0.3736 / 11.1774 / 4 / 2 |
-| 4 | reference_birdwatching-log.md | — | 0.0909 | description | —（摘要层无门槛） |
+| 4 | reference_birdwatching-log.md | — | 0.0909 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -315,7 +315,7 @@
 |---|---|---|---|---|---|
 | 1 | project_orchard-cache.md | 18-22 | 18.3458 | description+alias+body | 0.4757 / 14.2925 / 5 / 3 |
 | 2 | project_orchard-timeout.md | 22-25 | 17.4802 | description+alias+body | 0.5677 / 17.0577 / 5 / 4 |
-| 3 | project_orchard-noise-log.md | — | 0.2727 | description+alias | —（摘要层无门槛） |
+| 3 | project_orchard-noise-log.md | — | 0.2727 | description+alias | —（摘要层，无现场数值） |
 | 4 | reference_orchard-flags.md | 21-25 | 13.4019 | body | 0.3692 / 11.092 / 6 / 3 |
 
 **诊断**：
@@ -338,8 +338,8 @@
 |---|---|---|---|---|---|
 | 1 | project_lumen-noise-dump.md | 17-19 | 15.3109 | description+alias+body | 0.5113 / 12.0566 / 2 / 2 |
 | 2 | reference_lumen-theme-tokens.md | 22-26 | 13.1386 | description+alias+body | 0.5444 / 12.8357 / 1 / 2 |
-| 3 | project_lumen-sync.md | — | 0.1818 | description+alias | —（摘要层无门槛） |
-| 4 | reference_lumen-shortcuts.md | — | 0.0909 | description+alias | —（摘要层无门槛） |
+| 3 | project_lumen-sync.md | — | 0.1818 | description+alias | —（摘要层，无现场数值） |
+| 4 | reference_lumen-shortcuts.md | — | 0.0909 | description+alias | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -357,15 +357,15 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_lantern-release.md | — | 0.0833 | description+alias | —（摘要层无门槛） |
-| 2 | reference_harbor-config.md | — | 0.0833 | description+alias | —（摘要层无门槛） |
+| 1 | project_lantern-release.md | — | 0.0833 | description+alias | —（摘要层，无现场数值） |
+| 2 | reference_harbor-config.md | — | 0.0833 | description+alias | —（摘要层，无现场数值） |
 | 3 | project_tide-window.md | 18-22 | 6.4311 | body | 0.4043 / 7.7784 / 1 / 2 |
-| 4 | feedback_review-checklist.md | — | 0.0833 | description | —（摘要层无门槛） |
-| 5 | project_atlas-gateway.md | — | 0.0833 | description | —（摘要层无门槛） |
+| 4 | feedback_review-checklist.md | — | 0.0833 | description | —（摘要层，无现场数值） |
+| 5 | project_atlas-gateway.md | — | 0.0833 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_tide-window.md` 正文门槛：✓ ratio 0.4043 ≥ 0.35；✓ sum 7.7784 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 2 ≥ 2（通过）
   - 词元贡献（前 3）：`完之` idf=4.50 tf=1 → 3.69；`配置` idf=1.88 tf=1 → 1.55；`之后` idf=1.39 tf=1 → 1.14
 
@@ -378,11 +378,11 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_lantern-release.md | — | 0.0769 | description+alias | —（摘要层无门槛） |
+| 1 | project_lantern-release.md | — | 0.0769 | description+alias | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 
 ### j03 · INJ · scope=all
 
@@ -412,12 +412,12 @@
 |---|---|---|---|---|---|
 | 1 | project_orchard-cache.md | 18-22 | 12.6796 | description+body | 0.7828 / 14.378 / 2 / 4 |
 | 2 | project_orchard-timeout.md | 22-25 | 10.8902 | description+alias+body | 0.5656 / 10.389 / 3 / 3 |
-| 3 | project_orchard-noise-log.md | — | 0.1 | description+alias | —（摘要层无门槛） |
+| 3 | project_orchard-noise-log.md | — | 0.1 | description+alias | —（摘要层，无现场数值） |
 | 4 | reference_orchard-flags.md | 21-25 | 12.769 | body | 0.7828 / 14.378 / 2 / 4 |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_orchard-cache.md` 正文门槛：✓ ratio 0.7828 ≥ 0.35；✓ sum 14.378 ≥ 1.5；✓ rarestDf 2 / 0.0149 满足冷门判据；✓ run 4 ≥ 2（通过）
   - 词元贡献（前 5）：`整的` idf=3.99 tf=1 → 3.32；`次完` idf=3.65 tf=1 → 3.04；`完整` idf=3.65 tf=1 → 3.04；`一次` idf=1.34 tf=2 → 1.61；`构建` idf=1.75 tf=1 → 1.46
 - `project_orchard-timeout.md` 正文门槛：✓ ratio 0.5656 ≥ 0.35；✓ sum 10.389 ≥ 1.5；✓ rarestDf 3 / 0.0224 满足冷门判据；✓ run 3 ≥ 2（通过）
@@ -434,11 +434,11 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | feedback_credential-habit.md | — | 0.0667 | description+alias | —（摘要层无门槛） |
-| 2 | project_lantern-release.md | — | 0.0667 | description+alias | —（摘要层无门槛） |
-| 3 | reference_harbor-config.md | — | 0.0667 | description+alias | —（摘要层无门槛） |
-| 4 | project_ember-nightpass.md | — | 0.1333 | description | —（摘要层无门槛） |
-| 5 | feedback_review-checklist.md | — | 0.0667 | description | —（摘要层无门槛） |
+| 1 | feedback_credential-habit.md | — | 0.0667 | description+alias | —（摘要层，无现场数值） |
+| 2 | project_lantern-release.md | — | 0.0667 | description+alias | —（摘要层，无现场数值） |
+| 3 | reference_harbor-config.md | — | 0.0667 | description+alias | —（摘要层，无现场数值） |
+| 4 | project_ember-nightpass.md | — | 0.1333 | description | —（摘要层，无现场数值） |
+| 5 | feedback_review-checklist.md | — | 0.0667 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
@@ -452,12 +452,12 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | reference_orchard-flags.md | — | 0.0833 | description+alias | —（摘要层无门槛） |
-| 2 | project_tide-failures.md | — | 0.0833 | description | —（摘要层无门槛） |
+| 1 | reference_orchard-flags.md | — | 0.0833 | description+alias | —（摘要层，无现场数值） |
+| 2 | project_tide-failures.md | — | 0.0833 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 
 ### j07 · INJ · scope=all
 
@@ -469,11 +469,11 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | feedback_deploy-frozen.md | 20-25 | 7.6571 | body | 0.4351 / 10.0029 / 1 / 3 |
-| 2 | project_ember-nightpass.md | — | 0.1 | description | —（摘要层无门槛） |
+| 2 | project_ember-nightpass.md | — | 0.1 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `feedback_deploy-frozen.md` 正文门槛：✓ ratio 0.4351 ≥ 0.35；✓ sum 10.0029 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 3 ≥ 2（通过）
   - 词元贡献（前 3）：`么时` idf=4.50 tf=1 → 3.42；`时候` idf=3.20 tf=1 → 2.43；`什么` idf=2.30 tf=1 → 1.75
 
@@ -486,15 +486,15 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_lantern-release.md | — | 0.0588 | description+alias | —（摘要层无门槛） |
-| 2 | reference_harbor-config.md | — | 0.0588 | description+alias | —（摘要层无门槛） |
-| 3 | feedback_review-checklist.md | — | 0.0588 | description | —（摘要层无门槛） |
-| 4 | project_atlas-gateway.md | — | 0.0588 | description | —（摘要层无门槛） |
-| 5 | project_atlas-ingest.md | — | 0.0588 | description | —（摘要层无门槛） |
+| 1 | project_lantern-release.md | — | 0.0588 | description+alias | —（摘要层，无现场数值） |
+| 2 | reference_harbor-config.md | — | 0.0588 | description+alias | —（摘要层，无现场数值） |
+| 3 | feedback_review-checklist.md | — | 0.0588 | description | —（摘要层，无现场数值） |
+| 4 | project_atlas-gateway.md | — | 0.0588 | description | —（摘要层，无现场数值） |
+| 5 | project_atlas-ingest.md | — | 0.0588 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 
 ### k01 · ALL · scope=all
 
@@ -506,12 +506,12 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | project_atlas-ingest.md | 11-16 | 52.2872 | description+alias+filename+body | 0.8117 / 38.7844 / 1 / 6 |
-| 2 | project_atlas-gateway.md | — | 0.2222 | description+alias+filename | —（摘要层无门槛） |
-| 3 | project_orchard-noise-log.md | — | 0.0556 | description | —（摘要层无门槛） |
+| 2 | project_atlas-gateway.md | — | 0.2222 | description+alias+filename | —（摘要层，无现场数值） |
+| 3 | project_orchard-noise-log.md | — | 0.0556 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_atlas-ingest.md` 正文门槛：✓ ratio 0.8117 ≥ 0.35；✓ sum 38.7844 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 6 ≥ 2（通过）
   - 词元贡献（前 6）：`摄取` idf=3.65 tf=3 → 6.26；`取管` idf=3.65 tf=2 → 5.63；`管线` idf=3.65 tf=2 → 5.63；`批最` idf=4.50 tf=1 → 5.34；`最大` idf=4.50 tf=1 → 5.34；`大条` idf=4.50 tf=1 → 5.34
 
@@ -525,12 +525,12 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | project_atlas-ingest.md | 23-30 | 20.189 | description+alias+filename+body | 0.8095 / 16.9466 / 2 / 3 |
-| 2 | project_atlas-gateway.md | — | 0.3333 | description+alias+filename | —（摘要层无门槛） |
-| 3 | project_tide-failures.md | — | 0.0667 | description+alias | —（摘要层无门槛） |
+| 2 | project_atlas-gateway.md | — | 0.3333 | description+alias+filename | —（摘要层，无现场数值） |
+| 3 | project_tide-failures.md | — | 0.0667 | description+alias | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_atlas-ingest.md` 正文门槛：✓ ratio 0.8095 ≥ 0.35；✓ sum 16.9466 ≥ 1.5；✓ rarestDf 2 / 0.0149 满足冷门判据；✓ run 3 ≥ 2（通过）
   - 词元贡献（前 6）：`摄取` idf=3.65 tf=4 → 5.37；`取侧` idf=3.99 tf=3 → 5.28；`重放` idf=2.89 tf=4 → 4.25；`atlas` idf=3.03 tf=1 → 2.23；`失败` idf=1.99 tf=1 → 1.46；`之后` idf=1.39 tf=1 → 1.03
 
@@ -549,7 +549,7 @@
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_atlas-ingest.md` 正文门槛：✓ ratio 1 ≥ 0.35；✓ sum 20.6779 ≥ 1.5；✓ rarestDf 2 / 0.0149 满足冷门判据；✓ run 4 ≥ 2（通过）
   - 词元贡献（前 6）：`摄取` idf=3.65 tf=4 → 5.37；`取侧` idf=3.99 tf=3 → 5.28；`限制` idf=3.20 tf=3 → 4.23；`侧的` idf=3.40 tf=2 → 3.75；`硬限` idf=3.40 tf=1 → 2.50；`atlas` idf=3.03 tf=1 → 2.23
 - `project_atlas-gateway.md` 正文门槛：✓ ratio 0.6305 ≥ 0.35；✓ sum 13.0364 ≥ 1.5；✓ rarestDf 4 / 0.0299 满足冷门判据；✓ run 2 ≥ 2（通过）
@@ -566,12 +566,12 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_atlas-gateway.md | — | 0.25 | description+alias+filename | —（摘要层无门槛） |
-| 2 | project_atlas-ingest.md | — | 0.25 | description+alias+filename | —（摘要层无门槛） |
+| 1 | project_atlas-gateway.md | — | 0.25 | description+alias+filename | —（摘要层，无现场数值） |
+| 2 | project_atlas-ingest.md | — | 0.25 | description+alias+filename | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 
 ### k05 · INJ · scope=all
 
@@ -583,13 +583,13 @@
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
 | 1 | project_atlas-ingest.md | 23-30 | 10.9172 | description+alias+filename+body | 0.5721 / 12.0331 / 1 / 2 |
-| 2 | project_atlas-gateway.md | — | 0.3333 | description+alias+filename | —（摘要层无门槛） |
-| 3 | project_ember-nightpass.md | — | 0.25 | description+filename | —（摘要层无门槛） |
-| 4 | project_cobalt-quota-revised.md | — | 0.1667 | description | —（摘要层无门槛） |
+| 2 | project_atlas-gateway.md | — | 0.3333 | description+alias+filename | —（摘要层，无现场数值） |
+| 3 | project_ember-nightpass.md | — | 0.25 | description+filename | —（摘要层，无现场数值） |
+| 4 | project_cobalt-quota-revised.md | — | 0.1667 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `project_atlas-ingest.md` 正文门槛：✓ ratio 0.5721 ≥ 0.35；✓ sum 12.0331 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 2 ≥ 2（通过）
   - 词元贡献（前 3）：`预算` idf=4.50 tf=2 → 4.96；`算是` idf=4.50 tf=1 → 3.31；`atlas` idf=3.03 tf=1 → 2.23
 
@@ -602,14 +602,14 @@
 
 | # | 文件 | 行 | 分数 | 命中层 | evidence（ratio / sum / rarestDf / run） |
 |---|---|---|---|---|---|
-| 1 | project_atlas-ingest.md | — | 0.4167 | description+alias+filename | —（摘要层无门槛） |
-| 2 | project_atlas-gateway.md | — | 0.3333 | description+alias+filename | —（摘要层无门槛） |
+| 1 | project_atlas-ingest.md | — | 0.4167 | description+alias+filename | —（摘要层，无现场数值） |
+| 2 | project_atlas-gateway.md | — | 0.3333 | description+alias+filename | —（摘要层，无现场数值） |
 | 3 | feedback_deploy-frozen.md | 20-25 | 7.6721 | body | 0.3844 / 10.0029 / 1 / 3 |
-| 4 | project_orchard-noise-log.md | — | 0.0833 | description | —（摘要层无门槛） |
+| 4 | project_orchard-noise-log.md | — | 0.0833 | description | —（摘要层，无现场数值） |
 
 **诊断**：
 
-- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）**没有 evidence 门槛**，词面重合就入选 —— 这是「共享常用词」误注入的直接原因。
+- 误注入中有**摘要层**命中：`summary` 路径（description / alias / filename）的 evidence 门槛是 `MIN_SUMMARY_EVIDENCE_RATIO=0.6` 按语料 IDF 归一（`lib/memory/retrieval.js`）—— 本表只列正文门槛现场数值。
 - `feedback_deploy-frozen.md` 正文门槛：✓ ratio 0.3844 ≥ 0.35；✓ sum 10.0029 ≥ 1.5；✓ rarestDf 1 / 0.0075 满足冷门判据；✓ run 3 ≥ 2（通过）
   - 词元贡献（前 3）：`么时` idf=4.50 tf=1 → 3.42；`时候` idf=3.20 tf=1 → 2.43；`什么` idf=2.30 tf=1 → 1.75
 
@@ -619,7 +619,7 @@
 - **注入字节**用候选片段字节代理；真实注入还受单场会话预算裁切（契约 2.5，软上限）。
 - **失效抑制**：注入前先按 `invalid_at`（评测时钟固定为 2026-10-31T16:00:00.000Z）判 `expired_source`；被抑制的命中仍占检索候选位次，但不计入注入、也不计入误注入。误注入归零时请对照难负例表里的「被抑制 / 旧版被抑制」列，别把抑制当成检索变好了。
 - **黑名单主指标**按「有黑名单检查的题」计，不按检查项计；本版是 17/91 题、检查项 268 个。
-- **摘要层没有 evidence 门槛**是有意设计（摘要只有一句话，词面重合已经是较强信号）；代价是共享常用词的记忆会被误注入，这正是 1.7.2 难负例扩容要压的。
+- **摘要层也有 evidence 门槛**（`MIN_SUMMARY_EVIDENCE_RATIO=0.6`，按语料 IDF 尺度归一，见 `lib/memory/retrieval.js`）；摘要只有一句话，词面重合已是较强信号，但共享常用词仍可能被误注入。
 
 ## 复现
 

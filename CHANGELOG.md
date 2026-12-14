@@ -7,6 +7,36 @@
 
 ---
 
+## Unreleased（未发版 · P0 加固）
+
+**主题：跨设备推送暂存隔离、写后体检（默认关）、autodream 事实保真、压缩前提醒取数修正。**
+
+版本判定：未 bump（package.json 仍 3.1.8）｜建议新能力按 MINOR 评：新增 `memory_sync_cleanup` 工具与 experimental `writeHygiene` 能力｜具体版本号由维护者拍板。
+
+### 行为变更
+
+- **P0-A 跨设备推送暂存隔离**：每次推送在远端 `$SD/incoming/<runId>` 用排他 `mkdir` 建自己的暂存目录；同 runId 撞名 `FATAL run_exists`（唯一新增错误码），不再启动清扫共享 `incoming/*`；备份目录改 `$SD/backup/<runId>-<TS>`。新增 `memory_sync_cleanup` 工具（默认 dry-run；`apply:true` 必须带 dry-run manifest 的 `expectedDeviceId`）。**提交期 TOCTOU 未改**。
+- **P0-B 写后体检（experimental，默认关）**：`writeHygiene=1` 时，write/edit 后延后读盘复核，提示 frontmatter / type 前缀 / description / YAML 可疑行 / CRLF / 16KB·40KB 软线 / 近似重复 / 漏索引；只提示不拒写、不改正文、不碰 access 台账；新建只追加缺失索引行。独立 `sage-mem:hygiene` context，签名去重，正常零输出。
+- **P0-C autodream**：prompt 检索面改 `description + aliases + 文件名`（新建/改写补 3–8 个 aliases、合并逐字保留、不改也是正常结果）；`changeRecord.extra.changeType` 与 `verbatimWarnings`（只警告）。
+- **P0-D D1 压缩前提醒**：reserved 唯一来自 `requestHeader().config.maxTokens`；W 同源回退 `session.requestContext()`；`measure(session, header)`；`worthMeasuring` threshold-aware（threshold null/≤0 时 measure 0 次）。modelPolicies / agent/request 的 D2 未实现（探针：0.3.0-rc.1 无 agent/request 压缩监听）。
+- **P1-E 写入 CAS**：探针证明 `FsVersion` 与 `revisionOfBytes` 不同域，未改 write-protocol（未解决）。
+
+### 不变
+
+- 摘要门槛 0.6、BM25 / 双路召回、归档兜底均未动；未新增第二回收站、第二审核模型、向量库或后台同步。
+- 同步协议帧序 / 5 字段头 / stdout / DONE 戳 / exit 0 / sh -c 不变；`package.json` 版本未 bump。
+
+### 新增测试
+
+`hygiene-test.mjs`（85）、`hygiene-mount-test.mjs`（63）、`sync-staging-isolation-test.mjs`（163，其中 2 条无 shell 时 SKIP）、`sync-staging-gc-test.mjs`（152）；`autodream-facts-test.mjs` 加 6 组、`precompact-test.mjs` 71→124、`memory-tools-test.mjs` 工具集合 6→7。
+
+### 实测
+
+- `node test/run.mjs`：**8345 passed, 0 failed，94.7 s**（干净集成树，含四个特性 + 接线）。
+- 实验室验收：独立插件实验室（DSH 0.3.0-rc.1）完成。
+
+---
+
 ## 3.1.8
 
 **主题：给三个同步工具补 0.3.0 必需的 `output` 声明，修「升级到 DSH 0.3.0 后同步三件套整组不注册」。**

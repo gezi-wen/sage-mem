@@ -709,6 +709,8 @@ Three gates stand in front of every write: a `.sage-mem/` state root **next to**
 
 The whole batch goes over a single ssh call (`STAGE n` + interleaved headers/bodies + `COMMIT`), bodies on stdin, the script on the command line. The remote stages everything into `incoming/` and verifies each sha256 first; only after `COMMIT` does it touch the memory directory - a dropped connection means nothing landed.
 
+**Since 3.1.9 (unreleased)**: every push gets its own remote staging slot `$SD/incoming/<runId>` (exclusive `mkdir`; a colliding runId fails with `FATAL run_exists`; the shared `incoming/*` sweep is gone) and backups go to `$SD/backup/<runId>-<TS>`. Leftover staging debris is handled by the `memory_sync_cleanup` tool - dry-run by default (manifest only); `apply:true` requires the `expectedDeviceId` from the dry-run manifest, removes only `*.tmp` / `.plan` then rmdirs, and keeps any directory that holds anything else.
+
 ## Cross-device differences: arbitration (3.0.0)
 
 When pull or push finds "both sides changed", neither picks a winner - it leaves a record instead. Those records now have one home: **External access -> Cross-device differences** (only cross-device origins are listed; conflicts created by autodream stay under "Library health -> Conflict queue", the two are never mixed).
