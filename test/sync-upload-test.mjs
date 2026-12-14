@@ -135,10 +135,13 @@ group('4. 名字是数据，不是代码')
 // ── 5. 远端脚本原文 ────────────────────────────────────────────────
 group('5. buildUploadScript：结构断言')
 {
-  const s = buildUploadScript({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem' })
+  const s = buildUploadScript({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem', runId: 'run-struct' })
   ok(s.includes(`MEM="$HOME"'/sage-mem/memory'`), '~ 在引号外求值（单引号里的 ~ 不展开）')
   ok(s.includes(`SD="$HOME"'/sage-mem/.sage-mem'`), '状态根同样处理')
-  ok(s.includes('INC="$SD/incoming"'), '暂存区在状态根下（不碰记忆目录）')
+  ok(s.includes('INC="$SD/incoming/$RUN"'), '暂存区在状态根下（不碰记忆目录），且是 per-run 子目录')
+  ok(!s.includes('INC="$SD/incoming"\n'), '【回归 3.1.9】不再有共享暂存目录 `INC="$SD/incoming"`')
+  ok(!/"\$SD\/incoming"\/\*/m.test(s) && !s.includes('incoming/*'),
+    '【回归 3.1.9】脚本里没有任何 `$SD/incoming/*` 全局清扫（跨 run 互删的根因）')
   ok(s.includes('trap '), '有 EXIT trap：断线也要清暂存区')
   ok(s.includes('sha256sum'), '用 sha256sum 校验（与拉取同一个依赖，不新增）')
   ok(s.includes('[ "$got" != "$sha" ]'), '正文落地后逐条核 sha')
@@ -173,8 +176,11 @@ group('5. buildUploadScript：结构断言')
 
 group('5b. buildUploadCommand：脚本走 argv、正文走 stdin')
 {
-  const cmd = buildUploadCommand({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem' })
-  const script = buildUploadScript({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem' })
+  // ⚠️ 3.1.9 起 `buildUploadCommand` / `buildUploadScript` 不传 runId 时**每次生成一个新的**
+  // （默认值必须唯一，否则忘传的调用方就退回共享暂存目录）。所以这里要钉死一个 runId
+  // 才能比「命令里那一段是不是脚本原文」—— 比的是形状，不是随机值。
+  const cmd = buildUploadCommand({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem', runId: 'run-cmd' })
+  const script = buildUploadScript({ remotePath: '~/sage-mem/memory', stateDir: '~/sage-mem/.sage-mem', runId: 'run-cmd' })
 
   ok(cmd.startsWith("sh -c '"), '命令形状是 `sh -c <单引号脚本>`', cmd.slice(0, 12))
   ok(cmd.endsWith("'"), '以一个未转义的收尾单引号结束')
