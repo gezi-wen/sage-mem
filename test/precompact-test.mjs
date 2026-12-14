@@ -32,6 +32,7 @@ const {
   DEFAULT_HEADROOM_TOKENS,
   DEFAULT_THRESHOLD_RATIO,
   decideTier,
+  findCompactionConfig,
   fmtTokens,
   pct,
   resolveLines,
@@ -211,7 +212,7 @@ console.log('== 5b. 数字显示 ==')
 // ── 6. 接线：mount 之后的行为 ────────────────────────────────────
 console.log('== 6. 接线：开关 / 门槛 / 子代理 / 去重 / 复位 ==')
 
-function mockCtx({ compactionConfig, modelInfo } = {}) {
+function mockCtx({ compactionConfig, modelInfo, noCompaction, agentPresets } = {}) {
   const handlers = new Map()
   // `warnings` / `measureHeaders` 是 D1 的取证点：logOnce 只响一次、measure 收到的 header
   // 必须是调用方当步取的那一个（不是重取的新对象）。
@@ -237,7 +238,8 @@ function mockCtx({ compactionConfig, modelInfo } = {}) {
           },
         }
       }
-      if (name === 'compaction') return { config }
+      if (name === 'compaction' && !noCompaction) return { config }
+      if (name === 'agentPresets') return agentPresets
       if (name === 'llm' && modelInfo !== null) {
         return {
           async resolveModelInfo(provider, model, signal) {
@@ -816,6 +818,77 @@ console.log('== 9. D2：切换步按新路由取数 / modelPolicies 精确匹配
       && /窗口容量/.test(noWindow.calls.warnings[0]),
     '新路由没有 context.contextWindow：不猜容量、跳过并 warn', noWindow.calls.warnings.join(' | '))
   }
+}
+
+// ── 10. 实装宿主取配置：compaction 服务在 preset 隔离组里，ctx.get('compaction') 拿不到 ──
+console.log('== 10. compaction 配置来源：agentPresets 定义（0.3.0-rc.1 实装结构）==')
+{
+  const presetPlugins = [
+    { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { prefix: 'x' } },
+    {
+      id: 'compaction',
+      name: 'cordis:group',
+      group: true,
+      isolate: { compaction: true, toolResultPruner: true },
+      config: [
+        {
+          id: 'compaction-basic',
+          name: '@deepseek-ai/dsh-compaction-basic',
+          config: {
+            thresholdRatio: 0.8,
+            headroomTokens: 65536,
+            maxTokens: 4096,
+            modelPolicies: [
+              { provider: 'deepseek-account', model: 'deepseek-v4-pro', headroomTokens: 767576 },
+            ],
+          },
+        },
+        { id: 'command-compact', name: '@deepseek-ai/dsh-command-compact' },
+      ],
+    },
+    { id: 'tool-todo', name: '@deepseek-ai/dsh-tool-todo' },
+  ]
+  const cfg = findCompactionConfig(presetPlugins)
+  ok(cfg !== undefined && cfg.headroomTokens === 65536
+    && cfg.modelPolicies?.[0]?.provider === 'deepseek-account'
+    && cfg.modelPolicies?.[0]?.headroomTokens === 767576,
+  'findCompactionConfig：从 group 的 config 数组里找到 compaction-basic 的 config')
+  ok(findCompactionConfig([{ id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' }]) !== undefined,
+    'findCompactionConfig：条目存在但没有 config → 返回空对象（走默认值，不当成没找到）')
+  ok(findCompactionConfig([{ id: 'other', name: 'x' }]) === undefined, 'findCompactionConfig：没有该条目 → undefined')
+
+  const presets = {
+    presetForSession: (s) => s.presetId,
+    definitions: new Map([
+      ['standard', { config: { id: 'standard', plugins: presetPlugins } }],
+    ]),
+  }
+  const made = mountFresh(undefined, { noCompaction: true, agentPresets: presets })
+  const s = makeSession({ provider: 'deepseek-account', model: 'deepseek-v4-pro', tokens: 16000 })
+  s.presetId = 'standard'
+  const out = await made.pre(payloadOf(s), enterWith(['m1']))
+  const text = out.messages[1]?.content?.[0]?.text ?? ''
+  ok(made.calls.measure === 1 && out.messages.length === 2,
+    '顶层 ctx.get(compaction) 为空：从会话所属 preset 的定义里读到配置，本步会提醒')
+  ok(text.includes('2.4%') && !text.includes('69.3'),
+    '策略 headroomTokens=767576 → 阈值 25000 / 1048576 = 2.4%（默认顶层会是 69.3%）', text.slice(0, 100))
+  ok(made.calls.warnings.length === 0, '经 preset 定义取到配置时不告警', made.calls.warnings.join(' | '))
+
+  // 找不到 preset 记录 / 服务形状不对 → 安全回落默认值，不抛、不造容量
+  const missing = mountFresh(undefined, {
+    noCompaction: true,
+    agentPresets: { presetForSession: () => 'gone', definitions: new Map() },
+  })
+  const s2 = makeSession({ provider: 'deepseek-account', model: 'deepseek-v4-pro', tokens: 16000 })
+  const out2 = await missing.pre(payloadOf(s2), enterWith(['m1']))
+  ok(out2.messages.length === 1 && missing.calls.measure === 0,
+    'preset 记录缺失：回落默认顶层阈值（69.3%），低压力下不提醒、不测压')
+
+  // 同一份 preset 定义里新建一个未命中策略的模型 → 回落顶层
+  const other = makeSession({ provider: 'deepseek-account', model: 'other-model', tokens: 16000 })
+  other.presetId = 'standard'
+  const out3 = await made.pre(payloadOf(other), enterWith(['m1']))
+  ok(out3.messages.length === 1, '另一个模型未命中 modelPolicy：阈值按顶层 69.3%，低压力不提醒')
 }
 resetRuntimeExperimental()
 
