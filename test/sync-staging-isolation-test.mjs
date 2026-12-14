@@ -56,6 +56,7 @@ const TS = '20261214-163000'
 let pass = 0
 let fail = 0
 let skipped = 0
+let parentDiffSkipped = false
 function ok(cond, name, extra) {
   if (cond) { pass++; console.log('  PASS ' + name) }
   else { fail++; console.log('  FAIL ' + name + (extra ? ' — ' + extra : '')) }
@@ -108,13 +109,17 @@ function readShape(subject) {
     const m = re.exec(script)
     return m === null ? null : m[1]
   }
-  const run = pick(/^RUN=(.+)$/m)
+  const runRaw = pick(/^RUN=(.+)$/m)
+  const runQuoted = runRaw !== null && /^'.*'$/.test(runRaw)
+  const run = runQuoted ? runRaw.slice(1, -1) : runRaw
   const inc = pick(/^INC=(.+)$/m)
   const bk = pick(/^BK=(.+)$/m)
   const trapLine = pick(/^trap '(.+)' EXIT$/m)
   return {
     script,
     run,
+    runRaw,
+    runQuoted,
     inc,
     bk,
     perRun: inc === '"$SD/incoming/$RUN"',
@@ -355,7 +360,7 @@ group('0. runId 白名单：合法的一律收，注入字符一律拒')
   const BAD = [
     '', '.', '..', '../x', 'a/b', 'a\\b', '.hidden', 'a.b', 'a b', "a'b", 'a"b', 'a$b', 'a`b`',
     'a\nb', 'a\rb', 'a\tb', 'a;b', 'a|b', 'a&b', 'a>b', 'a<b', 'a*b', '-a', '_a', ' a', 'a ',
-    `${'a'.repeat(64)}b`, '中文', 'a\u0000b',
+    `${'a'.repeat(64)}b`, '中文', 'a\u0000b', 'abc\n', 'abc\nxyz', '\nabc',
   ]
   for (const v of BAD) {
     const err = throws(() => assertRunId(v))
@@ -384,6 +389,9 @@ group('1. 脚本结构：per-run 暂存 / 排他建目录 / 不再全局清扫')
   const shape = readShape(cmd)
   ok(shape.perRun, 'INC 指向 per-run 子目录 `$SD/incoming/$RUN`', String(shape.inc))
   ok(shape.run === 'runAAA', 'RUN 字面量就是传进来的 runId', String(shape.run))
+  // NB-5：RUN 必须是带引号的字面量赋值（`RUN='runAAA'`），不能让 `$()` / 反引号在赋值行先执行
+  ok(shape.runQuoted && shape.runRaw === "'runAAA'",
+    '【NB-5】RUN 是带引号的字面量赋值 `RUN=\'runAAA\'`（第二道守卫对字面 $() 才生效）', String(shape.runRaw))
   ok(!shape.shared, '不再是共享的 `INC="$SD/incoming"`')
   ok(shape.mkdirParent, '保留父目录 `mkdir -p "$SD/incoming"`')
   ok(shape.exclusiveMkdir, 'per-run 目录用排他 `mkdir "$INC"`（不是 `mkdir -p`）')
@@ -410,7 +418,8 @@ group('1. 脚本结构：per-run 暂存 / 排他建目录 / 不再全局清扫')
   const s2 = readShape(buildUploadScript({ remotePath: REMOTE_PATH, stateDir: '/srv/.s', runId: 'run222' }))
   ok(s1.run !== s2.run && s1.inc === s2.inc && s1.bk === s2.bk,
     '两个 runId 下 INC/BK 的**模板**相同、RUN 不同（隔离来自 RUN，不来自写死的路径）')
-  ok(s1.script.includes('RUN=run111') && s2.script.includes('RUN=run222'), 'RUN 各自写死进脚本')
+  ok(s1.script.includes("RUN='run111'") && s2.script.includes("RUN='run222'"),
+    'RUN 各自以带引号的字面量写死进脚本')
   ok(s1.script !== s2.script, '两个 runId 生成两份不同脚本原文')
 
   // 不传 runId：旧调用形状可用，且每次唯一
@@ -632,6 +641,18 @@ group('5. 同 runId 第二次：FATAL run_exists，已有残骸逐字不动')
   other.settle()
 }
 
+/**
+ * 父提交反向对照缺失时的判定（NB-7）：
+ *   - `SAGE_MEM_REQUIRE_PARENT=1`：CI 主动承诺「有历史」，缺了就 FAIL；
+ *   - 完整仓库（非浅克隆）里取不到父提交：真实回归，FAIL；
+ *   - 浅克隆 / 无 git：环境缺失，醒目 WARN + skipped 计数，不误红。
+ */
+function parentAvailabilityVerdict({ requireParent, shallow }) {
+  if (requireParent) return { fail: true, warn: true, reason: 'strict' }
+  if (shallow === false) return { fail: true, warn: true, reason: 'missing_in_full_clone' }
+  return { fail: false, warn: true, reason: 'shallow_or_no_git' }
+}
+
 // ══════════════════════════════════════════════════════════════════
 group('6. 反向对照：父提交 5e5a635 的真实脚本，同一个假远端上会串线')
 {
@@ -660,7 +681,36 @@ group('6. 反向对照：父提交 5e5a635 的真实脚本，同一个假远端�
   }
 
   if (old === null) {
+    parentDiffSkipped = true
     skip('父提交脚本可载入', why)
+    const requireParent = process.env.SAGE_MEM_REQUIRE_PARENT === '1'
+    let shallow = null
+    try {
+      shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+        cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() === 'true'
+    } catch {
+      shallow = null
+    }
+    const verdict = parentAvailabilityVerdict({ requireParent, shallow })
+    if (verdict.fail) {
+      fail++
+      console.log(verdict.reason === 'strict'
+        ? '  FAIL 父提交反向对照缺失：SAGE_MEM_REQUIRE_PARENT=1 要求仓库里有 5e5a635 的历史'
+        : '  FAIL 非浅克隆仓库里取不到父提交 5e5a635 —— 反向对照消失是真实回归，不是环境缺失')
+    } else {
+      console.log('  ⚠️ WARN 父提交反向对照被跳过（第 6 组）：' + why)
+      console.log('  ⚠️ 本组证据缺失（不是通过）。浅克隆 / 无 git 默认不判红；'
+        + 'CI 要强制它可复现，请 fetch 足够历史并设 SAGE_MEM_REQUIRE_PARENT=1')
+    }
+    ok(parentAvailabilityVerdict({ requireParent: true, shallow: true }).fail === true,
+      '【NB-7】缺失判定真值表：strict 模式 → fail')
+    ok(parentAvailabilityVerdict({ requireParent: false, shallow: false }).fail === true,
+      '【NB-7】缺失判定真值表：非浅克隆却缺失 → fail（真实回归）')
+    ok(parentAvailabilityVerdict({ requireParent: false, shallow: true }).fail === false,
+      '【NB-7】缺失判定真值表：浅克隆默认 → 只 WARN，不误红')
+    ok(parentAvailabilityVerdict({ requireParent: false, shallow: null }).fail === false,
+      '【NB-7】缺失判定真值表：无 git 环境 → 只 WARN，不误红')
   } else {
     const oldScript = old.buildUploadScript({ remotePath: REMOTE_PATH, stateDir: '/srv/.sage-mem' })
     const shape = readShape(oldScript)
@@ -725,6 +775,8 @@ group('7. 解析与结果映射：run_exists 走既有的 fatal 通道，不新�
   const { CODES } = await import('../lib/shared/codes.js')
   ok(CODES.run_exists === 'run_exists', '`run_exists` 已登记进 lib/shared/codes.js')
   ok(CODES.mkdir_incoming === undefined, '`mkdir_incoming` 不是业务码（它是远端 FATAL 文本，不进清单）')
+  ok(CODES.run_id_invalid === undefined,
+    '`run_id_invalid` 同属远端 FATAL 文本、且是 API 不可达的防御分支，不登记业务码')
 
   // 失败路径不回归：FATAL / STALE / CONFLICT / DONE_PARTIAL 在有 runId 时语义不变
   const remote = new FakeRemote({ memory: { 'stale.md': 'changed\n' } })
@@ -851,5 +903,15 @@ group('9. 可选：真 shell 冒烟（找不到 POSIX shell 就 SKIP，绝不算
 }
 
 await cleanup()
-console.log(`\n结果：${pass} passed, ${fail} failed${skipped > 0 ? `, ${skipped} skipped` : ''}`)
+console.log(`\n结果：${pass} passed, ${fail} failed, ${skipped} skipped`)
+if (skipped > 0) {
+  console.log(`⚠️ 注意：有 ${skipped} 项 SKIP —— SKIP 不计入 passed，也不等于验证通过。`)
+  if (parentDiffSkipped) {
+    console.log('⚠️ 其中包含父提交反向对照缺失（第 6 组 WARN）：CI 可 fetch 足够历史后设 '
+      + 'SAGE_MEM_REQUIRE_PARENT=1 让它不可跳过；浅克隆默认不判红，但报告必须写明。')
+  }
+  if (skipped > (parentDiffSkipped ? 1 : 0) + 1) {
+    console.log('⚠️ 其余 SKIP 见上（多为本机没有 POSIX sh 的可选真 shell 组，未验证不等于通过）。')
+  }
+}
 process.exit(fail ? 1 : 0)

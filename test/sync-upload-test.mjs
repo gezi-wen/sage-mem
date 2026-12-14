@@ -139,6 +139,8 @@ group('5. buildUploadScript：结构断言')
   ok(s.includes(`MEM="$HOME"'/sage-mem/memory'`), '~ 在引号外求值（单引号里的 ~ 不展开）')
   ok(s.includes(`SD="$HOME"'/sage-mem/.sage-mem'`), '状态根同样处理')
   ok(s.includes('INC="$SD/incoming/$RUN"'), '暂存区在状态根下（不碰记忆目录），且是 per-run 子目录')
+  ok(s.includes("RUN='run-struct'"),
+    'RUN 是带引号的字面量赋值（$() / 反引号即使进了文本也不会在赋值行展开）')
   ok(!s.includes('INC="$SD/incoming"\n'), '【回归 3.1.9】不再有共享暂存目录 `INC="$SD/incoming"`')
   ok(!/"\$SD\/incoming"\/\*/m.test(s) && !s.includes('incoming/*'),
     '【回归 3.1.9】脚本里没有任何 `$SD/incoming/*` 全局清扫（跨 run 互删的根因）')
@@ -165,6 +167,11 @@ group('5. buildUploadScript：结构断言')
   ok(throws(() => buildUploadScript({ remotePath: '/srv/mem', stateDir: '' })) !== null, '空状态根被拒')
   ok(throws(() => buildUploadScript({ remotePath: '/a\nb', stateDir: '/srv/.s' })) !== null,
     '含换行的路径被拒')
+  // NB-5：官方 API 是白名单，连 `$(` 都进不了脚本（run_id_invalid 守卫因此不可达）
+  for (const bad of ['$(touch pwned)', '`id`', "a'b", 'abc\n']) {
+    ok(throws(() => buildUploadScript({ remotePath: '/srv/mem', stateDir: '/srv/.s', runId: bad })) !== null,
+      `runId ${JSON.stringify(bad)} 在 JS 层就被拒`)
+  }
   ok(buildUploadScript({ remotePath: "/srv/it's/mem", stateDir: '/srv/.s' }).includes(`'/srv/it'\\''s/mem'`),
     '含单引号的路径按 POSIX 规则转义')
   ok(s.includes('[ -d "$MEM" ]') && s.includes('no_mem_dir'),
