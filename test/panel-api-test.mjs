@@ -12,6 +12,9 @@ import { join } from 'node:path'
 import { fsIsCaseInsensitive } from './_platform.mjs'
 
 const sandbox = join(tmpdir(), `sage-mem-panel-test-${process.pid}`)
+// 先清自己的沙盒：PID 可能被复用；上一次若崩在同一 PID，残留的 settings.json
+// 会让「默认值」类断言假红（2026-12-14 全量实测）。
+rmSync(sandbox, { recursive: true, force: true })
 const memDir = join(sandbox, 'memory')
 const stateDir = join(sandbox, '.sage-mem')
 mkdirSync(memDir, { recursive: true })
