@@ -14,7 +14,21 @@
  *
  * 全部 mock，不碰磁盘、不真启动宿主。
  */
-import {
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// 环境隔离必须**先于**任何 lib 的 import：`STARTUP_SETTINGS` / `STARTUP_EXPERIMENTAL`
+// 是模块加载时读 `<状态根>/settings.json` 算出来的常量。不隔离就会读到开发机上的真实
+// 设置（本机就开着 preCompact），「开关关」那条用例会假红 —— 而这跟被测代码无关。
+// 动态 import 是这里唯一能保证顺序的写法（静态 import 全部先于模块体执行）。
+const SANDBOX = mkdtempSync(join(tmpdir(), 'sage-mem-precompact-'))
+process.env.SAGE_MEM_DIR = join(SANDBOX, 'memory')
+process.env.SAGE_MEM_STATE_DIR = join(SANDBOX, '.sage-mem')
+mkdirSync(process.env.SAGE_MEM_DIR, { recursive: true })
+mkdirSync(process.env.SAGE_MEM_STATE_DIR, { recursive: true })
+
+const {
   DEFAULT_HEADROOM_TOKENS,
   DEFAULT_THRESHOLD_RATIO,
   decideTier,
@@ -23,11 +37,11 @@ import {
   resolveLines,
   resolveThreshold,
   worthMeasuring,
-} from '../lib/precompact/policy.js'
-import { armTier, forgetSession, isArmed, resetSession, stateOf } from '../lib/precompact/state.js'
-import { NUDGE_SOURCE_KIND, renderAfterCompaction, renderNudge } from '../lib/precompact/text.js'
-import { applyRuntimeExperimental, resetRuntimeExperimental } from '../lib/memory/experimental.js'
-import { mountPreCompact } from '../lib/assembly/precompact-mount.js'
+} = await import('../lib/precompact/policy.js')
+const { armTier, forgetSession, isArmed, resetSession, stateOf } = await import('../lib/precompact/state.js')
+const { NUDGE_SOURCE_KIND, renderAfterCompaction, renderNudge } = await import('../lib/precompact/text.js')
+const { applyRuntimeExperimental, resetRuntimeExperimental } = await import('../lib/memory/experimental.js')
+const { mountPreCompact } = await import('../lib/assembly/precompact-mount.js')
 
 let pass = 0
 let fail = 0
@@ -113,11 +127,33 @@ console.log('== 3. 档位：同档只发一次，跨档只发一条 ==')
   ok(decideTier({ totalTokens: 700000, lines: null, armed: empty }) === null, '线缺失 → null')
 }
 
-console.log('== 3b. 便宜门槛：不到半个窗口就不测压 ==')
+console.log('== 3b. 便宜门槛：跟着触发线走（先门槛、后 measure）==')
 {
-  ok(worthMeasuring({ totalTokens: W * 0.5, contextWindow: W }) === true, '正好一半 → 值得测')
-  ok(worthMeasuring({ totalTokens: W * 0.49, contextWindow: W }) === false, '差一点 → 不测')
-  ok(worthMeasuring({ totalTokens: 100, contextWindow: undefined }) === false, '窗口未知 → 不测')
+  // 门槛 = min(0.5W, max(0.6×阈值, 成本下限))：阈值低于半个窗口时门槛必须跟着降，
+  // 否则「触发线在 4464、门槛却在 0.5W」—— 提醒在门槛之前就该发，却永远发不出来。
+  ok(worthMeasuring({ totalTokens: W * 0.5, contextWindow: W, thresholdTokens: 727040 }) === true,
+    '半个窗口、阈值 727040 → 值得测')
+  ok(worthMeasuring({ totalTokens: 436223, contextWindow: W, thresholdTokens: 727040 }) === false,
+    '差一点（436223 < 0.6×阈值）→ 不测')
+  ok(worthMeasuring({ totalTokens: 436224, contextWindow: W, thresholdTokens: 727040 }) === true,
+    '正好 0.6×阈值 → 测')
+  ok(worthMeasuring({ totalTokens: 100, contextWindow: undefined, thresholdTokens: 727040 }) === false,
+    '窗口未知 → 不测')
+  ok(worthMeasuring({ totalTokens: 5000, contextWindow: W, thresholdTokens: 4464 }) === true,
+    '阈值 4464（< 0.5W）→ 门槛降到 2678，5000 值得测（旧的固定 0.5W 会整段吞掉）')
+  ok(worthMeasuring({ totalTokens: 2677, contextWindow: W, thresholdTokens: 4464 }) === false,
+    '阈值 4464 → 2677 还没到降下来的门槛')
+  // 阈值未知/非正 = 引擎那边不会压缩（`resolveThreshold` 已经返回 null）。此时一次都别测。
+  ok(worthMeasuring({ totalTokens: 900000, contextWindow: W, thresholdTokens: null }) === false,
+    '阈值 null → 不测（measure 调用次数必须为 0）')
+  ok(worthMeasuring({ totalTokens: 900000, contextWindow: W, thresholdTokens: 0 }) === false, '阈值 0 → 不测')
+  ok(worthMeasuring({ totalTokens: 900000, contextWindow: W, thresholdTokens: -1 }) === false, '阈值负数 → 不测')
+  ok(worthMeasuring({ totalTokens: 900000, contextWindow: W, thresholdTokens: undefined }) === false, '阈值缺失 → 不测')
+  // 阈值极小（1）时门槛不许塌成 0，否则每一步都要重算一遍 surface。
+  ok(worthMeasuring({ totalTokens: 0, contextWindow: 65536, thresholdTokens: 1 }) === false,
+    '阈值 1：压力 0 → 不测（门槛不是 0）')
+  ok(worthMeasuring({ totalTokens: 1, contextWindow: 65536, thresholdTokens: 1 }) === true,
+    '阈值 1：压力 1 → 测（极小阈值不被吞掉）')
 }
 
 // ── 4. 会话账 ─────────────────────────────────────────────────────
@@ -173,11 +209,18 @@ console.log('== 5b. 数字显示 ==')
 // ── 6. 接线：mount 之后的行为 ────────────────────────────────────
 console.log('== 6. 接线：开关 / 门槛 / 子代理 / 去重 / 复位 ==')
 
-function mockCtx() {
+function mockCtx({ compactionConfig } = {}) {
   const handlers = new Map()
-  const calls = { measure: 0 }
+  // `warnings` / `measureHeaders` 是 D1 的取证点：logOnce 只响一次、measure 收到的 header
+  // 必须是调用方当步取的那一个（不是重取的新对象）。
+  const calls = { measure: 0, measureHeaders: [], warnings: [] }
+  const config = compactionConfig ?? { thresholdRatio: 0.8, headroomTokens: 65536 }
   const ctx = {
-    logger: { warn() {}, info() {}, debug() {} },
+    logger: {
+      warn(msg) { calls.warnings.push(String(msg)) },
+      info() {},
+      debug() {},
+    },
     fiber: { assertActive() {} },
     on(name, fn, opts) { handlers.set(name, { fn, opts }) },
     get(name) {
@@ -185,24 +228,54 @@ function mockCtx() {
         return {
           // 投影直读：便宜。真实宿主里 `pressureTokens` 是「上次落定请求的 prompt 大小」。
           contextPressure: (s) => ({ contextWindow: s.window, pressureTokens: s.pressure ?? s.tokens }),
-          measure: (s) => { calls.measure += 1; return { totalTokens: s.tokens } },
+          measure: (s, header) => {
+            calls.measure += 1
+            calls.measureHeaders.push(header)
+            return { totalTokens: s.tokens }
+          },
         }
       }
-      if (name === 'compaction') return { config: { thresholdRatio: 0.8, headroomTokens: 65536 } }
+      if (name === 'compaction') return { config }
       return undefined
     },
   }
   return { ctx, handlers, calls }
 }
 
-function makeSession({ tokens = 0, origin, generation = 0, maxTokens = RESERVED } = {}) {
-  return {
-    window: W,
+/**
+ * 造一个假会话。
+ *
+ * - `window: null` 模拟 `contextPressure` 还没落到本路由（真实场景：刚切模型）。
+ * - `omitMaxTokens: true` 模拟 header 还没填 maxTokens（真实场景：首轮 / 非对话请求）。
+ * - `requestContext` 模拟 `session.requestContext()` 的返回值（同一条 request/context 记录）。
+ * - `lastHeader` 是 `requestHeader()` 每次返回的**同一个**对象，用来断言 measure 收到的是它。
+ */
+function makeSession({
+  tokens = 0,
+  pressure,
+  origin,
+  generation = 0,
+  maxTokens = RESERVED,
+  omitMaxTokens = false,
+  provider = 'deepseek',
+  model = 'deepseek-v4',
+  window = W,
+  requestContext,
+} = {}) {
+  const headerConfig = { provider, model }
+  if (!omitMaxTokens) headerConfig.maxTokens = maxTokens
+  const lastHeader = { config: headerConfig }
+  const session = {
+    window,
     tokens,
+    pressure,
     header: { origin },
     surface: { replaceGeneration: generation },
-    requestHeader: () => ({ config: { maxTokens } }),
+    lastHeader,
+    requestHeader: () => lastHeader,
   }
+  if (requestContext !== undefined) session.requestContext = () => requestContext
+  return session
 }
 
 const payloadOf = (session) => ({ agent: { session }, signal: { aborted: false } })
@@ -282,6 +355,216 @@ const enterWith = (messages = []) => async () => ({ kind: 'enter', messages })
 
   resetRuntimeExperimental()
 }
+
+// ── 7. reserved 的语义：唯一来源、0 兜底的方向 ────────────────────
+console.log('== 7. reserved：只来自 header.config.maxTokens，缺失/非法按 0（方向是偏晚）==')
+{
+  // reserved = 0 时触发线被 W×0.8 封顶 = 80%。这不是「准确」，是「比静默好」：
+  // 真实预留越大，0 兜底把线算得越高、提醒越晚。方向必须锁死，不能反过来。
+  const zero = resolveThreshold({ contextWindow: W, reservedTokens: undefined })
+  ok(zero !== null && zero.thresholdTokens === Math.floor(W * DEFAULT_THRESHOLD_RATIO),
+    'reserved 缺失 → 按 0 算，仍能给出触发线（不再让调用方整段跳过）', String(zero?.thresholdTokens))
+  ok(zero !== null && zero.enginePct === 80, 'reserved=0 → 触发线 80%（真实预留下才 69.3%）', String(zero?.enginePct))
+
+  // 大窗口无感区：W > 5×headroom 时，reserved 从 0 涨到 (0.2W − headroom) 都不改变阈值。
+  const noSense = resolveThreshold({ contextWindow: W, reservedTokens: 144179, headroomTokens: 65536 })
+  ok(noSense !== null && noSense.thresholdTokens === zero.thresholdTokens,
+    '大窗口无感区：reserved 144179 与 0 的触发线完全相同（0 兜底在这段完全无害）',
+    String(noSense?.thresholdTokens))
+  const edge = resolveThreshold({ contextWindow: W, reservedTokens: 144180, headroomTokens: 65536 })
+  ok(edge !== null && edge.thresholdTokens === zero.thresholdTokens, '无感区上边界 144180 仍相同')
+  const bite = resolveThreshold({ contextWindow: W, reservedTokens: 144181, headroomTokens: 65536 })
+  ok(bite !== null && bite.thresholdTokens === zero.thresholdTokens - 1, '越过无感区才 1:1 往下掉')
+
+  // 有偏区间：真实预留很大时，0 兜底把线推高 → 提醒可能晚于压缩。
+  const real = resolveThreshold({ contextWindow: W, reservedTokens: RESERVED, headroomTokens: 65536 })
+  ok(real !== null && real.thresholdTokens === 727040 && real.thresholdTokens < zero.thresholdTokens,
+    'reserved=256000 → 727040，严格低于 0 兜底的 838860（偏差方向：偏晚，不偏早）')
+  ok(real !== null && real.enginePct < zero.enginePct, '真实预留让触发点更早（69.3% < 80%）')
+
+  // 非法值一律归 0，不许把 NaN 漏进公式（会算出 NaN 阈值并静默吞掉提醒）。
+  const nan = resolveThreshold({ contextWindow: W, reservedTokens: NaN })
+  ok(nan !== null && nan.thresholdTokens === zero.thresholdTokens, 'reserved NaN → 按 0')
+  const neg = resolveThreshold({ contextWindow: W, reservedTokens: -1 })
+  ok(neg !== null && neg.thresholdTokens === zero.thresholdTokens, 'reserved 负数 → 按 0')
+  const inf = resolveThreshold({ contextWindow: W, reservedTokens: Infinity })
+  ok(inf !== null && inf.thresholdTokens === zero.thresholdTokens, 'reserved Infinity → 按 0')
+}
+
+// ── 8. 接线取数（D1）：同源 header、W 回退、门槛阈值化 ────────────
+console.log('== 8. 接线取数：reserved 唯一来源 / W 同源回退 / measure 收到同一 header ==')
+
+function mountFresh(compactionConfig) {
+  const made = mockCtx(compactionConfig ? { compactionConfig } : {})
+  mountPreCompact(made.ctx, { memoryDir: MEM })
+  return { ...made, pre: made.handlers.get('agent/pre-step').fn }
+}
+
+resetRuntimeExperimental()
+applyRuntimeExperimental({ preCompact: 1, preCompactLead: 8 })
+{
+  // — 8a. header 缺 maxTokens：旧实现在这里静默 return null，提醒整段消失 —
+  {
+    const { pre, calls } = mountFresh()
+    const s = makeSession({ tokens: 800000, omitMaxTokens: true })
+    const out = await pre(payloadOf(s), enterWith(['m1']))
+    ok(out.messages.length === 2, 'header 缺 maxTokens：不再静默丢弃，照常提醒（reserved 按 0）')
+    ok(calls.measure === 1, 'header 缺 maxTokens：只测一次压')
+    ok(calls.warnings.length === 1, 'header 缺 maxTokens：恰好 warn 一次（logOnce）',
+      calls.warnings.join(' | '))
+    ok(/maxTokens/.test(calls.warnings[0] ?? '') && /偏晚/.test(calls.warnings[0] ?? ''),
+      '缺 maxTokens 的日志点了原因，也写明「可能偏晚」的边界', calls.warnings[0])
+    const text0 = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(text0.includes('80%'), '记成 0 之后触发线是 80%（不是 69.3%），偏差方向可见', text0.slice(0, 60))
+
+    // 负数 / NaN 走同一条回退，且不再刷第二条日志。
+    const neg = await pre(payloadOf(makeSession({ tokens: 800000, maxTokens: -1 })), enterWith(['m1']))
+    ok(neg.messages.length === 2, 'reserved 负数：按 0 兜底，仍会提醒')
+    const nanOut = await pre(payloadOf(makeSession({ tokens: 800000, maxTokens: NaN })), enterWith(['m1']))
+    ok(nanOut.messages.length === 2, 'reserved NaN：按 0 兜底，仍会提醒')
+    ok(calls.warnings.length === 1, '同一类回退只 warn 一次（不刷屏）', calls.warnings.join(' | '))
+  }
+
+  // — 8b. 正常预留：golden 一路通到文案 —
+  {
+    const { pre, calls } = mountFresh()
+    const out = await pre(payloadOf(makeSession({ tokens: 700000 })), enterWith(['m1']))
+    ok(out.messages.length === 2, 'reserved=256000：700000 压力触发提醒')
+    const text1 = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(text1.includes('69.3'), '文案里的触发点还是 69.3%（golden 没被改歪）', text1.slice(0, 60))
+    ok(calls.warnings.length === 0, '正常预留：一条 warn 都没有（无噪音）', calls.warnings.join(' | '))
+  }
+
+  // — 8c. compaction.config 里的 maxTokens 不是 reserved（它是摘要输出上限）—
+  {
+    const { pre } = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65536, maxTokens: 1024 })
+    const out = await pre(payloadOf(makeSession({ tokens: 130000, window: 204800, omitMaxTokens: true })),
+      enterWith(['m1']))
+    ok(out.messages.length === 2, 'app 配置里另写的 maxTokens 不影响取数：仍会提醒')
+    const text2 = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(text2.includes('68%') && !text2.includes('67.5'),
+      '触发线 = 68.0%（reserved 取 0）；没把摘要输出上限 1024 当成输出预留', text2.slice(0, 60))
+  }
+
+  // — 8d. W 回退：contextPressure 缺窗口，用 requestContext 的同源容量 —
+  {
+    const { pre, calls } = mountFresh()
+    const rc = { provider: 'deepseek', model: 'deepseek-v4', contextWindow: W }
+    const s = makeSession({ tokens: 800000, window: null, requestContext: rc })
+    const out = await pre(payloadOf(s), enterWith(['m1']))
+    ok(out.messages.length === 2, 'contextPressure 缺窗口：回退 requestContext 同源窗口后仍能算线')
+    ok(calls.measure === 1, '回退路径同样只测一次压')
+    ok(calls.measureHeaders.length === 1 && calls.measureHeaders[0] === s.lastHeader,
+      'measure 收到当前这个 header（同一对象，不是重取的新对象）')
+  }
+
+  // — 8e. 路由对不上 / 两个来源都缺：跳过 + logOnce，绝不自建缓存硬填 —
+  {
+    const { pre, calls } = mountFresh()
+    const mismatchModel = makeSession({
+      tokens: 800000,
+      window: null,
+      requestContext: { provider: 'deepseek', model: '另一个模型', contextWindow: W },
+    })
+    const m1 = await pre(payloadOf(mismatchModel), enterWith(['m1']))
+    ok(m1.messages.length === 1 && calls.measure === 0,
+      'requestContext 的 model 与 header 不一致：不拿旧容量，跳过')
+
+    const mismatchProvider = makeSession({
+      tokens: 800000,
+      window: null,
+      requestContext: { provider: 'another-provider', model: 'deepseek-v4', contextWindow: W },
+    })
+    const m2 = await pre(payloadOf(mismatchProvider), enterWith(['m1']))
+    ok(m2.messages.length === 1, 'provider 不一致：同样跳过')
+
+    const noWindowField = makeSession({
+      tokens: 800000,
+      window: null,
+      requestContext: { provider: 'deepseek', model: 'deepseek-v4' },
+    })
+    const m3 = await pre(payloadOf(noWindowField), enterWith(['m1']))
+    ok(m3.messages.length === 1, '同源记录里没有 contextWindow：跳过（不猜容量）')
+
+    const nothing = makeSession({ tokens: 800000, window: null })
+    const m4 = await pre(payloadOf(nothing), enterWith(['m1']))
+    ok(m4.messages.length === 1 && calls.measure === 0, '两个来源都缺：跳过，一次也不测压')
+    ok(calls.warnings.length === 1, '取不到窗口只留一条日志（logOnce）', calls.warnings.join(' | '))
+    ok(/窗口/.test(calls.warnings[0] ?? ''), '日志点明是窗口取不到', calls.warnings[0])
+  }
+
+  // — 8f. 投影还挂着旧路由的小窗口：信同源 requestContext（旧容量配新请求会算错线）—
+  {
+    const { pre } = mountFresh()
+    const stale = makeSession({
+      tokens: 800000,
+      window: 131072,
+      requestContext: { provider: 'deepseek', model: 'deepseek-v4', contextWindow: W },
+    })
+    const out = await pre(payloadOf(stale), enterWith(['m1']))
+    ok(out.messages.length === 2,
+      '投影窗口 131072 与同源 1048576 冲突时用同源的（否则 reserved 撑满小窗口、阈值算成 null）')
+  }
+
+  // — 8g. D1 不合并 modelPolicies：命中策略也仍按顶层 headroom 算 —
+  {
+    const { pre } = mountFresh({
+      thresholdRatio: 0.8,
+      headroomTokens: 65536,
+      modelPolicies: [{ provider: 'deepseek', model: 'deepseek-v4', thresholdRatio: 0.5, headroomTokens: 4096 }],
+    })
+    const out = await pre(payloadOf(makeSession({ tokens: 700000 })), enterWith(['m1']))
+    ok(out.messages.length === 2, 'D1 尚未实现 modelPolicies 合并：本步仍会提醒')
+    const text3 = out.messages[1]?.content?.[0]?.text ?? ''
+    ok(text3.includes('69.3') && !text3.includes('50%'),
+      '触发线仍是顶层的 69.3%（策略里的 headroom 4096 / ratio 0.5 本批不生效）', text3.slice(0, 60))
+  }
+
+  // — 8h. 门槛阈值化：低阈值不再被 0.5W 整段吞掉 —
+  {
+    const { pre, calls } = mountFresh({ thresholdRatio: 0.8, headroomTokens: W - RESERVED - 4464 })
+    const out = await pre(payloadOf(makeSession({ tokens: 5000 })), enterWith(['m1']))
+    ok(calls.measure === 1, '阈值 4464（< 0.5W）：门槛随之下降，measure 被调用一次')
+    ok(out.messages.length === 2, '阈值 4464：真的提醒了（旧门槛会整段吞掉）')
+  }
+
+  // — 8i. 普通路径不多调：门槛仍挡住大部分步数 —
+  {
+    const { pre, calls } = mountFresh()
+    const coldOut = await pre(payloadOf(makeSession({ tokens: 400000 })), enterWith(['m1']))
+    ok(calls.measure === 0 && coldOut.messages.length === 1,
+      '普通路径：400000 < 门槛 436224 → 一次也不测压')
+    const warmOut = await pre(payloadOf(makeSession({ tokens: 500000 })), enterWith(['m1']))
+    ok(calls.measure === 1 && warmOut.messages.length === 1,
+      '过了门槛才测压；未到预警线仍不注入')
+  }
+
+  // — 8j. 预算非正（阈值 null）：measure 调用次数必须为 0 —
+  {
+    const { pre, calls } = mountFresh()
+    const full = await pre(payloadOf(makeSession({ tokens: 900000, maxTokens: W })), enterWith(['m1']))
+    ok(calls.measure === 0 && full.messages.length === 1,
+      'reserved 撑满窗口 → byBudget ≤ 0：measure 调用次数 0')
+
+    const noBudget = mountFresh({ thresholdRatio: 0.8, headroomTokens: W })
+    const nb = await noBudget.pre(payloadOf(makeSession({ tokens: 900000, maxTokens: 0 })), enterWith(['m1']))
+    ok(noBudget.calls.measure === 0 && nb.messages.length === 1,
+      'headroom 撑满窗口 → byBudget = 0：measure 调用次数 0')
+  }
+
+  // — 8k. threshold = 1：门槛不塌成 0，但极小阈值也不被吞 —
+  {
+    const { pre, calls } = mountFresh({ thresholdRatio: 0.8, headroomTokens: 65535 })
+    const cold = await pre(payloadOf(makeSession({ tokens: 0, window: 65536, maxTokens: 0 })), enterWith(['m1']))
+    ok(calls.measure === 0 && cold.messages.length === 1,
+      'threshold=1：压力 0 时 measure 调用次数 0（门槛没有塌成 0）')
+    const warmS = makeSession({ tokens: 1, window: 65536, maxTokens: 0 })
+    const warm = await pre(payloadOf(warmS), enterWith(['m1']))
+    ok(calls.measure === 1, 'threshold=1：压力 1 时恰好调一次 measure')
+    ok(warm.messages.length === 2, 'threshold=1：极小阈值仍会提醒（尊重阈值，不永远沉默）')
+  }
+}
+resetRuntimeExperimental()
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
