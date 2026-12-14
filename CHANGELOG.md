@@ -7,9 +7,13 @@
 
 ---
 
-## Unreleased
+## 3.3.0
 
-**主题：3.2.0 计划收尾——D2 真正接上实装入口（含发现 compaction 配置取不到）、写后体检面板开关、三份评审的 non-blocking follow-up。未发布；不替维护者决定版本号/发布时机。**
+> 发布日：2026-12-14
+
+**主题：3.2.0 计划收尾——D2 接上实装入口（含修复 compaction 配置取不到）、写后体检面板开关、三份评审的 non-blocking follow-up。**
+
+版本判定：3.3.0（MINOR）｜理由：新增用户可见的 `writeHygiene` 面板设置项，并补齐压缩前提醒对 `modelPolicies` 与模型切换步的支持；无破坏性契约变更。运行时源文件 14（`lib/` 与 `client/` 源文件，不含生成的 `lib/client.js`，+794/−127）——超出常规 MINOR 改动量护栏；作为同一轮「3.2.0 加固收尾」主题整体发布。
 
 ### 行为变更
 
@@ -24,13 +28,13 @@
 - **review-a NB-1..NB-7**：GC 命令统一包 `sh -c '…'`；未知 mtime 失败关闭不判超期；`retentionDays` 下限 1 天（显式 null 走默认 7 天）；symlink 候选跳过；`RUN='${run}'` 带引号字面量；GC deviceId 与 gate 同域并验 instanceVersion；manifest 印 DEV 行、父提交反证 skip 显式告警计数。补 symlink/mtime/点文件/子目录/尾随换行等用例。
 - **review-b N3–N6、N8–N12**：`verbatimWarnings` 纳入 64 KB 事实预算并正确置位截断标记；pending 发卡前现读核对内容指纹（外部修好/删除即移出，台账保留）；同文件写入串行；去重键改用实际磁盘名（大小写敏感卷不误合并，NTFS 同文件仍归一）；重复扫描加 64 KB 单文件上限与 8 并发上限；体检第 11 组恒真断言改为实读 access 时间戳推进；`renderHygieneText` 去死参；`readHygiene` 只接受合法 v1（未知/损坏不覆盖）；issue.line 片段只写纪律注释并加不渲染/不入账断言。
 
-### 测试
+### 新增测试
 
 - `precompact-test.mjs` 124 → 163；新增 `write-hygiene-render-test.mjs`（21）；`panel-api-test.mjs` 109 → 121；`sync-staging-gc-test.mjs` 152 → 257；`hygiene-test.mjs` 85 → 89、`hygiene-mount-test.mjs` 63 → 117、`autodream-facts-test.mjs` 126 → 145；`schema-surface-test` / `mirror-policy-test` 夹具补 `writeHygiene`。
 
 ### 实测
 
-- 全量 `node test/run.mjs` 见 `progress.md` 记录（集成后重跑为准）。
+- 全量 `node test/run.mjs`：**8611 passed, 0 failed，106.9 s**。
 - 实验室 lab4（DSH 0.3.0-rc.1）：真实会话注入 `sage-mem:precompact` notice 且文案按 modelPolicy 计算；记忆管理 → 实验性页真实渲染出「写后体检（实验性）」开关（默认关）。宿主实际压缩事件、真实模型切换 UI 路径、真 POSIX shell / 真 ssh 仍按未验证登记。
 
 ---

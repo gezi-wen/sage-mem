@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `3.2.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `3.3.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -523,7 +523,7 @@ The host exposes no "about to compact" event, but its criterion is public — an
 trigger = min( window × 0.8 , window − output reservation − compaction headroom )
 ```
 
-The window comes from `ctx.tokenMeter.contextPressure()`, the output reservation from this request's `maxTokens`, and the headroom plus 0.8 from `ctx.compaction.config` (engine defaults of 65536 / 0.8 when unset).
+The window comes from `ctx.tokenMeter.contextPressure()` (when `session.requestContext()` proves it is for the same route as this step, its matching capacity wins); the output reservation comes from this step's request-header `maxTokens`. The compaction headroom and 0.8 come from the active agent preset's compaction-basic configuration (in 0.3.0-rc.1 it lives in an isolated group, so it is read through the active preset definition exposed by `agentPresets`; older hosts fall back to `ctx.compaction.config`), with engine defaults of 65536 / 0.8 when unset. `modelPolicies` match provider/model by strict equality and override only the `thresholdRatio` / `headroomTokens` used here; a model-switch step prices the newly selected route.
 
 For example: window `1048576`, output reservation `256000`, headroom `65536` → trigger = `1048576 − 256000 − 65536 = 727040` = **69.34%**, the same figure the dsh-context panel reports as "auto-compaction is expected to fire at 69.3% of the window". So a lead of 8 reminds at **61.3%** — both ends agree, rather than two competing estimates.
 
@@ -538,6 +538,12 @@ What to keep, and whether to keep anything, stays the model's call. The reminder
 Each tier fires once per session and re-arms after a compaction; **subagent sessions are skipped** (their writes would pollute the main memory, and they rarely outlive the turn).
 
 **Cost**: when off it does nothing at all — it does not even measure the context. When on, each step reads a switch and a window projection (cheap); only past half the window does it take one precise measurement (on the same waterfall as the compaction engine, where the cache is already warm). **It cannot make the model comply** — it is a reminder, not a guarantee.
+
+## Post-write Check (experimental · since 3.2.0; panel switch added in 3.3.0)
+
+Right after the model writes a memory through write/edit, sage-mem re-reads it from disk: whether frontmatter parses, whether type/description are missing, suspicious YAML, size hints, near-duplicates and a missing index entry. Clear-cut findings appear once as an independent `sage-mem:hygiene` context on the next step and are recorded in `hygiene.json` under the state directory.
+
+Where: Settings → Memory management → Lab → "Post-write check". **Off by default; takes effect immediately.** It never edits memory bodies, merges or deletes; a missing index entry only appends one line to `MEMORY.md`, and while off it writes nothing, shows nothing and touches no index. Near-duplicate hints use high-confidence literal evidence only, with no fuzzy scoring.
 
 ## To-do Board (experimental · since 2.11.1; wrapped up in 2.15.0)
 

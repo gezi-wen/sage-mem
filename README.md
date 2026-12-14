@@ -14,7 +14,7 @@
 
 > File-based cross-session memory for DeepSeek Harness — every memory is a plain markdown file you can open, edit and delete. No database, no worker, no port.
 
-**当前发布版本：`3.2.0`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
+**当前发布版本：`3.3.0`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
 [契约冻结](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md)。
 
 如果它对你有用，给个 Star 是最直接的反馈。
@@ -525,7 +525,7 @@ sage-mem 给记忆目录的写入加了**版本守卫**：写入前记下当前�
 触发线 = min( 窗口 × 0.8 , 窗口 − 输出预留 − 压缩预留 )
 ```
 
-窗口从 `ctx.tokenMeter.contextPressure()` 读，输出预留从本次请求的 `maxTokens` 读，压缩预留与 0.8 从 `ctx.compaction.config` 读（没配过就用引擎默认的 65536 / 0.8）。
+窗口从 `ctx.tokenMeter.contextPressure()` 读（若 `session.requestContext()` 能自证与当步同一路由，以它的同源容量为准）；输出预留从当步请求 header 的 `maxTokens` 读。压缩预留与 0.8 来自当前 agent preset 里 compaction-basic 的配置（0.3.0-rc.1 中它住在隔离组里，经 `agentPresets` 的活动 preset 定义读取；旧宿主回退读 `ctx.compaction.config`），没配过就用引擎默认的 65536 / 0.8。`modelPolicies` 按 provider/model 严格相等匹配，只覆盖本提醒用到的 `thresholdRatio` / `headroomTokens`；模型切换那一步按新的目标路由取容量并计价。
 
 举例：窗口 `1048576`、输出预留 `256000`、压缩预留 `65536` → 触发线 = `1048576 − 256000 − 65536 = 727040` = **69.34%**（`727040 / 1048576`），与 dsh-context 面板显示的「自动压缩预计在窗口的 69.3% 处触发」是同一个数。所以「提前量 8」就是在 **61.3%** 提醒 —— 两端一致，不是各算一套。
 
@@ -540,6 +540,12 @@ sage-mem 给记忆目录的写入加了**版本守卫**：写入前记下当前�
 同一档位每条会话只发一次，压缩之后重新武装；**子代理会话不提醒**（它的写入会污染主记忆，而且它通常活不过这一轮）。
 
 **代价**：开关关着时它什么都不做 —— 连上下文都不测。打开后每步读一次开关与窗口投影（便宜），压力过半才做一次精确测量（与压缩引擎排在同一条 waterfall 上，缓存是热的）。**它不能让模型一定照做** —— 这是提醒，不是保证。
+
+## 写后体检（实验性 · 3.2.0 起；3.3.0 补面板开关）
+
+模型刚用 write/edit 写完一条记忆，sage-mem 会延后读盘体检：frontmatter 能不能解析、type/description 有没有缺、有没有可疑 YAML 写法、体积软线、近似重复与漏索引。能确定的问题在下一步以独立 `sage-mem:hygiene` 上下文提示一次，并写入状态目录的 `hygiene.json`。
+
+位置：设置 → 记忆管理 → 实验性 → 「写后体检」。**默认关；改完立刻生效。** 它不改你的记忆正文、不合并、不删除；缺索引时只在 `MEMORY.md` 追加一行，关着时零写盘、零提示、零自动索引。近似重复只做高确定性字面提示，不用模糊分数。
 
 ## 待办清单看板（实验性 · 2.11.1 起；2.15.0 收尾）
 
