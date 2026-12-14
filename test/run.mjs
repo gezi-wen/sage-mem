@@ -90,6 +90,10 @@ const SUITES = [
   'safe-read-test.mjs',
   'memory-tools-test.mjs',
   'observe-test.mjs',
+  // P0-B：写后体检。纯判据（lint / 去重键 / 近似重复 / 文案）与接线层（读盘复核 /
+  // 幂等补索引 / 有界台账 / 签名去重上下文 / access 台账逐字节不变）分两层钉住。
+  'hygiene-test.mjs',
+  'hygiene-mount-test.mjs',
   'write-gate-test.mjs',
   'write-gate-wiring-test.mjs',
   'deliver-test.mjs',

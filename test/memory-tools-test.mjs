@@ -229,10 +229,13 @@ group('5. 降级：注入链不受影响')
     ok(threw === null, `${label}：构造不抛错`, threw ? threw.message : '')
     ok(ctx.registered.length === 0, `${label}：一个工具都没注册（也没有假装注册成功）`)
     const hs = ctx.handlers.get('system-prompt/assemble') || []
-    ok(hs.length === 1, `${label}：注入链照常挂上`)
-    // 真的跑一步，确认记忆仍注入
+    ok(hs.length >= 1, `${label}：注入链照常挂上`)
+    // 真的跑一步，确认记忆仍注入。P0-B 之后 system-prompt/assemble 上不止一个监听器
+    // （写后体检的常驻监听也在；它默认关，只读一次开关）——按 waterfall 顺序把整条链
+    // 跑完，不能只跑 hs[0]。
     const session = { id: `s-${label}`, deriveMessages: () => [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '甲项目的构建流程' }] }] }
-    const out = await hs[0]({}, { agent: { session } }, async () => ({}))
+    let out = {}
+    for (const h of hs) out = await h(out, { agent: { session } }, async () => out)
     const hit = (out?.contexts ?? []).find((c) => c?.name === 'sage-mem:recall')
     ok(!!hit, `${label}：记忆照常注入`, String(!!hit))
   }
