@@ -1545,7 +1545,7 @@ P2 还原失败，P1 与 P3 都以为自己持锁。反向也会出现 0 个赢�
 **近似重复**：只做摘要面字面相同（同 name / 同 description / 共享别名），**一条模糊阈值都不启用**；只提示，绝不自动合并。
 **开关/送达**：`experimental.writeHygiene` 默认 0（关）；独立 `sage-mem:hygiene` context（签名去重、正常零输出、不塞 recall 缺口卡）；notice 不实现。
 
-**代价/缺口**：面板上暂无这个开关（typert 的闭合 schema 会把派生出的 writeHygiene 剥掉，需另切片）；60 ms 延后未标定；300 扫描上限会漏更大的库。
+**代价/缺口**：3.2.0 时面板上暂无这个开关（typert 的闭合 schema 会把派生出的 writeHygiene 剥掉）——后由 D71 补上面板开关；60 ms 延后未标定；300 扫描上限会漏更大的库。
 
 ---
 
@@ -1563,7 +1563,7 @@ P2 还原失败，P1 与 P3 都以为自己持锁。反向也会出现 0 个赢�
 
 **D2 实验室探针（DSH 0.3.0-rc.1）**：`dsh-compaction-basic` **没有** `agent/request` 监听（4 个 ctx.on 是 pre-step / status / session-event / request-error；文档所说「agent/request 压力压缩」与实装不符）。模型切换压缩走 `agent/pre-step` 的 `modelSelection` 分支。**D2 原方案前提不成立，不实现，另评审**。`modelPolicies` 匹配是 `===` 精确、大小写敏感、不 trim（`resolveTargetPolicy`）。
 
-**代价**：D2 缺口仍未解（模型切换那次提醒可能仍按旧路由的窗口）。
+**代价**：D2 缺口当时未解（模型切换那次提醒可能仍按旧路由的窗口）——后由 D70 按实装入口重新评审并实现。
 
 ---
 
@@ -1574,3 +1574,47 @@ P2 还原失败，P1 与 P3 都以为自己持锁。反向也会出现 0 个赢�
 **代价**：外部编辑器与面板并发仍可能互相覆盖（已知未解决）。
 
 **明确不做**：双向自动合并（markdown 的三方合并产物能让 frontmatter 全空而不报错）；后台自动推送（推送是写动作，必须由人触发）；删除的自动执行（两个方向）；代写远端 `instance.json`（那等于绕开硬闸二）；把 Tailscale 当鉴权；面板入口（等第 4 步的裁决 UI 一起做）。
+
+---
+
+## D70 · D2 重新评审：模型切换步走宿主自己的 pre-step 入口（3.2.x · 未发布）
+
+**原方案废弃**：计划 §7.3 设想的 `agent/request` 监听在实装 DSH 0.3.0-rc.1 里不成立——该事件已 `@deprecated`、payload 没有 config/header/maxTokens，`next()` 返回的提案也不稳定带 maxTokens；`dsh-compaction-basic` 根本没有对它注册压缩监听。
+
+**实装入口**（`dsh-compaction-basic` 源码 + lab4 探针双证）：模型切换压缩在 `agent/pre-step` 里：
+
+```
+switchedHeader(session.requestHeader(), payload.modelSelection)
+  → compactPressure(agent, switched, signal, true)
+```
+
+**决定**：
+
+1. `precompact/policy.js` 新增 `switchedHeader()`，与宿主逐条同口径：旧 header 缺失/不完整或 selection 与旧路由 provider/model 相同 → 不切换；否则 `{...previous.config, ...selection}`，selection 没带 reasoningEffort 就删旧档位，旧 `adapterDefaults.maxTokens === true` 就删旧 maxTokens，并删 `adapterDefaults`。
+2. 切换步的窗口与输出上限来自 `ctx.llm.resolveModelInfo(provider, model, signal)`（宿主 `compactPressure` 调用的同一个方法）：窗口用 `info.context.contextWindow`，reserved 用 `effectiveHeader.config.maxTokens ?? info.defaultMaxTokens ?? 0`。**不读**此刻仍是旧路由的 `contextPressure` / `requestContext`，也不自建缓存；新路由信息缺失/抛错 → 本步静默跳过 + logOnce。
+   - **配置来源（3.2.x 实装 lab 才发现）**：0.3.0-rc.1 的 compaction-basic 住在 agent preset 的 `cordis:group` 里（`isolate.compaction=true`），从 sage-mem 的 ctx（以及 `agent.ctx`）`get('compaction')` 实测都返回 undefined；旧实现因此一直只算了默认 0.8/65536，用户的 `thresholdRatio` / `headroomTokens` / `modelPolicies` 从未生效。现在按「`agent.ctx.get('compaction')` → 旧宿主 `ctx.get('compaction')` → `ctx.get('agentPresets').presetForSession(session)` 的 definitions 里 `findCompactionConfig(plugins)`」取；第三条在 rc.1 实际命中，单测锁定 group 递归与回落。取不到才用默认值。宿主为 patch 掉的 preset 行必须替换**整个** `config`（见官方升级指南），只 patch 顶层 `compaction-basic` 只改到已禁用的 Host 行，不会碰 preset 内那一行。
+3. 切换步的 `meter.measure(session, header)` 显式传切换后的 header（宿主传的是同一个 `switched`）。
+4. `modelPolicies` 由 `resolvePolicy()` 合并：**严格 `===` 精确匹配 provider + model**（大小写敏感、不 trim、不做 id 规范化，与宿主 `resolveTargetPolicy` 相同）；只覆盖 `thresholdRatio` / `headroomTokens`，未命中的字段继承顶层。`modelPolicies[].maxTokens` 是摘要生成的输出上限，**绝不**混进 `reservedTokens`。
+5. 普通步保持 D1 口径不变：窗口走 `resolveWindowCapacity`（同源 requestContext 优先于投影——D1 已记），reserved 只认 `header.config.maxTokens`、缺失按 0 + logOnce。首轮 header 整缺时宿主本来就不做压力压缩，本挂载直接静默跳过（不测压、不告警）。
+
+**验证**：`test/precompact-test.mjs` 覆盖纯函数与接线（策略命中/未命中/大小写/空格、只覆盖单字段、policy.maxTokens 不当 reserved、切换步新窗口与新默认输出上限、沿用旧 maxTokens、切换步也走新路由策略、同一路由不算切换、llm 缺失/抛错/无窗口三种失败关闭、普通路径 header 透传、header 整缺静默）。实验室行为验证记录见 `progress.md`。
+
+**代价/边界**：`modelPolicies` 里与压力无关的字段（retain*、摘要目标、重试数）仍只由宿主使用，本提醒不解释；切换步仍用 `pressureTokens` 做便宜门槛（它只决定是否调用 measure，判定用精确的 measure 值）；`P1-E` 写入 CAS 维持 D69 的未解决结论，不在本条范围内。
+
+**实验室实测（lab4，DSH 0.3.0-rc.1）**：给 `preset-standard` 的 compaction-basic 配一个小策略（`headroomTokens: 772576, retainRatio: 0.01`，顶层 0.8/65536）后，真实会话第二步起注入 `source.kind=sage-mem:precompact` 的提醒，文案报「自动压缩预计在 1.9% 处触发」（阈值 20000 / 1048576）——不读策略时顶层会是 69.3%；同时确认活动 preset 的 generation（scope fiber 262）里的 `BasicCompactionEngine:388` 的 resolved config 带同一条 policy。首轮 header 缺失时静默跳过。**未观测到宿主在超过阈值后的实际压缩事件**（插件的 pre-warning 已发出，说明它已排在引擎执行之前；宿主侧为何没有立即压未追完），这一项按未验证登记。
+
+> 备注：本 lab 的 `retainRatio: 0.01` 是硬凑小阈值时必须一起配的——不然默认 `retainRatio 0.16` 算出的 `retainTokens` 会大于 20000 的 threshold，宿主 `resolveCompactSpec` 直接抛配置错、拒绝压缩（本 lab 第一次就是这么失败关闭的）。这不是插件问题，但下次在实验室做小窗口 modelPolicy 验收时先配好 retain。
+
+---
+
+## D71 · 3.2.0 计划收尾：面板开关、评审 follow-up 与取舍（3.2.x · 未发布）
+
+**写后体检面板开关**：`typert/schemas.js` 三处闭合对象补 `writeHygiene`（settingsSchema / pendingExperimental / settingsPatchSchema）；client「实验性」页新增 `WriteHygieneLabCard`（只写 `{writeHygiene:0|1}`，不铺到别的实验项；默认关；live 生效；宿主拒绝不假装成功）。`experimental.js` 的「面板还差两处声明」注释同步作废。client 产物重建，`client-snapshots` 为有意 UI 变更重生成（新卡与 i18n 文案）。
+
+**评审 follow-up（全部 non-blocking）取舍**：
+
+- review-a NB-1..NB-7 全修：GC 两条命令共用 `wrapPosixShellScript`（`sh -c` + POSIX 单引号编码）；mtime 未知统一 `mtimeMs=null` → `skip_active`；`retentionDays` 显式 null/缺省走 7 天，给值 ≥1 天否则 invalid，`planStagingCleanup` 对 `<1d` 失败关闭回落 7 天；list/cleanup 都跳过 symlink 候选，`x.tmp` 子目录与 `.hidden.tmp` 两侧口径对齐；`RUN='${run}'` 带引号字面量；deviceId 对齐 gate（小写 hex 8–64，trim+lowercase），同时验 `instanceVersion`；纯文本 manifest 印 DEV 行；父提交反向对照 skip 时显式 WARN + skipped 计数，浅克隆不误红、完整历史用 `SAGE_MEM_REQUIRE_PARENT=1` 可令缺失即失败。
+- review-b N3–N6、N8–N12 全修（N7 = 上面的面板开关）：`verbatimWarnings` 与 `removedFacts` 共用 64 KB 预算（超限保留归属、省略 text 并标 `textOmitted` / `verbatimWarningsOmitted`，合计进 `factsTruncated` / `factsOmitted`）；pending 发卡前现读核对内容指纹，外部修好/删掉/改过即移出（台账不删）；同文件写入按 `nameKey` 仅作串行队列键、结论键用 readdir 解析出的真实 diskName（大小写敏感卷各算各的、NTFS 同一份）；扫描重复加单文件 64 KB 上限与 8 并发 worker 池；恒真断言改为实读 `access.json` 的 read 时间戳推进断言；`renderHygieneText` 去死参；`readHygiene` 只有 v1 合法结构才接受，未知版本/损坏 → `ok:false` 且 `recordHygiene` 不覆盖旧文件；`issue.line` 的 frontmatter 片段只写纪律注释并加不渲染/不入账断言。
+- review-c N3（`MIN_MEASURE_GATE = 1024`）保留为计划外有据扩展：夹到不超过阈值、不会把该提醒的段挡住，只为极小阈值时不每步 O(surface)；N4（header 整缺静默跳过）与 N5（普通路径 measure 同一 header）补了接线用例（见 D70）；N6 只记录：便宜门槛用上一次 prompt 侧读数，仅决定是否测压，判定总用精确 measure。
+
+**仍不做 / 仍做不到**：`P1-E` 写入 CAS（D69 原样）；POSIX 真 shell / 真 ssh 双推 / GC 真远端仍只到假远端与脚本形状层；D2 切换步在实验室只做了 mock 级行为（真实会话的根因是 `ctx.get('compaction')` 取不到配置，已修并验证 modelPolicy 生效；模型切换真实 UI 路径未做 lab 实跑）；`writeHygiene` 真实记忆库误报率仍未评测，所以默认仍关。

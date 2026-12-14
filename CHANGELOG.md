@@ -7,6 +7,34 @@
 
 ---
 
+## Unreleased
+
+**主题：3.2.0 计划收尾——D2 真正接上实装入口（含发现 compaction 配置取不到）、写后体检面板开关、三份评审的 non-blocking follow-up。未发布；不替维护者决定版本号/发布时机。**
+
+### 行为变更
+
+- **压缩前提醒 D2（modelPolicies 与模型切换步）**：
+  - modelPolicies 按宿主严格 `===` 精确匹配 provider/model，只覆盖 `thresholdRatio` / `headroomTokens`；`modelPolicies[].maxTokens` 仍不当请求输出预留。
+  - 模型切换步读取 `agent/pre-step` 的 `payload.modelSelection`，按宿主 `switchedHeader()` 同口径拼出本步 header，用 `ctx.llm.resolveModelInfo()` 取新路由窗口与适配器默认输出上限，并把这个 header 传给 `measure()`；取不到新路由信息就跳过（不拿旧容量凑数）。
+  - **修复实装 lab 新发现的失效点**：DSH 0.3.0-rc.1 的 compaction-basic 住在 agent preset 的隔离组里，`ctx.get('compaction')` 返回 undefined，旧实现因而永远只算默认 0.8/65536。现在经 `ctx.get('agentPresets').presetForSession(session)` 从活动 preset 定义里读 compaction-basic 的 config（旧宿主仍保留服务直读兜底）。Lab 实测：小 headroom modelPolicy 下提醒报「预计 1.9% 触发」（阈值 20000/1048576），顶层默认会是 69.3%。
+
+### 修复 / 加固
+
+- **写后体检面板开关**：`experimental.writeHygiene` 在三处 typert 闭合 schema 都声明；client「实验性」页新增独立卡片（只写这一项、live 生效、宿主拒绝不假装成功、默认关）。client 产物重建、client-snapshots 为有意 UI 变更重生成。
+- **review-a NB-1..NB-7**：GC 命令统一包 `sh -c '…'`；未知 mtime 失败关闭不判超期；`retentionDays` 下限 1 天（显式 null 走默认 7 天）；symlink 候选跳过；`RUN='${run}'` 带引号字面量；GC deviceId 与 gate 同域并验 instanceVersion；manifest 印 DEV 行、父提交反证 skip 显式告警计数。补 symlink/mtime/点文件/子目录/尾随换行等用例。
+- **review-b N3–N6、N8–N12**：`verbatimWarnings` 纳入 64 KB 事实预算并正确置位截断标记；pending 发卡前现读核对内容指纹（外部修好/删除即移出，台账保留）；同文件写入串行；去重键改用实际磁盘名（大小写敏感卷不误合并，NTFS 同文件仍归一）；重复扫描加 64 KB 单文件上限与 8 并发上限；体检第 11 组恒真断言改为实读 access 时间戳推进；`renderHygieneText` 去死参；`readHygiene` 只接受合法 v1（未知/损坏不覆盖）；issue.line 片段只写纪律注释并加不渲染/不入账断言。
+
+### 测试
+
+- `precompact-test.mjs` 124 → 163；新增 `write-hygiene-render-test.mjs`（21）；`panel-api-test.mjs` 109 → 121；`sync-staging-gc-test.mjs` 152 → 257；`hygiene-test.mjs` 85 → 89、`hygiene-mount-test.mjs` 63 → 117、`autodream-facts-test.mjs` 126 → 145；`schema-surface-test` / `mirror-policy-test` 夹具补 `writeHygiene`。
+
+### 实测
+
+- 全量 `node test/run.mjs` 见 `progress.md` 记录（集成后重跑为准）。
+- 实验室 lab4（DSH 0.3.0-rc.1）：真实会话注入 `sage-mem:precompact` notice 且文案按 modelPolicy 计算；记忆管理 → 实验性页真实渲染出「写后体检（实验性）」开关（默认关）。宿主实际压缩事件、真实模型切换 UI 路径、真 POSIX shell / 真 ssh 仍按未验证登记。
+
+---
+
 ## 3.2.0
 
 > 发布日：2026-12-14
