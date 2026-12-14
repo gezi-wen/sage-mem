@@ -34,7 +34,7 @@
 
 ### 实测
 
-- `node test/run.mjs`：**8346 passed, 0 failed，95.0 s**（含四个特性 + 接线 + 评审后修复）。
+- `node test/run.mjs`：**8350 passed, 0 failed，96.1 s**（含四个特性 + 接线 + 评审后修复）。
 - 独立插件实验室（DSH 0.3.0-rc.1）：实体包安装；坏记忆触发写后体检并在下一步注入 context、正常记忆零提示；autodream 改写实测 aliases / 性质列 / verbatimWarnings。
 
 ---
