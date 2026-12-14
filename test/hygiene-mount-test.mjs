@@ -288,7 +288,18 @@ try {
       fireWrite(ctx, join(memoryDir, n))
       await new Promise((r) => setTimeout(r, 15))
     }
-    const raw = await readFile(join(stateRoot, HYGIENE_FILE_NAME), 'utf8')
+    // onWrite 是异步 fire-and-forget：等所有 8 次体检写完并稳定下来，别让后面的手工
+    // 塞爆被迟到的 onWrite 覆盖（2026-12-14 全量偶发失败就是它）。
+    let raw = ''
+    let prevRaw = ''
+    for (let i = 0; i < 80; i++) {
+      await new Promise((r) => setTimeout(r, 25))
+      try { raw = await readFile(join(stateRoot, HYGIENE_FILE_NAME), 'utf8') } catch { continue }
+      let count = 0
+      try { count = JSON.parse(raw).issues.length } catch { continue }
+      if (count >= 8 && raw === prevRaw) break
+      prevRaw = raw
+    }
     ok(!raw.includes(SECRET), '**台账里没有正文/敏感片段**', raw.slice(0, 200))
     const parsed = JSON.parse(raw)
     ok(parsed.v === 1 && Array.isArray(parsed.issues), '有格式版本，issues 是数组')
