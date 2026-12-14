@@ -439,6 +439,234 @@ group('7. 真实链路：write_memory / archive_memory 把事实塞进 change')
   ok(c4.reasonSource === 'auto' && c4.removedTotal === 1, '未自述缘由时事实照样被算出来（不靠模型诚实）')
 }
 
+// ────────────────────────────── 8. P0-C：prompt 金样（纯函数）──────────────────────────────
+group('8. P0-C prompt：aliases 第二检索面 / 逐字保留 / 合并纪律 / 退路')
+{
+  const { buildAutodreamSystemPrompt, buildAutodreamUserPrompt } = await import('../lib/autodream/prompt.js')
+  const sys = buildAutodreamSystemPrompt({ apply: true, withSessions: false })
+  const sysReport = buildAutodreamSystemPrompt({ apply: false, withSessions: true })
+  const usr = buildAutodreamUserPrompt({
+    memoryDir: '/tmp/sage-mem-autodream-facts-test',
+    apply: true,
+    hoursSince: 3,
+    sessionCount: 2,
+    now: Date.UTC(2026, 11, 14, 8),
+  })
+
+  ok(sys.includes('aliases'), 'system prompt 点名 aliases')
+  ok(/description[^。\n]*aliases[^。\n]*文件名|description.*\+.*aliases/.test(sys),
+    '检索面写成 description + aliases + 文件名（不再说 description 是唯一入口）')
+  ok(!sys.includes('description` 是检索的唯一入口'), '旧的「唯一入口」措辞被改掉')
+  ok(/第二检索面|第二个检索面/.test(sys), '写清 aliases 是第二检索面')
+  ok(/不是\s*tags|不是标签/.test(sys), '写清 aliases 不是 tags')
+  ok(/3\s*[–—-]\s*8/.test(sys), '给出 3–8 个 aliases 的量级')
+  ok(sys.includes('口语') && sys.includes('英文'), '给出 aliases 的类型示例（口语 / 英文）')
+  ok(/不要.{0,4}凑数|不为凑数|别为了凑|不要为了凑/.test(sys), '写清不为凑数写无关词')
+
+  ok(usr.includes('逐字保留'), 'user prompt 出现「逐字保留」')
+  ok(usr.includes('命令') && usr.includes('路径') && usr.includes('配置项') && usr.includes('版本号') && usr.includes('时间'),
+    '逐字保留点名：命令 / 路径 / 配置项 / 版本号 / 时间数值')
+  ok(usr.includes('API 字段') || usr.includes('API字段'), '逐字保留点名 API 字段')
+  ok(usr.includes('整条过时'), '写清「整条过时才归档」')
+  ok(usr.includes('为了合并') && usr.includes('删事实'), '写清「不为合并删事实」')
+  ok(usr.includes('一个字不改') && usr.includes('正常结果'), '保留「全部核对通过、一个字不改也是正常结果」的退路')
+  ok(sysReport.includes('aliases'), '只出报告模式的 system prompt 同样讲 aliases')
+  ok(usr.includes('aliases'), 'user prompt 的整合段也提 aliases')
+
+  // 绝不把任何真实记忆文件名 / 主机名 / 私有路径写进 prompt
+  const all = `${sys}\n${sysReport}\n${usr}`
+  const leaks = ['shengdian', 'greycloud', 'project_sage', 'reference_remote', 'E:\\\\', 'E:/', 'C:\\\\']
+  const hit = leaks.filter((w) => all.includes(w))
+  ok(hit.length === 0, 'prompt 不含真实记忆文件名 / 主机名 / 私有路径', JSON.stringify(hit))
+}
+
+// ────────────────────────────── 9. P0-C：changeType 保守推导 ──────────────────────────────
+group('9. P0-C changeType：只从现有数据保守推导')
+{
+  const facts = await import('../lib/autodream/facts.js')
+  ok(Array.isArray(facts.CHANGE_TYPES), 'facts.js 导出 CHANGE_TYPES 枚举')
+  const want = ['preserve', 'rewrite', 'merge', 'addition', 'unverifiable-source', 'unknown']
+  ok(JSON.stringify(facts.CHANGE_TYPES) === JSON.stringify(want), '枚举值恰为六个（不多不少）', JSON.stringify(facts.CHANGE_TYPES))
+
+  ok(facts.classifyChangeType({ op: 'create' }) === 'addition', 'op=create → addition（绝不叫新增推断）')
+  ok(facts.classifyChangeType({ op: 'update', removedUnavailable: true }) === 'unverifiable-source',
+    '读不到原文 → unverifiable-source')
+  ok(
+    facts.classifyChangeType({
+      op: 'update',
+      removedTotal: 2,
+      removedFacts: [{ line: 5, text: 'a' }, { line: 6, text: 'b', mergedInto: 12 }],
+    }) === 'merge',
+    '有 mergedInto 线索 → merge（线索不是「没删」）',
+  )
+  ok(facts.classifyChangeType({ op: 'update', removedTotal: 2, removedFacts: [{ line: 1, text: 'a' }] }) === 'rewrite',
+    'op=update 且删了事实 → rewrite')
+  ok(facts.classifyChangeType({ op: 'update', removedTotal: 0 }) === 'preserve',
+    'op=update 且没删事实 → preserve（逐字保留）')
+  ok(facts.classifyChangeType({ op: 'archive' }) === 'unknown', 'archive 不在六类语义里 → unknown')
+  ok(facts.classifyChangeType({ op: 'trim' }) === 'unknown', 'trim 也按 unknown（不瞎猜）')
+  ok(facts.classifyChangeType({}) === 'unknown' && facts.classifyChangeType(null) === 'unknown',
+    '没数据 → unknown')
+
+  // 真实工具链路：changeRecord.extra 里带 changeType
+  const root = await mkdtemp(join(tmpdir(), 'ad-ct-'))
+  const mem = join(root, 'memory')
+  await mkdir(mem, { recursive: true })
+  const ctx = { get: () => undefined, logger: { warn: () => {}, error: () => {} } }
+  const runner = createToolRunner({ memoryDir: mem, sessionsRoot: '', apply: true, withSessions: false, ctx })
+  await writeFile(join(mem, 'a.md'), `${FM}\n# A\n\n- 一条原文事实\n- 第二条原文\n`, 'utf8')
+  await runner.run('write_memory', { file: 'a.md', content: `${FM}\n# A\n\n- 一条原文事实\n`, reason: '删了一条' })
+  ok(runner.changes()[0].changeType === 'rewrite', 'write_memory 改写删事实 → changeType=rewrite', runner.changes()[0].changeType)
+  await runner.run('write_memory', { file: 'b.md', content: `${FM}\n# B\n\n- 新条目\n`, reason: '新建一条条目' })
+  ok(runner.changes()[1].changeType === 'addition', 'op=create → addition', runner.changes()[1].changeType)
+  await runner.run('write_memory', { file: 'a.md', content: `${FM}\n# A\n\n- 一条原文事实\n`, reason: '无变化改写测试' })
+  ok(runner.changes()[2].changeType === 'preserve', '无事实丢失的改写 → preserve', runner.changes()[2].changeType)
+  await runner.run('archive_memory', { file: 'b.md', reason: '整条已被取代退役' })
+  ok(runner.changes()[3].changeType === 'unknown', 'archive → unknown', runner.changes()[3].changeType)
+}
+
+// ────────────────────────────── 10. P0-C：verbatimWarnings（逐字事实缺口）──────────────────────────────
+group('10. P0-C verbatimWarnings：删掉命令 / 路径 / 版本号会被机械标出；纯排版不误报')
+{
+  const facts = await import('../lib/autodream/facts.js')
+  const removed = diffRemovedFacts(
+    `${FM}\n# 命令\n\n- 跑 \`npm test\` 看结果\n- 配置在 E:\\workspace\\app\\config.json\n- 版本 3.1.8 起支持\n`,
+    `${FM}\n# 命令\n\n- 跑测试看结果\n`,
+  )
+  const vw = facts.verbatimWarnings(removed.removed)
+  ok(vw.length >= 3, `三条字面事实全被标出（实际 ${vw.length}）`, JSON.stringify(vw))
+  ok(vw.some((w) => w.text.includes('npm test')), '命令被标出')
+  ok(vw.some((w) => w.text.includes('config.json')), '路径被标出')
+  ok(vw.some((w) => w.text.includes('3.1.8')), '版本号被标出')
+  ok(vw.every((w) => typeof w.line === 'number' && w.line > 0), '每条带原文行号')
+
+  // 纯排版：没有 removed 事实 → 不可能有 verbatim warning
+  const reformatted = diffRemovedFacts(`${FM}\n- **到期** 2027-10-03\n`, `${FM}\n* 到期 2027-10-03\n`)
+  ok(reformatted.total === 0, '纯排版调整不产生 removed 事实')
+  ok(facts.verbatimWarnings(reformatted.removed).length === 0, '纯排版不制造假警告')
+  ok(facts.verbatimWarnings([]).length === 0, '空输入 → 空')
+
+  // 真实链路：verbatimWarnings 进 change
+  const root = await mkdtemp(join(tmpdir(), 'ad-vw-'))
+  const mem = join(root, 'memory')
+  await mkdir(mem, { recursive: true })
+  const ctx = { get: () => undefined, logger: { warn: () => {}, error: () => {} } }
+  const runner = createToolRunner({ memoryDir: mem, sessionsRoot: '', apply: true, withSessions: false, ctx })
+  await writeFile(join(mem, 'cmd.md'), `${FM}\n# 命令\n\n- 跑 \`npm test\` 看结果\n- 配置在 /etc/app/config.json\n`, 'utf8')
+  await runner.run('write_memory', { file: 'cmd.md', content: `${FM}\n# 命令\n\n- 就这些\n`, reason: '压缩' })
+  const c = runner.changes()[0]
+  ok(Array.isArray(c.verbatimWarnings) && c.verbatimWarnings.length === 2, 'change 上带 verbatimWarnings',
+    JSON.stringify(c.verbatimWarnings))
+  ok(c.verbatimWarnings.some((w) => w.text.includes('npm test')), '命令进了 verbatimWarnings')
+  ok(runner.changes()[0].changeType === 'rewrite', '一条删除字面事实的改写 still rewrite')
+  // 只警告不拒写：写入真的生效了
+  ok((await readFile(join(mem, 'cmd.md'), 'utf8')).includes('就这些'), 'verbatimWarnings 只警告，不拒写')
+
+  // 声明渲染：verbatim 缺口能被看到（复用同一节，不另造第二套）
+  const md = renderDeclaration({
+    runId: '20261214-000000-warn',
+    startedAtHuman: '2026-12-14 00:00:00',
+    mode: 'apply',
+    route: { provider: 'p', model: 'm' },
+    snapshot: null,
+    audit: { before: { problems: 0 }, after: { problems: 0 } },
+    truncated: false, continuations: 0, retries: 0, warnings: [], notes: [],
+    finalText: '收尾', archive: { mode: 'off', candidates: [], archived: [], degraded: '' },
+    changes: [c],
+  })
+  ok(md.includes('verbatimWarnings') || md.includes('字面事实'), '声明里能看见 verbatim 警告')
+  ok(md.includes('npm test'), '被删的字面命令原文仍然逐条可读')
+}
+
+// ────────────────────────────── 11. P0-C：性质列 + 自述 vs 机械 的区分 ──────────────────────────────
+group('11. P0-C 声明：性质列不覆盖 op 列；区分模型自述与宿主机械字段；不渲染推断')
+{
+  const m = {
+    runId: '20261214-000000-src',
+    startedAtHuman: '2026-12-14 00:00:00',
+    mode: 'apply',
+    route: { provider: 'p', model: 'm' },
+    snapshot: null,
+    audit: { before: { problems: 0 }, after: { problems: 0 } },
+    truncated: false, continuations: 0, retries: 0, warnings: [], notes: [],
+    finalText: '收尾', archive: { mode: 'off', candidates: [], archived: [], degraded: '' },
+    changes: [
+      {
+        seq: 1, file: 'a.md', op: 'update', reason: '模型自述：合并同义条', reasonSource: 'model',
+        changeType: 'rewrite', changeTypeSource: 'host',
+        before: { bytes: 100 }, after: { bytes: 90 },
+        removedKind: 'rewrite', removedTotal: 1,
+        removedFacts: [{ line: 4, text: '跑 \`npm test\` 看结果' }],
+        verbatimWarnings: [{ line: 4, text: '跑 \`npm test\` 看结果', kind: 'command' }],
+      },
+      {
+        seq: 2, file: 'b.md', op: 'create', reason: '新增条目', reasonSource: 'model',
+        changeType: 'addition', changeTypeSource: 'host',
+        before: { exist: false, bytes: 0 }, after: { bytes: 80 },
+      },
+      {
+        seq: 3, file: 'c.md', op: 'update', reason: '不知道', reasonSource: 'model',
+        before: { bytes: 100 }, after: { bytes: 100 },
+      },
+    ],
+  }
+  const md = renderDeclaration(m)
+  ok(md.includes('| 性质 |') || md.includes('| 性质 |'), '改动表多了「性质」列')
+  ok(md.includes('| 操作 |'), 'op 列还在（性质列没有覆盖 op 列）')
+  ok(md.includes('changeType'), '声明里写明这一列是宿主的 changeType')
+  ok(md.includes('模型自述') && md.includes('机械'), '声明区分模型 reason 自述 与 宿主机械字段')
+  ok(md.includes('rewrite') || md.includes('改写'), 'changeType=rewrite 渲染出来')
+  ok(md.includes('addition'), 'changeType=addition 渲染出来')
+  ok(md.includes('unknown'), '缺失 changeType 的旧记录按 unknown 渲染')
+  ok(!/未知[^\n]*推断|推断[^\n]*unknown|新增推断/.test(md), '不把 unknown / addition 渲染成推断结论')
+  ok(!md.includes('新增推断'), '绝不出现「新增推断」字样')
+}
+
+// ────────────────────────────── 12. P0-C：aliases 缺失只记 note，不拒写、不改内容 ──────────────────────────────
+group('12. P0-C aliases 缺失：只记 note，不阻断 autodream、不偷偷改内容')
+{
+  const root = await mkdtemp(join(tmpdir(), 'ad-alias-'))
+  const mem = join(root, 'memory')
+  await mkdir(mem, { recursive: true })
+  const ctx = { get: () => undefined, logger: { warn: () => {}, error: () => {} } }
+  const runner = createToolRunner({ memoryDir: mem, sessionsRoot: '', apply: true, withSessions: false, ctx })
+  const content = `${FM}\n# 无别名条目\n\n- 一条事实\n`
+  const r = await runner.run('write_memory', { file: 'noalias.md', content, reason: '新建一条' })
+  ok(r.startsWith('已写入'), '缺 aliases 仍然写得进去（不阻断）', r.slice(0, 80))
+  ok(runner.notes().some((n) => String(n).includes('aliases')), 'aliases 缺失记进了 notes（提示，不是警告）')
+  ok(runner.warnings().length === 0, 'aliases 缺失不算 warnings')
+  const onDisk = await readFile(join(mem, 'noalias.md'), 'utf8')
+  ok(onDisk === content, '内容原样落盘 —— 宿主没有偷偷补 aliases 或改正文')
+
+  // 有 aliases 的时候不刷 note
+  const withAlias = '---\nname: y\ntype: reference\naliases: [别名]\n---\n'
+  const notesBefore = runner.notes().length
+  const r2 = await runner.run('write_memory', { file: 'withalias.md', content: `${withAlias}\n# 有别名\n\n- 一条事实\n`, reason: '新建带别名的条目' })
+  ok(r2.startsWith('已写入'), '带 aliases 的写入成功')
+  ok(!runner.notes().slice(notesBefore).some((n) => String(n).includes('aliases')), '有 aliases 时不记 note')
+}
+
+// ────────────────────────────── 13. P0-C：apply=false 无写工具、零写盘 ──────────────────────────────
+group('13. P0-C apply=false：无写工具、零写盘')
+{
+  const { autodreamToolSchemas } = await import('../lib/autodream/tools.js')
+  const names = autodreamToolSchemas({ apply: false, withSessions: false }).map((t) => t.name)
+  ok(!names.includes('write_memory') && !names.includes('archive_memory') && !names.includes('archive_segment'),
+    '只出报告模式没有写工具（schema 里根本不注册）', JSON.stringify(names))
+
+  const root = await mkdtemp(join(tmpdir(), 'ad-ro-'))
+  const mem = join(root, 'memory')
+  await mkdir(mem, { recursive: true })
+  await writeFile(join(mem, 'r.md'), `${FM}\n# R\n\n- 原文\n`, 'utf8')
+  const before = await readFile(join(mem, 'r.md'), 'utf8')
+  const ctx = { get: () => undefined, logger: { warn: () => {}, error: () => {} } }
+  const runner = createToolRunner({ memoryDir: mem, sessionsRoot: '', apply: false, withSessions: false, ctx })
+  const r = await runner.run('write_memory', { file: 'r.md', content: `${FM}\n# 改\n`, reason: '想写' })
+  ok(String(r).startsWith('错误'), 'apply=false 调 write_memory → 错误文案', String(r).slice(0, 60))
+  ok((await readFile(join(mem, 'r.md'), 'utf8')) === before, 'apply=false 零写盘（原文逐字节不变）')
+  ok(runner.changes().length === 0, 'apply=false 不产生 change 记录')
+}
+
 console.log('')
 console.log(`结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -76,7 +76,9 @@ ok(schemas.find((t) => t.name === 'archive_memory').parameters.required.includes
 
 const noReason = await runner.run('write_memory', { file: 'a.md', content: '---\nname: a\n---\n\n改了\n' })
 ok(noReason.startsWith('已写入'), '缺 reason 的写入**不再被拒**，改动生效', noReason)
-ok(runner.notes().length === 1, '未自述缘由进了 notes（改动已生效，不是「未能落地」）')
+ok(runner.notes().filter((n) => String(n).includes('未自述')).length === 1, '未自述缘由进了 notes（改动已生效，不是「未能落地」）')
+// P0-C：缺 aliases 只记 note（提示，不是 warnings）；notes 里多了这一条，与「未自述」是两码事
+ok(runner.notes().some((n) => String(n).includes('aliases')), 'P0-C：缺 aliases 记一条 note（只是提示）')
 ok(runner.warnings().length === 0, 'notes 不进 warnings（两者不能混）')
 const written = await runner.run('write_memory', { file: 'a.md', content: '---\nname: a\n---\n\n改了第二遍\n', reason: '合并重复段落' })
 ok(written.startsWith('已写入'), '带 reason 的写入成功')
