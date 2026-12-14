@@ -12,9 +12,10 @@
  * 全部夹具在 `mkdtemp` 里，`SAGE_MEM_DIR` / `SAGE_MEM_STATE_DIR` 显式指过去 ——
  * 绝不碰真实记忆库（宿主侧几个模块在**模块顶层**读环境变量，所以环境必须在 import 之前设好）。
  */
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const ROOT = await mkdtemp(join(tmpdir(), 'sage-mem-hygm-'))
 const ENV_MEMORY = join(ROOT, 'env-memory')
@@ -31,7 +32,15 @@ const { mountHygiene } = await import(new URL('assembly/hygiene-mount.js', LIB).
 const { mountObserve } = await import(new URL('assembly/observe-mount.js', LIB).href)
 const { applyRuntimeExperimental, resetRuntimeExperimental, EXPERIMENTAL_SPECS } = await import(new URL('memory/experimental.js', LIB).href)
 const { HYGIENE_CONTEXT_NAME, HYGIENE_ISSUE, HYGIENE_MAX_BYTES } = await import(new URL('memory/hygiene.js', LIB).href)
-const { HYGIENE_MAX_ENTRIES, HYGIENE_FILE_NAME, readHygiene } = await import(new URL('memory/hygiene-state.js', LIB).href)
+const { HYGIENE_MAX_ENTRIES, HYGIENE_FILE_NAME, HYGIENE_SCHEMA_VERSION, readHygiene, recordHygiene } = await import(new URL('memory/hygiene-state.js', LIB).href)
+const {
+  readEntryForHygiene,
+  resolveDiskName,
+  scanDuplicateHints,
+  MAX_DUPLICATE_FILE_BYTES,
+  MAX_DUPLICATE_SCAN_CONCURRENCY,
+} = await import(new URL('memory/hygiene-io.js', LIB).href)
+const { flushAccess, ledgerFileFor } = await import(new URL('memory/access.js', LIB).href)
 
 let pass = 0
 let fail = 0
@@ -91,6 +100,9 @@ function wire({ ctx, memoryDir, stateRoot }, opts = {}) {
 const fireWrite = (ctx, filePath, sessionId = 'sess-1') => {
   ctx.handlers.get('tools/result')?.fn({ name: 'write', arguments: { file_path: filePath, content: 'x' }, agent: { id: sessionId } })
 }
+const fireEdit = (ctx, filePath, sessionId = 'sess-1') => {
+  ctx.handlers.get('tools/result')?.fn({ name: 'edit', arguments: { file_path: filePath }, agent: { id: sessionId } })
+}
 const fireRead = (ctx, filePath, sessionId = 'sess-1') => {
   ctx.handlers.get('tools/result')?.fn({ name: 'read', arguments: { file_path: filePath }, agent: { id: sessionId } })
 }
@@ -116,7 +128,7 @@ try {
     ok(hygieneCtx(await assembleOnce(handlers, {})) === undefined, '开关关：零提示')
   }
 
-  group('2. 硬约束：write 只进体检分支，access.json 逐字节不变')
+  group('2. 硬约束：write/edit 只进体检分支，access.json 逐字节不变')
   {
     applyRuntimeExperimental({ writeHygiene: 1 })
     const { memoryDir, stateRoot } = await makeLib()
@@ -128,10 +140,11 @@ try {
     wire({ ctx, memoryDir, stateRoot })
     await writeFile(join(memoryDir, 'project_alpha.md'), NOTE(), 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 30))
+    fireEdit(ctx, join(memoryDir, 'project_alpha.md'))
+    await new Promise((r) => setTimeout(r, 50))
 
     const after = await readFile(join(stateRoot, 'access.json'), 'utf8')
-    ok(after === ledgerBody, '**一次 write 之后 access.json 逐字节不变**（含 read 计数与事件键）', after)
+    ok(after === ledgerBody, '**一次 write + 一次 edit 之后 access.json 逐字节不变**（含 read 计数与事件键）', after)
     const parsed = JSON.parse(after)
     ok(parsed.files['project_beta.md'].read === 3, 'read 计数没被 +1')
     ok(!Object.keys(parsed.files).some((k) => k === 'project_alpha.md'), '没有新增「project_alpha.md 被读过」这类键')
@@ -411,8 +424,360 @@ try {
     const { ctx } = mockCtx()
     wire({ ctx, memoryDir, stateRoot })
     await writeFile(join(memoryDir, 'project_beta.md'), NOTE({ name: '乙', desc: '乙项目的说明文字' }), 'utf8')
+    // 预置既有计数，证明读事件是「+1」而不是凭空写一条。
+    const ledgerPath = ledgerFileFor(memoryDir)
+    await mkdir(dirname(ledgerPath), { recursive: true })
+    await writeFile(ledgerPath, JSON.stringify({
+      v: 2,
+      // 注意：access 台账的 `read` 字段是「最近一次主动读的时间戳」不是计数（`recordRead` 写 at）。
+      files: { 'project_beta.md': { injected: 1765000000000, read: 1765000000000, readRev: '' } },
+    }), 'utf8')
     fireRead(ctx, join(memoryDir, 'project_beta.md'))
-    ok(true, '读事件走完不抛（recordRead 是异步落盘，这里只验接缝没串）')
+    // recordRead 是内存累计 + 节流落盘；这里显式 flush 后读盘断言真实计数（不再用恒真的 ok(true)）。
+    let flushed = null
+    try { flushed = await flushAccess(memoryDir) } catch (err) { flushed = { ok: false, error: String(err) } }
+    ok(flushed?.ok === true, 'recordRead 的增量成功落盘（flushAccess 成功）', j(flushed))
+    const ledger = JSON.parse(await readFile(ledgerPath, 'utf8'))
+    const readAt = ledger.files?.['project_beta.md']?.read
+    ok(Number.isFinite(readAt) && readAt > 1765000000000 && readAt <= Date.now(),
+      '**读事件真的记进 access.json：project_beta.md 的 read 时间戳推进到本次读取**', j(ledger.files))
+    ok(ledger.files?.['project_beta.md']?.injected === 1765000000000, '原有 injected 字段不被读事件覆盖')
+    ok(!JSON.stringify(ledger).includes('"write"'), '读路径的落盘里仍没有 write 类事件键')
+  }
+
+  group('12. N4：外部修好 / 改过内容 / 删除 → 发卡前现读复核，过期 pending 不发')
+  {
+    applyRuntimeExperimental({ writeHygiene: 1 })
+
+    // — 外部直接修好（绕过 onWrite，直接 fs 写）→ 新会话零提示 —
+    {
+      const { memoryDir, stateRoot } = await makeLib()
+      const { ctx, handlers } = mockCtx()
+      const hygiene = wire({ ctx, memoryDir, stateRoot })
+      const file = join(memoryDir, 'project_ext.md')
+      await writeFile(file, NOTE({ name: '外', desc: '' }), 'utf8')
+      await hygiene.onWrite('project_ext.md')
+      const before = await assembleOnce(handlers, { id: 'sess-ext-before' })
+      ok((hygieneCtx(before)?.text ?? '').includes('project_ext.md'), '写坏后仍坏的条目照常提示（基线）')
+
+      await writeFile(file, NOTE({ name: '外', desc: '外部编辑器把描述补好了' }), 'utf8')
+      const after = await assembleOnce(handlers, { id: 'sess-ext-after' })
+      ok(hygieneCtx(after) === undefined, '**外部直接修好（不走 onWrite）→ 新会话零提示**', hygieneCtx(after)?.text)
+      const ledger = await readHygiene(stateRoot)
+      ok(ledger.issues.some((i) => i.file === 'project_ext.md' && i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION),
+        '台账 hygiene.json 仍保留审计记录（设计如此，不要求删）')
+    }
+
+    // — 仍未修好（内容未变）→ 每一场新会话照常提示 —
+    {
+      const { memoryDir, stateRoot } = await makeLib()
+      const { ctx, handlers } = mockCtx()
+      const hygiene = wire({ ctx, memoryDir, stateRoot })
+      await writeFile(join(memoryDir, 'project_keep.md'), NOTE({ name: '留', desc: '' }), 'utf8')
+      await hygiene.onWrite('project_keep.md')
+      const s1 = hygieneCtx(await assembleOnce(handlers, { id: 'sess-keep-1' }))?.text ?? ''
+      const s2 = hygieneCtx(await assembleOnce(handlers, { id: 'sess-keep-2' }))?.text ?? ''
+      ok(s1.includes('project_keep.md'), '仍坏且未变：第一场新会话有提示')
+      ok(s2.includes('project_keep.md'), '仍坏且未变：第二场新会话照常提示（没被误清）')
+    }
+
+    // — 内容变了（仍是坏的）/ 文件被删 → 都不提示（卡片不能与磁盘现状不符）—
+    {
+      const { memoryDir, stateRoot } = await makeLib()
+      const { ctx, handlers } = mockCtx()
+      const hygiene = wire({ ctx, memoryDir, stateRoot })
+      const changed = join(memoryDir, 'project_changed.md')
+      const deleted = join(memoryDir, 'project_deleted.md')
+      await writeFile(changed, NOTE({ name: '变', desc: '' }), 'utf8')
+      await writeFile(deleted, NOTE({ name: '删', desc: '' }), 'utf8')
+      await hygiene.onWrite('project_changed.md')
+      await hygiene.onWrite('project_deleted.md')
+      const baseline = await assembleOnce(handlers, { id: 'sess-chg-before' })
+      ok(hygieneCtx(baseline) !== undefined, '改前两份都在 pending（基线）')
+
+      // 外部改内容：仍坏但内容指纹变了；另一个文件被删除。
+      await writeFile(changed, '---\nname: 变\ndescription: 外部改写后的新内容\n---\n\n正文\n', 'utf8')
+      await unlink(deleted)
+      const after = await assembleOnce(handlers, { id: 'sess-chg-after' })
+      ok(hygieneCtx(after) === undefined, '外部改了内容 / 删了文件 → 新会话零提示（过期结论移除）', hygieneCtx(after)?.text)
+    }
+  }
+
+  group('13. N6：规范键 = 目录里实际文件名（大小写敏感卷不误合并；NTFS 同文件不双份/不漏检）')
+  {
+    applyRuntimeExperimental({ writeHygiene: 1 })
+    // 纯解析判据的两个方向。
+    ok(resolveDiskName(['Project_A.md', 'project_a.md'], 'Project_A.md') === 'Project_A.md'
+      && resolveDiskName(['Project_A.md', 'project_a.md'], 'project_a.md') === 'project_a.md',
+      '大小写敏感卷：精确匹配各归各的（两个文件两个规范名）')
+    ok(resolveDiskName(['project_a.md'], 'Project_A.md') === 'project_a.md',
+      '大小写不敏感卷：两种写法映射到 readdir 返回的实际 casing')
+    ok(resolveDiskName(['Project_A.md', 'project_a.md'], 'PROJECT_A.md') === 'PROJECT_A.md',
+      '不唯一 / 不存在时不猜（原样返回）')
+
+    // — 模拟大小写敏感卷：同一目录里 Project_A.md 与 project_a.md 两份不同文件 —
+    {
+      const { memoryDir, stateRoot } = await makeLib()
+      const { ctx, handlers } = mockCtx()
+      const contentA = '---\nname: 甲\ndescription: 有描述但没有类型\n---\n\n正文\n' // no-type
+      const contentB = '---\nname: 甲小\ntype: project\ndescription:\n---\n\n正文\n' // empty-description
+      const fake = new Map([['Project_A.md', contentA], ['project_a.md', contentB]])
+      const hash = (s) => createHash('sha1').update(s, 'utf8').digest('hex')
+      const deps = {
+        readEntry: async (_dir, name) => {
+          const content = fake.get(name)
+          if (content === undefined) return { ok: false, reason: 'unreadable' }
+          return { ok: true, content, bytes: Buffer.byteLength(content, 'utf8'), contentHash: hash(content), diskName: name }
+        },
+      }
+      const hygiene = wire({ ctx, memoryDir, stateRoot }, { deps })
+      await hygiene.onWrite('Project_A.md')
+      await hygiene.onWrite('project_a.md')
+      const out = await assembleOnce(handlers, { id: 'sess-case-sensitive' })
+      const text = hygieneCtx(out)?.text ?? ''
+      ok(text.includes('Project_A.md') && text.includes('project_a.md'),
+        '**大小写敏感卷：只差 casing 的两份文件都在 pending / 卡片里（没被误合并）**', text)
+      ok(text.includes('type 缺失') && text.includes('description 为空'),
+        '两份各自的结论都在（后写没有覆盖前一份）', text)
+    }
+
+    // — 模拟大小写不敏感卷：两种 casing 指向同一个实际磁盘名 project_mixed.md —
+    {
+      const { memoryDir, stateRoot } = await makeLib()
+      const { ctx, handlers } = mockCtx()
+      let content = '---\nname: 混\ntype: project\ndescription:\n---\n\n正文\n' // empty-description
+      const hash = (s) => createHash('sha1').update(s, 'utf8').digest('hex')
+      const deps = {
+        readEntry: async () => ({
+          ok: true, content, bytes: Buffer.byteLength(content, 'utf8'),
+          contentHash: hash(content), diskName: 'project_mixed.md',
+        }),
+      }
+      const hygiene = wire({ ctx, memoryDir, stateRoot }, { deps })
+      await hygiene.onWrite('Project_Mixed.md')
+      content = '---\nname: 混\ndescription: 有描述但没有类型\n---\n\n正文\n' // no-type
+      await hygiene.onWrite('project_mixed.md')
+      const out = await assembleOnce(handlers, { id: 'sess-case-insensitive' })
+      const text = hygieneCtx(out)?.text ?? ''
+      ok((text.match(/project_mixed\.md/gi) || []).length === 1, '大小写不敏感卷：同一实际文件只列一份，不产生双份提示', text)
+      ok(text.includes('type 缺失') && !text.includes('description 为空'),
+        '大小写不敏感卷：最后写入的结论生效（体检没丢、没停在旧结论）', text)
+    }
+
+    // — 真实卷（NTFS 时成立）：写 Project_Mixed.md，再用小写路径写同一物理文件 —
+    {
+      const { memoryDir, stateRoot } = await makeLib()
+      const { ctx, handlers } = mockCtx()
+      const hygiene = wire({ ctx, memoryDir, stateRoot })
+      const actual = 'Project_Mixed.md'
+      await writeFile(join(memoryDir, actual), '---\nname: 混\ntype: project\ndescription:\n---\n\n正文\n', 'utf8')
+      const caseInsensitive = await readFile(join(memoryDir, 'project_mixed.md'), 'utf8').then(() => true, () => false)
+      if (caseInsensitive) {
+        await hygiene.onWrite(actual)
+        await writeFile(join(memoryDir, 'project_mixed.md'), '---\nname: 混\ndescription: 有描述但没有类型\n---\n\n正文\n', 'utf8')
+        await hygiene.onWrite('project_mixed.md')
+        const out = await assembleOnce(handlers, { id: 'sess-real-ci' })
+        const text = hygieneCtx(out)?.text ?? ''
+        ok((text.match(/Project_Mixed\.md/gi) || []).length === 1, '真实大小写不敏感卷：两种 casing 只提示一次', text)
+        ok(text.includes('type 缺失') && !text.includes('description 为空'), '真实大小写不敏感卷：最新写入的结论生效', text)
+        const ledger = await readHygiene(stateRoot)
+        const fileKeys = [...new Set(ledger.issues.filter((i) => i.file.toLowerCase() === 'project_mixed.md').map((i) => i.file))]
+        ok(fileKeys.length === 1 && fileKeys[0] === actual, `台账键也用实际磁盘名（同一文件只一种 casing：${j(fileKeys)}）`)
+      } else {
+        ok(true, '当前卷大小写敏感：真实 NTFS 方向由上面的模拟大小写不敏感卷用例覆盖')
+      }
+    }
+  }
+
+  group('14. N5：同文件并发写入按到达顺序串行；不存在的文件 / 异常不卡死队列')
+  {
+    applyRuntimeExperimental({ writeHygiene: 1 })
+    const { memoryDir, stateRoot } = await makeLib()
+    const { ctx, handlers, warnings } = mockCtx()
+    const v1 = '---\nname: 竞\ndescription: 有描述但没有类型\n---\n\n正文\n' // no-type
+    const v2 = '---\nname: 竞\ntype: project\ndescription:\n---\n\n正文\n' // empty-description
+    const file = join(memoryDir, 'project_race.md')
+    await writeFile(file, v1, 'utf8')
+    let calls = 0
+    let releaseFirst
+    const gate = new Promise((r) => { releaseFirst = r })
+    let signalFirst
+    const firstCaptured = new Promise((r) => { signalFirst = r })
+    let boomOnce = true
+    const deps = {
+      readEntry: async (dir, name) => {
+        if (name === 'project_boom.md' && boomOnce) {
+          boomOnce = false
+          throw new Error('模拟 readEntry 异常')
+        }
+        const snapshot = await readEntryForHygiene(dir, name)
+        calls += 1
+        if (calls === 1) {
+          signalFirst()
+          // 第一条链已经拿到 v1 快照，但故意拖住不返回。
+          await gate
+        }
+        return snapshot
+      },
+    }
+    const hygiene = wire({ ctx, memoryDir, stateRoot }, { deps })
+    const p1 = hygiene.onWrite('project_race.md')
+    await firstCaptured
+    await writeFile(file, v2, 'utf8')
+    const p2 = hygiene.onWrite('project_race.md')
+    releaseFirst()
+    await Promise.all([p1, p2])
+    const out = await assembleOnce(handlers, { id: 'sess-race' })
+    const text = hygieneCtx(out)?.text ?? ''
+    ok(text.includes('project_race.md'), '并发写完后该文件仍在 pending')
+    ok(text.includes('description 为空'), '**最终 pending 是磁盘最新的 v2 结论**（description 为空）', text)
+    ok(!text.includes('type 缺失'), '**旧链 v1 的结论没有覆盖新结论**（没有 type 缺失）', text)
+    ok((await readFile(file, 'utf8')) === v2, '磁盘上确实是 v2')
+
+    // 异常不能让队列卡死：第一次抛，第二次同文件应照常处理。
+    await writeFile(join(memoryDir, 'project_boom.md'), v1, 'utf8')
+    let threw = false
+    try { await hygiene.onWrite('project_boom.md') } catch { threw = true }
+    ok(threw === false, 'readEntry 抛异常 → onWrite 仍正常 resolve（不把异常抛给宿主）')
+    await hygiene.onWrite('project_boom.md')
+
+    // 文件不存在也不能让队列卡死：同一名字接着写好后应照常处理。
+    await hygiene.onWrite('project_ghost_queue.md')
+    await writeFile(join(memoryDir, 'project_ghost_queue.md'), v1, 'utf8')
+    await hygiene.onWrite('project_ghost_queue.md')
+
+    const after = await assembleOnce(handlers, { id: 'sess-queue-alive' })
+    const textAfter = hygieneCtx(after)?.text ?? ''
+    ok(textAfter.includes('project_boom.md'), '抛过异常的文件之后照常体检并提示（队列没卡死）')
+    ok(textAfter.includes('project_ghost_queue.md'), '不存在过的文件写好后照常体检并提示（队列没卡死）')
+    ok(warnings.some((w) => w.includes('本步跳过')), '异常走降级日志留痕，不静默吞掉', j(warnings))
+  }
+
+  group('15. N8：近似重复扫描有单文件体积上限 + worker 池并发上限（宁可漏报）')
+  {
+    ok(MAX_DUPLICATE_FILE_BYTES > 0 && MAX_DUPLICATE_FILE_BYTES <= 1024 * 1024,
+      `单文件大小上限有界（${MAX_DUPLICATE_FILE_BYTES} 字节）`)
+    ok(MAX_DUPLICATE_SCAN_CONCURRENCY >= 2 && MAX_DUPLICATE_SCAN_CONCURRENCY <= 16,
+      `读盘并发上限有界（${MAX_DUPLICATE_SCAN_CONCURRENCY}）`)
+    const subject = { file: 'project_alpha.md', name: '甲项目', description: '甲项目的部署流程与端口', aliases: [] }
+
+    // 大文件跳过不读：即便它内容会命中 same-name，也不读、不报。
+    {
+      const readPaths = []
+      const bigName = 'project_big.md'
+      const smallName = 'project_small.md'
+      const smallContent = NOTE({ name: '甲项目', desc: '甲项目的部署流程与端口' })
+      const hints = await scanDuplicateHints('/fake/memory', subject, {
+        readdir: async () => [bigName, smallName],
+        stat: async (p) => ({ isFile: () => true, size: p.includes(bigName) ? MAX_DUPLICATE_FILE_BYTES + 1 : 128 }),
+        readFile: async (p) => { readPaths.push(p); return smallContent },
+      })
+      ok(!readPaths.some((p) => p.includes(bigName)), '**超上限的大文件被 stat 判掉，readFile 一次都没调用（不读全文）**')
+      ok(readPaths.some((p) => p.includes(smallName)), '上限内的小文件照常参与扫描')
+      ok(hints.length === 1 && hints[0].file === smallName, '大文件宁可漏报，只报小文件', j(hints))
+    }
+
+    // 并发：40 份候选，峰值并发不得超过上限，结果仍按候选顺序判定。
+    {
+      const N = 40
+      const names = Array.from({ length: N }, (_, i) => `project_bulk_${i}.md`)
+      let active = 0
+      let maxActive = 0
+      let readCount = 0
+      const hints = await scanDuplicateHints('/fake/memory', subject, {
+        readdir: async () => names,
+        stat: async () => ({ isFile: () => true, size: 128 }),
+        readFile: async (p) => {
+          active += 1
+          readCount += 1
+          maxActive = Math.max(maxActive, active)
+          await new Promise((r) => setTimeout(r, 5))
+          active -= 1
+          const name = p.split(/[\\/]/).pop()
+          return name === 'project_bulk_7.md'
+            ? NOTE({ name: '甲项目', desc: '另一条不相关说明' })
+            : NOTE({ name: `其它${name}`, desc: '完全无关的描述文字' })
+        },
+      })
+      ok(readCount === N, `全部候选都扫了（${readCount}/${N}）`)
+      ok(maxActive <= MAX_DUPLICATE_SCAN_CONCURRENCY,
+        `**并发读盘不超过上限（峰值 ${maxActive} ≤ ${MAX_DUPLICATE_SCAN_CONCURRENCY}）**`)
+      ok(maxActive > 1, `确实是池化并发而非退化成全串行（峰值 ${maxActive}）`)
+      ok(hints.length === 1 && hints[0].file === 'project_bulk_7.md' && hints[0].reason === 'same-name',
+        'worker 池没有改变判据：真重复仍被报出', j(hints))
+    }
+  }
+
+  group('16. N12：readHygiene 只接受 v===1；未知版本 / 损坏数据不被误标当前版本、也不会被覆盖')
+  {
+    const dir = await mkdtemp(join(ROOT, 'statever-'))
+    const file = join(dir, HYGIENE_FILE_NAME)
+    const seed = (raw) => writeFile(file, raw, 'utf8')
+
+    const v2raw = JSON.stringify({
+      v: 2,
+      updatedAt: 9,
+      issues: [{ file: 'a.md', code: 'crlf', firstAt: 1, lastAt: 2, count: 1, action: 'hinted', extraV2: true }],
+    }, null, 2)
+    await seed(v2raw)
+    const r2 = await readHygiene(dir)
+    ok(r2.ok === false && r2.v === 2, 'v:2 → ok:false 且 v 如实为 2（不冒充当前版本）', j(r2))
+    ok(r2.error === 'unsupported-version' && r2.issues.length === 0, 'v:2 不按 v1 形状解读出条目')
+    const w2 = await recordHygiene(dir, [{ file: 'b.md', code: 'no-type', action: 'hinted' }])
+    ok(w2.ok === false && typeof w2.error === 'string', 'v:2 时写入放弃并报错', j(w2))
+    ok((await readFile(file, 'utf8')) === v2raw, '**v:2 文件逐字节未被覆盖（下次写入没改写成 v1）**')
+
+    const v0raw = JSON.stringify({ v: 0, updatedAt: 1, issues: [] })
+    await seed(v0raw)
+    const r0 = await readHygiene(dir)
+    ok(r0.ok === false && r0.v === 0 && r0.error === 'unsupported-version', 'v:0 → 也不接受', j(r0))
+    const w0 = await recordHygiene(dir, [{ file: 'b.md', code: 'no-type', action: 'hinted' }])
+    ok(w0.ok === false && (await readFile(file, 'utf8')) === v0raw, 'v:0 文件不被覆盖')
+
+    const badJson = '{ 这不是 JSON'
+    await seed(badJson)
+    const rc = await readHygiene(dir)
+    ok(rc.ok === false && rc.v === 0 && rc.error === 'corrupt', '损坏 JSON → ok:false / corrupt / v:0', j(rc))
+    const wc = await recordHygiene(dir, [{ file: 'b.md', code: 'no-type', action: 'hinted' }])
+    ok(wc.ok === false && (await readFile(file, 'utf8')) === badJson, '损坏 JSON 也保留原文件不被覆盖')
+
+    await seed(JSON.stringify({ v: 1, updatedAt: 1, issues: 'nope' }))
+    const rs = await readHygiene(dir)
+    ok(rs.ok === false && rs.error === 'corrupt', 'v:1 但 issues 形状不对 → corrupt', j(rs))
+
+    const v1raw = JSON.stringify({ v: 1, updatedAt: 1, issues: [{ file: 'ok.md', code: 'crlf', firstAt: 1, lastAt: 1, count: 1, action: 'hinted' }] })
+    await seed(v1raw)
+    const r1 = await readHygiene(dir)
+    ok(r1.ok === true && r1.v === HYGIENE_SCHEMA_VERSION && r1.issues.length === 1, '合法 v1 照常接受')
+    const w1 = await recordHygiene(dir, [{ file: 'ok2.md', code: 'no-type', action: 'hinted' }])
+    const after = JSON.parse(await readFile(file, 'utf8'))
+    ok(w1.ok === true && after.v === 1 && after.issues.length === 2, '合法 v1 可继续追加（旧行为不变）')
+
+    const fresh = await mkdtemp(join(ROOT, 'stateempty-'))
+    const rm1 = await readHygiene(fresh)
+    ok(rm1.ok === true && rm1.v === HYGIENE_SCHEMA_VERSION && rm1.issues.length === 0, '文件不存在 → 空账（ok:true，当前版本）')
+  }
+
+  group('17. N10：issue.line 的 frontmatter 行片段不进上下文、不进台账')
+  {
+    applyRuntimeExperimental({ writeHygiene: 1 })
+    const { memoryDir, stateRoot } = await makeLib()
+    const { ctx, handlers } = mockCtx()
+    const hygiene = wire({ ctx, memoryDir, stateRoot })
+    const SECRET = 'frontmatter片段-机密标记-不能被抄走'
+    const content = `---\nname: 秘\ntype: project\ndescription: 正常描述\nnote: 结论: ${SECRET}\n---\n\n正文\n`
+    await writeFile(join(memoryDir, 'project_yaml.md'), content, 'utf8')
+    await hygiene.onWrite('project_yaml.md')
+    const raw = await readFile(join(stateRoot, HYGIENE_FILE_NAME), 'utf8')
+    ok(raw.includes('yaml-colon'), '台账记了 yaml-colon 问题码')
+    ok(!raw.includes(SECRET), '**台账不含 frontmatter 行片段**（recordHygiene 只取 file/code/action）', raw.slice(0, 200))
+    const parsed = JSON.parse(raw)
+    const keys = new Set(parsed.issues.flatMap((i) => Object.keys(i)))
+    ok([...keys].sort().join(',') === 'action,code,count,file,firstAt,lastAt', '台账条目字段集仍固定', [...keys].join(','))
+    const out = await assembleOnce(handlers, { id: 'sess-yaml' })
+    const text = hygieneCtx(out)?.text ?? ''
+    ok(text.includes('project_yaml.md') && /YAML|yaml/.test(text), '提示照常点名与解释 YAML 陷阱', text)
+    ok(!text.includes(SECRET), '**上下文不含 frontmatter 行片段**', text)
   }
 } finally {
   await rm(ROOT, { recursive: true, force: true }).catch(() => {})

@@ -392,6 +392,126 @@ group('6b. manifest 也守预算：运行记录不轮转，不能让它无限长
   ok(small.factsTruncated === false, '一小份声明不会被无故标成截断')
 }
 
+// ────────────────────────────── 6c. N3：verbatimWarnings 进 manifest 预算 ──────────────────────────────
+group('6c. N3：verbatimWarnings 与 removedFacts 共用 64 KB 事实预算，超限要标清楚')
+{
+  const root = await mkdtemp(join(tmpdir(), 'ad-facts-vwbudget-'))
+  const engineLike = { runsRoot: join(root, 'runs'), renderDeclaration }
+  const payloadOf = (runId, changes) => ({
+    runId,
+    startedAt: Date.now() - 1000,
+    endedAt: Date.now(),
+    reason: '测试',
+    apply: true,
+    source: 'memory',
+    provider: 'p',
+    model: 'm',
+    fromDefault: false,
+    hoursSince: 1,
+    sessionCount: 1,
+    tokensIn: 1,
+    tokensOut: 1,
+    snapshot: null,
+    changes,
+    warnings: [],
+    notes: [],
+    auditBefore: { problems: 0 },
+    auditAfter: { problems: 0 },
+    finalText: '收尾',
+  })
+  const longWarnText = '跑 `npm test` 看结果，这一段是说明文字'.repeat(8)
+  const manyWarn = Array.from({ length: 300 }, (_, i) => ({
+    line: i + 1,
+    text: `${longWarnText}#${i}`,
+    kind: 'command',
+    kinds: ['command'],
+  }))
+  const baseChange = {
+    seq: 1,
+    file: 'cmd.md',
+    op: 'update',
+    reason: '压缩',
+    reasonSource: 'model',
+    before: { exist: true, bytes: 9000 },
+    after: { exist: true, bytes: 100 },
+    removedKind: 'rewrite',
+    removedTotal: 300,
+    removedFacts: [{ line: 1, text: '短事实一条' }],
+    linesBefore: 300,
+    linesAfter: 5,
+    verbatimWarnings: manyWarn,
+  }
+  const r = await writeDeclaration.call(engineLike, payloadOf('20261214-010000-vwbig', [baseChange]))
+  ok(r.factsTruncated === true, '只有大量 verbatimWarnings 超预算时也返回 factsTruncated')
+  ok(r.manifest.changes[0].verbatimWarnings.length === 300,
+    '返回给调用方的 manifest 不裁剪（人读声明拿到完整警告）')
+  const stored = JSON.parse(await readFile(join(r.dir, 'manifest.json'), 'utf8'))
+  const c = stored.changes[0]
+  ok(stored.factsTruncated === true, '写盘那份标了 factsTruncated（N3 的病就是这里一直 false）')
+  ok(c.factsOmitted === true, '被裁掉原文的条目带 factsOmitted')
+  ok(Number(c.verbatimWarningsOmitted) > 0, 'verbatimWarningsOmitted 记下丢原文的警告条数', String(c.verbatimWarningsOmitted))
+  ok(Array.isArray(c.verbatimWarnings) && c.verbatimWarnings.length < 300,
+    `写盘那份的 verbatimWarnings 被裁短（${c.verbatimWarnings?.length} < 300）`)
+  const stub = (c.verbatimWarnings ?? []).find((w) => w.textOmitted === true)
+  ok(!!stub && !('text' in stub), '超预算的警告去掉了 text，并标 textOmitted:true')
+  ok(!!stub && Number.isFinite(stub.line) && stub.line > 0 && stub.kind === 'command'
+    && Array.isArray(stub.kinds) && stub.kinds[0] === 'command',
+    'text 省略但归属字段（line / kind / kinds）保留', JSON.stringify(stub))
+  const storedBytes = Buffer.byteLength(JSON.stringify(stored), 'utf8')
+  ok(storedBytes < 90 * 1024, `manifest 真的被共享预算压住了（${storedBytes} 字节 < 90 KB）`)
+  const mdStored = renderDeclaration(stored)
+  ok(mdStored.includes('上面有 300 条'), '从裁剪后的 manifest 重渲染时警告总数仍如实报 300（没把丢原文说成没警告）', mdStored.slice(0, 400))
+  ok(mdStored.includes('64 KB 预算'), '重渲染时明说原文被机读预算裁掉（text 省略有说明）')
+
+  // 共享预算：removedFacts 先用光预算，后面的 verbatimWarnings 不能再绕开它。
+  // 用小条事实把预算填到只剩几十字节（比一条警告完整 JSON 小），这样后面的警告一条都放不下。
+  const fillFact = { line: 1, text: '字'.repeat(20) }
+  const filler = {
+    ...baseChange,
+    file: 'fill.md',
+    removedTotal: 2000,
+    removedFacts: Array.from({ length: 2000 }, (_, i) => ({ line: i + 1, text: fillFact.text })),
+    verbatimWarnings: [],
+  }
+  const second = {
+    ...baseChange,
+    seq: 2,
+    file: 'late.md',
+    removedTotal: 20,
+    removedFacts: [{ line: 1, text: '第二条也可能被裁' }],
+    verbatimWarnings: Array.from({ length: 20 }, (_, i) => ({
+      line: i + 1,
+      text: `跑 \`npm test\` 看结果 ${'很长的说明'.repeat(12)}#${i}`,
+      kind: 'command',
+      kinds: ['command'],
+    })),
+  }
+  const r2 = await writeDeclaration.call(engineLike, payloadOf('20261214-010001-vwshare', [filler, second]))
+  const stored2 = JSON.parse(await readFile(join(r2.dir, 'manifest.json'), 'utf8'))
+  ok(r2.factsTruncated === true && stored2.factsTruncated === true, 'removedFacts 与 warnings 混装超限 → factsTruncated')
+  ok(stored2.changes[0].factsOmitted === true, '先用光预算的是 removedFacts 那一条')
+  const late = stored2.changes[1]
+  ok(late.factsOmitted === true && Number(late.verbatimWarningsOmitted) === 20,
+    '后面的 verbatimWarnings 被同一份预算挡住（共享预算，不是各 64 KB）', JSON.stringify({ omitted: late.verbatimWarningsOmitted, keep: late.verbatimWarnings?.length }))
+  ok((late.verbatimWarnings ?? []).every((w) => w.textOmitted === true && !('text' in w) || w.textOmitted !== true && !w.text),
+    '被挡住的警告只保留归属字段，没有偷偷带原文', JSON.stringify((late.verbatimWarnings ?? [])[0]))
+  ok(Buffer.byteLength(JSON.stringify(stored2), 'utf8') < 90 * 1024,
+    `两份合计仍受一份 64 KB 预算约束（${Buffer.byteLength(JSON.stringify(stored2), 'utf8')} 字节）`)
+
+  // 反向对照：预算内的警告原样保留、不标截断（否则 factsTruncated 会变成恒真噪音）。
+  const small = await writeDeclaration.call(engineLike, payloadOf('20261214-010002-vwsmall', [{
+    ...baseChange,
+    removedTotal: 1,
+    removedFacts: [{ line: 1, text: '删了一条' }],
+    verbatimWarnings: [{ line: 1, text: '跑 `npm test` 看结果', kind: 'command', kinds: ['command'] }],
+  }]))
+  const smallStored = JSON.parse(await readFile(join(small.dir, 'manifest.json'), 'utf8'))
+  ok(small.factsTruncated === false && smallStored.factsTruncated !== true, '预算内的小清单不标 factsTruncated')
+  ok(smallStored.changes[0].factsOmitted !== true, '预算内不标 factsOmitted')
+  ok(smallStored.changes[0].verbatimWarnings.length === 1 && smallStored.changes[0].verbatimWarnings[0].text.includes('npm test'),
+    '预算内的警告原文完整保留')
+}
+
 // ────────────────────────────── 7. 真实链路：工具层 ──────────────────────────────
 group('7. 真实链路：write_memory / archive_memory 把事实塞进 change')
 {

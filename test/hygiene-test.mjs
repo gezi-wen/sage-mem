@@ -73,7 +73,7 @@ group('2. 正常记忆：零提示（最重要的一条）')
   ok(lint(GOOD.replace('type: project', 'type: user'), 'user_me.md').issues.length === 0, '换一个合法前缀照样零提示')
   ok(lint(GOOD.replace('type: project', 'type: user'), 'user_me.md') !== null && has(lint(GOOD, 'user_me.md'), HYGIENE_ISSUE.TYPE_PREFIX),
     '【反向对照】同一份内容换个不匹配的前缀 → 立刻报（判据不是恒真）')
-  ok(renderHygieneText([], {}) === '', '没有问题 → 上下文一个字都不发')
+  ok(renderHygieneText([]) === '', '没有问题 → 上下文一个字都不发')
 }
 
 group('3. frontmatter / type / description 三件套')
@@ -180,7 +180,11 @@ group('6. 近似重复：只用高确定性信号')
 
 group('7. 去重键与签名：顺序无关、变了才变')
 {
-  ok(issueKey('A.md', 'no-type') === issueKey('a.md', 'no-type'), '去重键按名字归一（大小写不敏感）', issueKey('A.md', 'no-type'))
+  // N6：键用「规范文件名」（IO 层 readdir 解析出的实际条目名）逐字拼接，不再折叠大小写 ——
+  // 大小写敏感卷上 Project_A.md 与 project_a.md 是两个文件，折叠会误合并。
+  ok(issueKey('Project_A.md', 'no-type') !== issueKey('project_a.md', 'no-type'),
+    'issueKey 不折叠大小写（大小写敏感卷上的两个不同文件是两个键）', issueKey('Project_A.md', 'no-type'))
+  ok(issueKey('Project_A.md', 'no-type') === issueKey('Project_A.md', 'no-type'), '同一个规范名的同一 code 同键')
   ok(issueKey('a.md', 'no-type') !== issueKey('a.md', 'crlf'), '不同 code 是不同键')
 
   const one = [{ file: 'a.md', issues: [{ code: 'no-type' }] }, { file: 'b.md', issues: [{ code: 'crlf' }] }]
@@ -198,7 +202,7 @@ group('8. 提示文本：小、只说问题、不搬正文')
     { file: 'project_a.md', issues: [{ code: HYGIENE_ISSUE.NO_TYPE }, { code: HYGIENE_ISSUE.MISSING_INDEX }] },
     { file: 'project_b.md', issues: [{ code: HYGIENE_ISSUE.NEAR_DUPLICATE, other: 'project_c.md' }] },
   ]
-  const text = renderHygieneText(entries, { memoryDir: 'mem-notes' })
+  const text = renderHygieneText(entries)
   ok(typeof text === 'string' && text !== '', '有问题 → 有文本')
   ok(text.includes('project_a.md') && text.includes('project_b.md'), '逐条点名文件')
   ok(text.includes(HYGIENE_CONTEXT_NAME.replace('sage-mem:', '')) || text.includes('写后体检'), '标题可辨认（写后体检）', text.split('\n')[0])
@@ -207,14 +211,26 @@ group('8. 提示文本：小、只说问题、不搬正文')
   ok(text.split('\n').length <= 10, '行数受控（清单不是报告）')
 
   const many = Array.from({ length: 40 }, (_, i) => ({ file: `p_${i}.md`, issues: [{ code: HYGIENE_ISSUE.CRLF }] }))
-  const manyText = renderHygieneText(many, {})
+  const manyText = renderHygieneText(many)
   ok(Buffer.byteLength(manyText, 'utf8') <= HYGIENE_MAX_BYTES, `40 条也不超上限（${Buffer.byteLength(manyText, 'utf8')}）`)
   ok((manyText.match(/p_\d+\.md/g) || []).length < 40, '超出上限时截断（不长成报告）')
 
   const SECRET = '这条是正文，绝不该出现在提示里'
   const withBody = [{ file: 'project_d.md', issues: [{ code: HYGIENE_ISSUE.NO_FRONTMATTER }], body: SECRET }]
-  ok(!renderHygieneText(withBody, {}).includes(SECRET), '**正文一个字都不进提示**')
-  ok(renderHygieneText([{ file: 'project_e.md', issues: [] }], {}) === '', '没有问题条目 → 空串')
+  ok(!renderHygieneText(withBody).includes(SECRET), '**正文一个字都不进提示**')
+  ok(renderHygieneText([{ file: 'project_e.md', issues: [] }]) === '', '没有问题条目 → 空串')
+
+  // N10：issue.line 是用户 frontmatter 的行片段（findYamlHazards 给的后 100 字），
+  // 只许留在内存判据里；渲染进上下文就等于把用户正文抄进自动提示。
+  const LINE_SECRET = 'frontmatter-行片段-绝不该进提示'
+  const hazContent = `---\nname: 甲\ntype: project\ndescription: 正常描述\nnote: 结论: ${LINE_SECRET}\n---\n\n正文\n`
+  const haz = lint(hazContent, 'project_haz.md')
+  const hazIssue = haz.issues.find((i) => i.code === HYGIENE_ISSUE.YAML_COLON)
+  ok(!!hazIssue && typeof hazIssue.line === 'string' && hazIssue.line.includes(LINE_SECRET),
+    'issue.line 确实带着 frontmatter 行片段（判据内部去重用）')
+  const hazText = renderHygieneText([{ file: 'project_haz.md', issues: haz.issues }])
+  ok(hazText.includes('project_haz.md'), '有 YAML 陷阱 → 照常点名文件')
+  ok(!hazText.includes(LINE_SECRET), '渲染的提示文本不含 frontmatter 行片段（N10）', hazText)
 }
 
 group('9. 与审计同源：抽出的判据与 audit 的结论逐条一致')
