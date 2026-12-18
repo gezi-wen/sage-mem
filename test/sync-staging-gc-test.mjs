@@ -62,10 +62,10 @@ function unwrapShellCommand(command) {
 }
 
 /** 造一条清单项（模拟 IO 层从远端读到的东西）。 */
-function dirEntry(name, { ageDays = 8, files = [`${name}-part.md.tmp`, '.plan'], dirs = [], symlink = false } = {}) {
+function dirEntry(name, { ageDays = 8, files = [`${name}-part.md.tmp`, '.plan'], dirs = [], symlink = false, nowMs = NOW } = {}) {
   return {
     name,
-    mtimeMs: NOW - ageDays * DAY,
+    mtimeMs: nowMs - ageDays * DAY,
     files: [...files.map((f) => ({ name: f, isDir: false })), ...dirs.map((d) => ({ name: d, isDir: true }))],
     ...(symlink ? { symlink: true } : {}),
   }
@@ -576,8 +576,12 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
 {
   const { createSyncStagingCleanupTool } = await import('../lib/tools/sync-tool.js')
   const dirs = [dirEntry('run3d', { ageDays: 3 }), dirEntry('run8d', { ageDays: 8 })]
+  // 工具层没有注入 now 的口子，runStagingCleanup 走真实时钟；这组的 mtime 必须相对当前时刻，
+  // 否则墙钟过了固定 NOW+4 天，写死的「3 天前」就会被算成超期（时敏夹具）。
+  const liveAt = Date.now()
+  const liveDirs = [dirEntry('run3d', { ageDays: 3, nowMs: liveAt }), dirEntry('run8d', { ageDays: 8, nowMs: liveAt })]
   /** 本组只跑 dry-run：给出清单即可，不需要清理段模型。 */
-  const makeRemote = () => {
+  const makeRemote = (list = dirs) => {
     const calls = []
     return {
       calls,
@@ -585,7 +589,7 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
       run: async ({ command }) => {
         calls.push(command)
         const lines = ['DEV 8f3a2c1e']
-        for (const d of dirs) {
+        for (const d of list) {
           lines.push(`G\t${d.name}\t${Math.floor(d.mtimeMs / 1000)}`)
           for (const f of d.files) lines.push(`${f.isDir ? 'D' : 'F'}\t${d.name}\t${f.name}`)
         }
@@ -601,7 +605,7 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
 
   // 显式 null / undefined：不传 retentionMs → 默认 7 天（3 天的 skip_recent，8 天的可清）
   for (const [label, args] of [['undefined（不传）', {}], ['null', { retentionDays: null }], ['undefined 显式', { retentionDays: undefined }]]) {
-    const remote = makeRemote({ dirs })
+    const remote = makeRemote(liveDirs)
     const tool = makeTool(remote)
     const out = await tool.execute(args)
     ok(out.ok === true && out.manifest.retentionMs === STAGING_RETENTION_MS && out.manifest.retentionDays === STAGING_RETENTION_DAYS,
@@ -611,7 +615,7 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
 
   // retentionDays=1：下界，3 天前的可清
   {
-    const remote = makeRemote({ dirs })
+    const remote = makeRemote(liveDirs)
     const out = await makeTool(remote).execute({ retentionDays: 1 })
     ok(out.ok === true && out.manifest.retentionMs === DAY && out.manifest.removable.join(',') === 'run3d,run8d',
       'retentionDays=1 生效（下界，3 天 / 8 天都超期）', JSON.stringify({ ms: out.manifest?.retentionMs, r: out.manifest?.removable }))
@@ -620,7 +624,7 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
   // 非法值：0 / false / true / 负数 / 字符串垃圾 / NaN / Infinity → invalid，并且一条 ssh 都不发
   for (const [label, bad] of [['0', 0], ['false', false], ['true', true], ['负数', -1], ['0.5（< 下界）', 0.5],
     ['空串', ''], ['非数字字符串', 'abc'], ['NaN', NaN], ['Infinity', Infinity], ['对象', {}]]) {
-    const remote = makeRemote({ dirs })
+    const remote = makeRemote(dirs)
     const out = await makeTool(remote).execute({ retentionDays: bad })
     ok(out.ok === false && out.code === 'invalid' && /retentionDays/.test(out.error ?? ''),
       `retentionDays=${label} → invalid（既有失败风格）`, JSON.stringify({ ok: out.ok, code: out.code, err: out.error }))
@@ -629,7 +633,7 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
 
   // staging-gc 自身的下界防御：绕过工具直接传 retentionMs=0 / 负数 → 退回默认 7 天，不删 3 天前的
   {
-    const remote = makeRemote({ dirs })
+    const remote = makeRemote(dirs)
     const out = await runStagingCleanup({
       host: HOST, remotePath: REMOTE_PATH, now: NOW, retentionMs: 0,
       deps: { remoteRun: remote.run },
@@ -637,7 +641,7 @@ group('7. 工具层 retentionDays：null/undefined 走默认，0/false/负数拒
     ok(out.ok === true && out.manifest.retentionMs === STAGING_RETENTION_MS && out.manifest.removable.join(',') === 'run8d',
       '【下界防御】runStagingCleanup(retentionMs=0) → 退回默认 7 天，3 天前的不删',
       JSON.stringify({ ms: out.manifest?.retentionMs, r: out.manifest?.removable }))
-    const remoteNeg = makeRemote({ dirs })
+    const remoteNeg = makeRemote(dirs)
     const outNeg = await runStagingCleanup({
       host: HOST, remotePath: REMOTE_PATH, now: NOW, retentionMs: -DAY,
       deps: { remoteRun: remoteNeg.run },

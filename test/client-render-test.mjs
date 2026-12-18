@@ -3696,6 +3696,10 @@ async function main() {
     ok(css.indexOf('.smem-clamp-2') >= 0 && css.indexOf('.smem-actions-sep') >= 0, 'clamp 与动作分隔规则都在')
     ok(/\.smem-starmap\{[^}]*height:clamp\(320px,55vh,620px\)/.test(css), '星图高度用 clamp（矮窗口不再撑出弹窗）')
     ok(/\.smem-ad-grid2\{[^}]*minmax\(280px,1fr\)/.test(css), '参数网格 280px 一列：1240px 下回 3 列，560px 容器下 1 列')
+    // 3.4.1：长列表里底部 Dock 必须始终可见。滚动容器是 `.smem-page`，若 `.smem-root` 作为 flex 子项被压回视口高，
+    // 内容溢出盒外、Dock 的 sticky 包含块随内容滚走 → 要滚到底才见。根列不收缩（flex:1 0 auto）+ Dock sticky bottom:0。
+    ok(/\.smem-page > \.smem-root\{[^}]*flex:1 0 auto/.test(css), '根列按内容增高不收缩（flex:1 0 auto），长列表时 sticky 包含块不随视口截断')
+    ok(/\.smem-root \.smem-tabs\{[^}]*position:sticky;\s*bottom:0/.test(css), '底部 Dock 以 sticky + bottom:0 贴住滚动视口')
 
     // 15g 抽屉可访问性
     tree = await rt.settle(C, {})

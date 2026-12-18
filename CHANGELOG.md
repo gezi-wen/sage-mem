@@ -7,6 +7,36 @@
 
 ---
 
+## 3.4.1
+
+> 发布日：2026-12-19
+
+**主题：修长列表里底部 Dock 不贴底 —— 要滚到内容末尾才看见六个页签。**
+
+版本判定：3.4.1（PATCH）｜理由：只修 3.4.0 新界面的布局回归，无新功能、无对外面变化｜运行时源文件 1（`client/41-native-theme.js`，1 行 CSS）、测试 1 文件｜护栏内
+
+### 行为变更
+
+- **底部 Dock 常驻视口底**：3.4.0 里文件列表等超过一屏的页面滚动时，Dock 跟着内容走、要滚到最下面才出现。原因是 `.smem-root` 作为 `.smem-page` 的 flex 子项带 `flex:1 1 auto` 且 `min-height:0`，内容超过一屏时它被压回视口高、内容溢出到盒外；Dock 的 `position:sticky; bottom:0` 只在包含块（`.smem-root`）内生效，包含块底边滚走就拉不住。现在 `.smem-page > .smem-root` 改为 `flex:1 0 auto`（不收缩、按内容增高），Dock 的 sticky 贴住 `.smem-page` 滚动视口底边：滚动到任意位置六个页签都在底部；滚到末尾时 Dock 回到文档流末尾，最后一张卡完整露在它上方。
+- 短内容（不足一屏）仍由 `margin-top:auto` 把 Dock 贴底，不变。头部两行 sticky 吸顶不变。布局、配色、文案、DOM 与类名一律未改。
+
+### 不变
+
+- 无新增 / 改名控件，无配置项变化，无工具与协议变化；只改一条 CSS 规则、加两条 CSS 守卫。
+
+### 新增测试
+
+- `test/client-render-test.mjs` 15f 加两条 CSS 守卫：`.smem-page > .smem-root` 必须是 `flex:1 0 auto`；`.smem-root .smem-tabs` 必须是 `position:sticky` 且 `bottom:0`。`client-snapshot-test` 因内嵌样式文本变化重生成 35 张（哈希更新，画面不变）。
+- 实验室（真实 DSH 宿主，1246×803）：把文件列表克隆成 42 张卡（scrollHeight 5498），滚到 0 / 1 / 600 / 3000 / 最末：Dock 每次都在 y 749–803（54px 高），头部两行在 y 0–85；修复前同条件 Dock 高度被压到 9px 且贴在内容末尾（scrollTop 0 时不可见）。暗色主题同样；995×691 与 520×554 下 Dock 仍贴底；六个页签切换后 Dock 都贴底。
+- `test/sync-staging-gc-test.mjs` 工具层那组夹具写死在固定时刻 `NOW` 上，真实时钟过了 `NOW + 4 天` 后「3 天前的目录」会被算成超期（2026-12-19 起必红，与界面改动无关）。该组改成相对当前时刻生成（`dirEntry` 加可选 `nowMs`）；直接传 `now: NOW` 的确定性用例不变；257 passed, 0 failed。
+
+### 实测
+
+- 局部：`client-render-test` 861 passed, 0 failed（含新增 2 条）；`client-exec-test` 62/0；`build-fresh` 2/0；`client-snapshot-test` 35/0（`--update` 后）；`sync-staging-gc-test` 257/0；`release-test` 35/0；`doc-consistency-test` 55/0。
+- 全量：`node test/run.mjs`：**8622 passed, 0 failed，79.0 s**。
+
+---
+
 ## 3.4.0
 
 > 发布日：2026-12-18
