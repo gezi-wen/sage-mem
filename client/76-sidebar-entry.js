@@ -162,6 +162,7 @@
 			const onBack = typeof props.backToConversation === "function" ? props.backToConversation : backToConversation;
 			// 界面改版：返回会话与标题同一行（在 Section 的头部带里排在最前）——所以把按钮作为 backButton 传进去，
 			// 而不是在外面单独占一行。点击语义不变（layout.selectPanel(null)）。
+			// 3.4.2：dockOutside=true —— Dock 作为 .smem-page 的第二个直属子项（滚动区之外）贴底，页面只有内容区滚动。
 			const backBtn = h("button", {
 				type: "button", className: "smem-page-back", key: "back",
 				title: t("page.back"), onClick: onBack,
@@ -175,7 +176,7 @@
 				h("span", { key: "l" }, t("page.back")),
 			]);
 			return h("div", { className: "smem-page" }, [
-				h(Section, { key: "sec", ...props, ctx: sidebarCtx, backButton: backBtn }),
+				h(Section, { key: "sec", ...props, ctx: sidebarCtx, backButton: backBtn, dockOutside: true }),
 			]);
 		}
 

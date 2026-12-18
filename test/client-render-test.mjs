@@ -3696,10 +3696,48 @@ async function main() {
     ok(css.indexOf('.smem-clamp-2') >= 0 && css.indexOf('.smem-actions-sep') >= 0, 'clamp 与动作分隔规则都在')
     ok(/\.smem-starmap\{[^}]*height:clamp\(320px,55vh,620px\)/.test(css), '星图高度用 clamp（矮窗口不再撑出弹窗）')
     ok(/\.smem-ad-grid2\{[^}]*minmax\(280px,1fr\)/.test(css), '参数网格 280px 一列：1240px 下回 3 列，560px 容器下 1 列')
-    // 3.4.1：长列表里底部 Dock 必须始终可见。滚动容器是 `.smem-page`，若 `.smem-root` 作为 flex 子项被压回视口高，
-    // 内容溢出盒外、Dock 的 sticky 包含块随内容滚走 → 要滚到底才见。根列不收缩（flex:1 0 auto）+ Dock sticky bottom:0。
-    ok(/\.smem-page > \.smem-root\{[^}]*flex:1 0 auto/.test(css), '根列按内容增高不收缩（flex:1 0 auto），长列表时 sticky 包含块不随视口截断')
-    ok(/\.smem-root \.smem-tabs\{[^}]*position:sticky;\s*bottom:0/.test(css), '底部 Dock 以 sticky + bottom:0 贴住滚动视口')
+    // 3.4.2：Dock 必须真正「从底部拿出来」—— 主区页里它是滚动区之外的独立底栏（.smem-page > .smem-tabs），
+    // 只有内容区 .smem-scroll 滚动；不再靠 sticky / flex-shrink 技巧把页签条留在滚动内容里。
+    ok(/\.smem-page\{[^}]*overflow:hidden/.test(css), '.smem-page 自身不滚动（overflow:hidden）')
+    ok(/\.smem-page > \.smem-scroll\{[^}]*overflow-y:auto/.test(css), '内容滚动区是 .smem-scroll（在 Dock 上方独立滚动）')
+    ok(/\.smem-page > \.smem-tabs\{[^}]*position:static[^}]*flex:0 0 auto/.test(css), '主区页 Dock 是滚动区外的正常流底栏（position:static + flex:0 0 auto，不 sticky）')
+    ok(/\.smem-page > \.smem-scroll > \.smem-root\{[^}]*padding:0/.test(css), '滚动区里的 .smem-root 不承担 Dock 定位（无底部内边距）')
+
+    // 3.4.2 结构守卫：真实渲染侧栏主区页（MemoryPanelPage → Section dockOutside），Dock 与滚动区平级。
+    {
+      const rtD = makeReact()
+      const memD = makeMemoryRemote(ACTIVE, ARCHIVED)
+      const ld = await loadClient(rtD, { memory: memD })
+      const mainRec = ld.regs.find((r) => r.spec && r.spec.name === 'main')
+      ok(!!mainRec, '主区槽注册了页面组件')
+      const pageProps = { backToConversation: function () { ok(true, '返回会话按钮不在这里点') } }
+      const pageTree = mainRec ? await rtD.settle(mainRec.comp, pageProps) : null
+      const pageEl = all(pageTree, byClass('smem-page'))[0]
+      const pageKids = []
+      const collectKids = (arr) => {
+        for (const x of arr) {
+          if (Array.isArray(x)) collectKids(x)
+          else if (x !== null && x !== undefined && x !== false) pageKids.push(x)
+        }
+      }
+      collectKids(pageEl && pageEl.children ? pageEl.children : [])
+      const scrollEl = pageKids.find(byClass('smem-scroll'))
+      const dockEl = pageKids.find(byClass('smem-tabs'))
+      ok(!!pageEl && pageKids.length === 2, `.smem-page 直属两个子项（实际 ${pageKids.length}）`)
+      ok(!!scrollEl && !!dockEl, '直属子项是 .smem-scroll（滚动区）与 .smem-tabs（Dock）')
+      ok(!!scrollEl && all(scrollEl, byClass('smem-root')).length === 1 && all(scrollEl, byClass('smem-tabs')).length === 0,
+        'Dock 不在滚动区里（滚动区内只有 .smem-root 内容）')
+      ok(!!scrollEl && all(scrollEl, byClass('smem-head')).length === 1, '页头在滚动区里（区内 sticky 吸顶）')
+      ok(!!dockEl && all(dockEl, (n) => n.type === 'button' && n.props.role === 'tab').length === 6, '滚动区外的 Dock 里六个页签齐全')
+      ok(all(pageTree, byClass('smem-tabs')).length === 1, '整页只有一个 Dock（没复制）')
+      ok(all(dockEl || [], byClass('smem-tab--on')).length === 1, 'Dock 保留选中态')
+      let after = null
+      if (dockEl) {
+        const autoBtn = all(dockEl, (n) => n.type === 'button' && textOf(n) === '自动整理')[0]
+        if (autoBtn) { click(autoBtn); after = await rtD.settle(mainRec.comp, pageProps) }
+      }
+      ok(!!after && all(after, byClass('smem-tab--on')).some((n) => textOf(n) === '自动整理'), '点 Dock 里的页签仍切换页面')
+    }
 
     // 15g 抽屉可访问性
     tree = await rt.settle(C, {})

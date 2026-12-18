@@ -87,6 +87,7 @@
 
 - **生产迁移（2026-12-18，3.4.0 已发）**：06 原生主题 + 09 底部 Dock 迁入生产插件 `client/`（新分片 `client/41-native-theme.js` 皮肤层 + 各屏组件增补）。保留全部功能、控件名、默认值、确认步骤与生效时机；默认状态筛选改为「活动中」（顺序 活动中 → 已归档 → 全部）；页面结构按定稿重排：页头两行（标题行 + 徽标行，返回会话与标题同行）、工具栏动作组、自动整理 / 库健康 / 外部访问 / 实验性居中 820px、时间线外壳与类型色统一为四语义色（星图 WebGL 本体未改）。逐项改动见 CHANGELOG 3.4.0。
 - **3.4.1 补丁（2026-12-19）**：长列表（如 122 条活动记忆的文件列表）里底部 Dock 没有常驻 —— `.smem-root` 作为 `.smem-page` 的 flex 子项被压回视口高，Dock 的 sticky 包含块底边随内容滚走。改为 `.smem-page > .smem-root{flex:1 0 auto}`（按内容增高不收缩），Dock 的 `position:sticky; bottom:0` 贴住 `.smem-page` 滚动视口底边；加两条 CSS 守卫。
+- **3.4.2 补丁（2026-12-19 02:00）**：3.4.1 的 sticky 方案仍把 Dock 留在 `.smem-root` 滚动内容里（且桌面已开窗口未重载客户端时看不到修复）。3.4.2 拆结构：`MemoryPanelPage` 传 `dockOutside`，主区页变为 `.smem-page > .smem-scroll > .smem-root`（唯一滚动区，页头 sticky 吸顶）+ `.smem-page > .smem-tabs`（滚动区外的固定底栏，`position:static; flex:0 0 auto`）；`--sm-*` token 同挂 `.smem-root, .smem-page`；设置页 Section 不变。**升级后桌面要 `Ctrl+R` / 重开加载新客户端。**
 
 ---
 

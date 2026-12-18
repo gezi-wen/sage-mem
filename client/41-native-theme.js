@@ -7,7 +7,7 @@
 		// 注入在 80-apply 里 settings.css 之后（injectNativeTheme），保证层叠顺序在本插件样式最后。
 		const NATIVE_THEME_CSS = `
 /* ============ ① 原生 token（浅色档为准；深色见下一个块） ============ */
-.smem-root{
+.smem-root, .smem-page{
   --sm-bg:#ffffff; --sm-surface:#ffffff; --sm-surface-2:#f4f4f5; --sm-surface-hover:#f5f5f6; --sm-inset-bg:#f8f8f9;
   --sm-line:rgba(15,23,42,.07); --sm-line-2:rgba(15,23,42,.09); --sm-line-strong:rgba(15,23,42,.20);
   --sm-line-card:rgba(15,23,42,.09); --sm-line-card-hover:rgba(15,23,42,.17);
@@ -61,7 +61,7 @@
   --dsw-static-red-600:var(--sm-danger-bg);
   --dsw-static-neutral-bluish-00:#ffffff;
 }
-body[data-ds-dark-theme] .smem-root{
+body[data-ds-dark-theme] .smem-root, body[data-ds-dark-theme] .smem-page{
   --sm-bg:#151517; --sm-surface:#232324; --sm-surface-2:#2c2c2e; --sm-surface-hover:#2a2a2c; --sm-inset-bg:#1b1b1d;
   --sm-line:rgba(255,255,255,.06); --sm-line-2:rgba(255,255,255,.085); --sm-line-strong:rgba(255,255,255,.17);
   --sm-line-card:rgba(255,255,255,.085); --sm-line-card-hover:rgba(255,255,255,.16);
@@ -104,16 +104,18 @@ body[data-ds-dark-theme] .smem-root{
   color:var(--sm-text);
   --sm-ico:none;
 }
-.smem-page{ flex:1 1 auto; padding:14px 0 0; gap:0; overflow-x:hidden; }
+.smem-page{ flex:1 1 auto; display:flex; flex-direction:column; min-height:0; padding:0; gap:0; overflow:hidden; }
 .smem-page-top{ padding:0 20px 6px; }
-/* 根列按内容增高、不收缩：若被压回视口高，内容溢出盒外，Dock 的 sticky 包含块会随内容滚走（长列表要滚到底才见 Dock）。 */
-.smem-page > .smem-root{ box-sizing:border-box; padding:0 20px 0; flex:1 0 auto; min-height:0; width:100%; }
+/* 3.4.2：主区页的滚动区是 .smem-scroll —— Dock（.smem-page > .smem-tabs）在它外面、页面最底一条，
+   不 sticky、不随内容滚；短内容 / 长列表都常驻视口底。 */
+.smem-page > .smem-scroll{ flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; box-sizing:border-box; padding:0 20px 16px; }
+.smem-page > .smem-scroll > .smem-root{ box-sizing:border-box; padding:0; width:100%; }
 .smem-page-back{ font-size:12.5px; color:var(--sm-text-2); border-radius:6px; padding:3px 7px 3px 4px; gap:4px; }
 .smem-page-back:hover{ color:var(--sm-text); background:var(--sm-surface-hover); }
 
-/* ============ ④ 底部 Dock（由顶部 .smem-tabs 重排而来；类名/DOM 不动，测试寻址不变） ============ */
-.smem-root .smem-tabs{
-  order:90;                       /* 排到 .smem-root 所有内容之后 */
+/* ============ ④ 底部 Dock（由顶部 .smem-tabs 重排而来；类名不变，测试寻址不变） ============ */
+.smem-tabs{
+  order:90;                       /* 设置页那份 Section：排在 .smem-root 所有内容之后 */
   position:sticky; bottom:0; z-index:30;
   display:flex; align-items:stretch; gap:2px;
   margin:auto 0 0; padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px));
@@ -121,9 +123,10 @@ body[data-ds-dark-theme] .smem-root{
   border-top:1px solid var(--sm-line); border-bottom:0; border-radius:0;
   box-shadow:0 -1px 0 var(--sm-line), 0 -8px 20px rgba(0,0,0,.06);
 }
-.smem-page .smem-root .smem-tabs{ margin-left:-20px; margin-right:-20px; padding-left:8px; padding-right:8px; }
-.smem-root .smem-tabs-sep{ display:none; }
-.smem-root .smem-tab{
+/* 主区页：Dock 是 .smem-page 的直属子项、在滚动区外 —— 正常文档流里固定占底一条。 */
+.smem-page > .smem-tabs{ position:static; bottom:auto; flex:0 0 auto; margin:0; width:100%; box-sizing:border-box; padding-left:8px; padding-right:8px; }
+.smem-tabs-sep{ display:none; }
+.smem-tabs .smem-tab{
   order:0; flex:1 1 0; min-width:0;
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
   padding:7px 2px 6px; min-height:52px;
@@ -132,33 +135,33 @@ body[data-ds-dark-theme] .smem-root{
   cursor:pointer; position:relative;
   transition:background-color var(--sm-dur-1) var(--sm-ease-out), color var(--sm-dur-1) var(--sm-ease-out);
 }
-.smem-root .smem-tab[data-tab="files"]{ order:1; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204.2h10M3%208h10M3%2011.8h6.5%22%2F%3E%3Ccircle%20cx%3D%2212.4%22%20cy%3D%2211.8%22%20r%3D%221.1%22%2F%3E%3C%2Fsvg%3E"); }
-.smem-root .smem-tab[data-tab="star"]{ order:2; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%223.6%22%20cy%3D%225%22%20r%3D%221.4%22%2F%3E%3Ccircle%20cx%3D%228.4%22%20cy%3D%2210.8%22%20r%3D%221.4%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%224.2%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M4.7%206.2l2.8%203.4M9.2%209.6l2.7-4.2%22%2F%3E%3C%2Fsvg%3E"); }
-.smem-root .smem-tab[data-tab="auto"]{ order:3; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12.6%206.4A5%205%200%200%200%204%205.4M3.4%209.6A5%205%200%200%200%2012%2010.6%22%2F%3E%3Cpath%20d%3D%22M4%202.8v2.8h2.8M12%2013.2V10.4H9.2%22%2F%3E%3C%2Fsvg%3E"); }
-.smem-root .smem-tab[data-tab="health"]{ order:4; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M1.8%208.2h3l1.6-3.8%202.6%207%201.7-3.2h3.5%22%2F%3E%3C%2Fsvg%3E"); }
-.smem-root .smem-tab[data-tab="ext"]{ order:5; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9.2%202.6h4.2v4.2M13.4%202.6L7.6%208.4%22%2F%3E%3Cpath%20d%3D%22M7%204H3.4v8.6H12V9%22%2F%3E%3C%2Fsvg%3E"); }
-.smem-root .smem-tab[data-tab="lab"]{ order:6; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6.2%202.2h3.6M7%202.2v3.6L3.4%2012a1%201%200%200%200%20.9%201.5h7.4a1%201%200%200%200%20.9-1.5L9%205.8V2.2%22%2F%3E%3Cpath%20d%3D%22M5%2010h6%22%2F%3E%3C%2Fsvg%3E"); }
-.smem-root .smem-tab::before{
+.smem-tabs .smem-tab[data-tab="files"]{ order:1; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%204.2h10M3%208h10M3%2011.8h6.5%22%2F%3E%3Ccircle%20cx%3D%2212.4%22%20cy%3D%2211.8%22%20r%3D%221.1%22%2F%3E%3C%2Fsvg%3E"); }
+.smem-tabs .smem-tab[data-tab="star"]{ order:2; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Ccircle%20cx%3D%223.6%22%20cy%3D%225%22%20r%3D%221.4%22%2F%3E%3Ccircle%20cx%3D%228.4%22%20cy%3D%2210.8%22%20r%3D%221.4%22%2F%3E%3Ccircle%20cx%3D%2212.6%22%20cy%3D%224.2%22%20r%3D%221%22%2F%3E%3Cpath%20d%3D%22M4.7%206.2l2.8%203.4M9.2%209.6l2.7-4.2%22%2F%3E%3C%2Fsvg%3E"); }
+.smem-tabs .smem-tab[data-tab="auto"]{ order:3; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M12.6%206.4A5%205%200%200%200%204%205.4M3.4%209.6A5%205%200%200%200%2012%2010.6%22%2F%3E%3Cpath%20d%3D%22M4%202.8v2.8h2.8M12%2013.2V10.4H9.2%22%2F%3E%3C%2Fsvg%3E"); }
+.smem-tabs .smem-tab[data-tab="health"]{ order:4; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M1.8%208.2h3l1.6-3.8%202.6%207%201.7-3.2h3.5%22%2F%3E%3C%2Fsvg%3E"); }
+.smem-tabs .smem-tab[data-tab="ext"]{ order:5; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M9.2%202.6h4.2v4.2M13.4%202.6L7.6%208.4%22%2F%3E%3Cpath%20d%3D%22M7%204H3.4v8.6H12V9%22%2F%3E%3C%2Fsvg%3E"); }
+.smem-tabs .smem-tab[data-tab="lab"]{ order:6; --sm-ico:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M6.2%202.2h3.6M7%202.2v3.6L3.4%2012a1%201%200%200%200%20.9%201.5h7.4a1%201%200%200%200%20.9-1.5L9%205.8V2.2%22%2F%3E%3Cpath%20d%3D%22M5%2010h6%22%2F%3E%3C%2Fsvg%3E"); }
+.smem-tabs .smem-tab::before{
   content:""; display:block; width:16px; height:16px; flex:none;
   background-color:currentColor;
   -webkit-mask:var(--sm-ico) center / 16px 16px no-repeat;
   mask:var(--sm-ico) center / 16px 16px no-repeat;
   transition:transform var(--sm-dur-1) var(--sm-ease-out), background-color var(--sm-dur-1) var(--sm-ease-out);
 }
-.smem-root .smem-tab:hover{ background:var(--sm-dock-hover-bg); color:var(--sm-text); }
-.smem-root .smem-tab:active::before{ transform:scale(.9); }
-.smem-root .smem-tab:focus-visible{ outline:none; box-shadow:0 0 0 3px var(--sm-accent-ring); }
-.smem-root .smem-tab--on,
-.smem-root .smem-tab--on:hover{ color:var(--sm-text); background:var(--sm-dock-on-bg); font-weight:600; }
-.smem-root .smem-tab--on::before{ background-color:var(--sm-accent-text); }
-.smem-root .smem-tab--on::after{
+.smem-tabs .smem-tab:hover{ background:var(--sm-dock-hover-bg); color:var(--sm-text); }
+.smem-tabs .smem-tab:active::before{ transform:scale(.9); }
+.smem-tabs .smem-tab:focus-visible{ outline:none; box-shadow:0 0 0 3px var(--sm-accent-ring); }
+.smem-tabs .smem-tab--on,
+.smem-tabs .smem-tab--on:hover{ color:var(--sm-text); background:var(--sm-dock-on-bg); font-weight:600; }
+.smem-tabs .smem-tab--on::before{ background-color:var(--sm-accent-text); }
+.smem-tabs .smem-tab--on::after{
   content:""; position:absolute; top:0; left:26%; right:26%; bottom:auto; height:2px; border-radius:2px;
   background:var(--sm-accent); animation:none;
 }
 @media (max-width:420px){
-  .smem-root .smem-tab{ font-size:11.5px; min-height:48px; padding:6px 1px 5px; gap:2px; }
-  .smem-root .smem-tab::before{ width:15px; height:15px; }
-  .smem-root .smem-tabs{ padding-left:4px; padding-right:4px; gap:0; }
+  .smem-tabs .smem-tab{ font-size:11.5px; min-height:48px; padding:6px 1px 5px; gap:2px; }
+  .smem-tabs .smem-tab::before{ width:15px; height:15px; }
+  .smem-tabs{ padding-left:4px; padding-right:4px; gap:0; }
 }
 
 /* ============ ⑤ 头部带 ============ */
@@ -604,8 +607,8 @@ body:not([data-ds-dark-theme]) .smem-root .smem-toast{ border-color:var(--sm-pop
    · 筛选器三行：状态+类型 / 标签 / 清除筛选（常驻）
    · 模块卡头：状态是描边 chip、紧跟标题（ext 例外：标题在开关前）
    ===================================================================================== */
-.smem-page{ padding:0 !important; gap:0 !important; overflow-x:hidden; }
-.smem-page > .smem-root{ padding:0 20px 0; gap:12px; align-items:stretch; }
+.smem-page{ padding:0 !important; gap:0 !important; overflow:hidden; }
+.smem-page .smem-scroll > .smem-root{ gap:12px; align-items:stretch; }
 .smem-root{ --sm-dockh:54px; }
 
 /* ── 页头（原型 .top）：两行；固定在滚动区顶部 ── */
@@ -781,11 +784,11 @@ body[data-ds-dark-theme] .smem-root .smem-empty--ok{ background:var(--sm-inset-b
 .smem-root .smem-mmr-enter-hint{ font-size:12px; line-height:1.5; color:var(--sm-text-3); }
 
 /* ── 底部 Dock（54px 高，单格 45px） ── */
-.smem-root .smem-tabs{ min-height:0; padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px)); gap:2px; }
-.smem-page .smem-root .smem-tabs{ margin-left:-20px; margin-right:-20px; padding-left:6px; padding-right:6px; }
-.smem-root .smem-tab{ min-height:45px; padding:5px 2px 4px; gap:3px; border-radius:8px; font-size:12px; }
-.smem-root .smem-tab::before{ width:16px; height:16px; }
-.smem-root .smem-tab--on::after{ left:26%; right:26%; border-radius:1px; height:2px; }
+.smem-tabs{ min-height:0; padding:4px 6px calc(4px + env(safe-area-inset-bottom,0px)); gap:2px; }
+.smem-page > .smem-tabs{ padding-left:6px; padding-right:6px; }
+.smem-tabs .smem-tab{ min-height:45px; padding:5px 2px 4px; gap:3px; border-radius:8px; font-size:12px; }
+.smem-tabs .smem-tab::before{ width:16px; height:16px; }
+.smem-tabs .smem-tab--on::after{ left:26%; right:26%; border-radius:1px; height:2px; }
 
 /* 窄窗：按原型把列降级（保留全部功能；宽屏规则不动） */
 @media (max-width:640px){

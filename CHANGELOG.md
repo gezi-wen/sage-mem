@@ -7,6 +7,40 @@
 
 ---
 
+## 3.4.2
+
+> 发布日：2026-12-19
+
+**主题：把 Dock 真正从滚动内容里拿出来 —— 主区页改成「滚动区 + 滚动区外的底部固定导航栏」。**
+
+版本判定：3.4.2（PATCH）｜理由：修 3.4.0 的长列表布局回归；3.4.1 的 sticky 方案仍把 Dock 留在 `.smem-root` 滚动内容里，本版把它拆成 `.smem-page` 的直属子项；无新功能｜运行时源文件 3（`client/41-native-theme.js`、`client/70-memory-panel.js`、`client/76-sidebar-entry.js`）、测试 1 文件｜护栏内
+
+### 行为变更
+
+- **主区页结构**：`MemoryPanelPage` 传 `dockOutside: true` 给 `Section`。主区页 DOM 变为平级两件：`.smem-page > .smem-scroll > .smem-root`（页头 / 工具栏 / 筛选 / 视图 / Toast / 弹层）与 **`.smem-page > .smem-tabs`（Dock，在滚动区外）**。
+- **滚动区**：`.smem-page` 自身 `overflow:hidden`、不滚动；`.smem-scroll`（`flex:1 1 auto; min-height:0; overflow-y:auto`）是唯一滚动容器，承担页头 sticky 吸顶与内容滚动，底部留 16px，最后一张卡与 Dock 之间有空隙。
+- **Dock**：`.smem-page > .smem-tabs` 是正常文档流里的底部一整条（`position:static; flex:0 0 auto; margin:0; width:100%`），不再 sticky、不靠负外边距贴边；短内容 / 长列表都常驻视口底，内容只在它上方滚动、不会从它下面滚过。
+- **主题 token**：`--sm-*` 同时定义在 `.smem-root, .smem-page`（浅 / 深两套）—— Dock 已在 `.smem-root` 之外，需要直属 token。
+- **设置页那份 `Section`**（`settings.section`，不传 `dockOutside`）：仍是 `.smem-root` 单根 + 内置 `.smem-tabs`（基础规则保留 `order:90; position:sticky; bottom:0; margin:auto 0 0`），结构不变。
+
+### 不变
+
+- 无新增 / 改名控件、无配置项、无工具与协议变化；按钮、文案、页签顺序、卡片 DOM 均未动；`.smem-tabs` / `.smem-tab` 类名继续供测试寻址。
+- **升级后要让桌面版重新加载客户端**：已打开的桌面窗口缓存的是旧客户端包，后端热装只换工具/服务侧；按一次 `Ctrl+R` 或重开桌面版后新界面才生效（3.4.1 的 sticky 修复在旧窗口里看不到也是这个原因）。
+
+### 新增测试
+
+- `test/client-render-test.mjs` 15f：CSS 守卫换成 4 条（`.smem-page` overflow:hidden / `.smem-scroll` overflow-y:auto / `.smem-page > .smem-tabs` position:static + flex:0 0 auto / 滚动区内 `.smem-root` padding:0）；新增真实渲染守卫：从 `regs` 取 `main` 槽挂载 `MemoryPanelPage`，断言 `.smem-page` 直属两项是 `.smem-scroll` 与 `.smem-tabs`、Dock 不在滚动区里、页头在滚动区里、六个页签齐全、只有一个 Dock、点 Dock 页签仍切页。`client-render-test` 872 passed, 0 failed。
+- `client-snapshot-test` 因 CSS / DOM 文本变化重生成 35 张（`--update` 后 35/0）；`client-exec-test` 62/0、`client-scope-test` 46/0、`build-fresh` 2/0。
+- 实验室（真实 DSH 宿主，lab1 装 3.4.2 包）：`page.children = [smem-scroll, smem-tabs]`；短内容 `tabs [749,803]` / `scroll [0,749]`；克隆列表到 39 张卡（`scrollHeight 5448 / clientHeight 749 / maxScroll 4699`）滚到 0 / 1 / 600 / 3000 / 4699：`tabs` 恒为 `[749,803]`（54px 高）、`scroll` 恒为 `[0,749]`、`page.scrollTop` 恒 0、页头 `[0,85]`；暗色同几何（Dock 背景 `rgb(27,27,28)`）；995×691 与 520×554 下 Dock 仍贴底；六个页签切换后 Dock 位置不变。
+
+### 实测
+
+- 关联：`client-render-test` 872/0、`client-exec-test` 62/0、`client-scope-test` 46/0、`build-fresh` 2/0、`client-snapshot-test` 35/0（`--update` 后）。
+- 全量：`node test/run.mjs`：**8633 passed, 0 failed，64.1 s**。
+
+---
+
 ## 3.4.1
 
 > 发布日：2026-12-19

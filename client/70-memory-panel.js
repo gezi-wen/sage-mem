@@ -1258,11 +1258,13 @@
 				}, t("header.copyFixPrompt"))
 				: null;
 
-			return h("div", { className: "smem-root" }, [
+			// 3.4.2：主区页（MemoryPanelPage 传 dockOutside）把 Dock 从滚动内容里拿出来：
+			// Section 返回两件平级 —— 滚动区 .smem-scroll > .smem-root，和滚动区外的 .smem-tabs。
+			// 设置页那份 Section 没有这层包装（不传 dockOutside），仍是 .smem-root 单根、页签条内置粘底。
+			const tabsBar = h("div", { className: "smem-tabs", key: "tabs", role: "tablist" }, [
 				// 2.5.0：六个页签收成四个，**按动作而不是按数据源分**（D39）。
 				// 自动做梦 / 自动归档原本各占一屏、体检 / 冲突也各占一屏 —— 它们回答的是
 				// 同一句话（「自动化现在什么状态」「我的库有没有事」），拆开就逼用户来回切。
-				h("div", { className: "smem-tabs", key: "tabs", role: "tablist" }, [
 					h("button", { type: "button", className: "smem-tab" + (tab === "files" ? " smem-tab--on" : ""), key: "f", role: "tab", "data-tab": "files", "aria-selected": tab === "files" ? "true" : "false", onClick: function () { setTab("files"); } }, t("tab.files")),
 					h("button", { type: "button", className: "smem-tab" + (tab === "star" ? " smem-tab--on" : ""), key: "s", role: "tab", "data-tab": "star", "aria-selected": tab === "star" ? "true" : "false", onClick: function () { setTab("star"); } }, t("tab.star")),
 					// 视觉分组：左边「看」（文件列表 / 时间线），右边「管」（自动整理 / 库健康）。
@@ -1277,7 +1279,8 @@
 					// 2.25.0：外部访问（读侧）—— 控制「谁能看见我的记忆」，与选材 / 预算都不是一回事，
 					// 所以单开一页而不是塞进实验性（见 68-external-settings.js 开头）。
 					h("button", { type: "button", className: "smem-tab" + (tab === "ext" ? " smem-tab--on" : ""), key: "x", role: "tab", "data-tab": "ext", "aria-selected": tab === "ext" ? "true" : "false", onClick: function () { setTab("ext"); } }, t("tab.external")),
-				]),
+				]);
+			const contentChildren = [
 				// 四个 tab 共用的一条头部带：我在哪 · 目录状态 · 活动/归档计数 · 体检徽标 · 待重启徽标 · 主操作。
 				// 层级形状固定：导航＝下划线（.smem-tabs）、筛选＝chip、动作＝按钮，三种不混用。
 				// 界面改版（2026-12-18）：头部带分两行 ——
@@ -1570,6 +1573,15 @@
 				guideNotice ? h(InitialGuideNotice, { key: "guide-notice", onClose: function () { setGuideNotice(false); } }) : null,
 				// 2.16.0：底部那行仓库链接已搬到头部状态行（StarLink），
 				// 角落浮层不再渲染 —— 同一件事不摆第三个入口。
-			]);
+			];
+			if (props.dockOutside) {
+				return [
+					h("div", { className: "smem-scroll", key: "scroll" }, [
+						h("div", { className: "smem-root", key: "root" }, contentChildren),
+					]),
+					tabsBar,
+				];
+			}
+			return h("div", { className: "smem-root" }, [tabsBar].concat(contentChildren));
 		}
 
