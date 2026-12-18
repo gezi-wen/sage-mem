@@ -160,22 +160,22 @@
 		/** 中央主区的整页：页顶「返回会话」+ 复用设置页那份 Section。 */
 		function MemoryPanelPage(props) {
 			const onBack = typeof props.backToConversation === "function" ? props.backToConversation : backToConversation;
+			// 界面改版：返回会话与标题同一行（在 Section 的头部带里排在最前）——所以把按钮作为 backButton 传进去，
+			// 而不是在外面单独占一行。点击语义不变（layout.selectPanel(null)）。
+			const backBtn = h("button", {
+				type: "button", className: "smem-page-back", key: "back",
+				title: t("page.back"), onClick: onBack,
+			}, [
+				h("svg", {
+					key: "i", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true",
+				}, h("path", {
+					d: "M10 3.5 5.5 8l4.5 4.5", stroke: "currentColor", strokeWidth: "1.6",
+					strokeLinecap: "round", strokeLinejoin: "round",
+				})),
+				h("span", { key: "l" }, t("page.back")),
+			]);
 			return h("div", { className: "smem-page" }, [
-				h("div", { className: "smem-page-top", key: "top" }, [
-					h("button", {
-						type: "button", className: "smem-page-back", key: "back",
-						title: t("page.back"), onClick: onBack,
-					}, [
-						h("svg", {
-							key: "i", width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true",
-						}, h("path", {
-							d: "M10 3.5 5.5 8l4.5 4.5", stroke: "currentColor", strokeWidth: "1.6",
-							strokeLinecap: "round", strokeLinejoin: "round",
-						})),
-						h("span", { key: "l" }, t("page.back")),
-					]),
-				]),
-				h(Section, { key: "sec", ...props, ctx: sidebarCtx }),
+				h(Section, { key: "sec", ...props, ctx: sidebarCtx, backButton: backBtn }),
 			]);
 		}
 

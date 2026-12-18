@@ -75,6 +75,8 @@
 				tag.textContent = CSS;
 				document.head.appendChild(tag);
 			}
+			injectNativeTheme();
+			installNativeStarFX();
 			setupI18n(ctx);
 
 			// ── 2.7.0 界面入口三选一 ────────────────────────────────────────────

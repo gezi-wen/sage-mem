@@ -579,5 +579,3 @@
 			'.smem-intake-reports{display:flex;flex-direction:column;gap:8px;margin-top:8px;}',
 			'.smem-intake-report{margin:0;padding:8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2,transparent);font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;}',
 		].join("\n");
-
-  

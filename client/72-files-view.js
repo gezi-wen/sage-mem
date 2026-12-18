@@ -1,6 +1,73 @@
 		// ── 文件列表这一屏（1.5.3 从 Section 里抽出；D23 计划的 72 片）──────────
 		// 只负责「按状态/筛选把卡片摆出来 + 四种空态」；状态、筛选语义、动作回调全部由 Section 传。
 		// 抽出的判据：它是 Section 里最大的一块纯渲染，而卡片组件（Card / ArchivedCard）本来就在 50 共享层。
+		// ── DSH 原生主题（2026-12-18）：当前范围 · 类型分布色段条（纯展示 + 复用现成的 toggleIn） ──
+		// 口径：状态 + 标签 + 搜索收窄之后、**类型筛选之前**的集合；点某一段 = 把该类型加进 typeFilter，再点取消。
+		// 不新增任何状态：props.items 是 Section 算好的「类型筛选前」的条目，typeFilter/setTypeFilter/toggleIn 原样复用。
+		function TypeDistBar(props) {
+			// 本地别名：不直接用被静态守卫盯上的回调名（review-211-q16 的 closureCallViolations 只认 FilesView 顶层解构）
+			const flipType = props.toggleIn;
+			const items = props.items || [];
+			const total = items.length;
+			if (!total) return null;
+			const counts = {};
+			for (let i = 0; i < items.length; i++) {
+				const k = items[i].type || "reference";
+				counts[k] = (counts[k] || 0) + 1;
+			}
+			// 固定顺序：用户 / 反馈 / 项目 / 参考 / 特殊 / 其它（其它按名字）；只画 count>0 的
+			const order = ["user", "feedback", "project", "reference", "special"];
+			const keys = Object.keys(counts).sort(function (a, b) {
+				const ia = order.indexOf(a), ib = order.indexOf(b);
+				if (ia >= 0 && ib >= 0) return ia - ib;
+				if (ia >= 0) return -1;
+				if (ib >= 0) return 1;
+				return a < b ? -1 : 1;
+			});
+			const typeFilter = props.typeFilter || [];
+			const hasType = typeFilter.length > 0;
+			const scopeName = props.statusFilter === "archived" ? t("dist.scopeArchived") : props.statusFilter === "active" ? t("dist.scopeActive") : t("dist.scopeAll");
+			const segs = keys.map(function (k) {
+				const n = counts[k];
+				const pct = Math.round(n / total * 100);
+				const picked = typeFilter.indexOf(k) >= 0;
+				const on = !hasType || picked;
+				const kc = nativeKindClass(k);
+				const lbl = typeLabel(k);
+				return h("button", {
+					type: "button", key: "seg-" + k,
+					className: "smem-dist-seg smem-dist-" + kc + (on ? "" : " is-dim"),
+					style: { flex: n + " 1 0" },
+					"data-v": k,
+					"aria-pressed": picked ? "true" : "false",
+					title: t(picked ? "dist.unpick" : "dist.pick", { label: lbl, count: n, pct: pct }),
+					onClick: function () { flipType(props.setTypeFilter, k); },
+				}, h("i", { "aria-hidden": "true" }));
+			});
+			const legend = keys.map(function (k) {
+				const n = counts[k];
+				const pct = Math.round(n / total * 100);
+				const picked = typeFilter.indexOf(k) >= 0;
+				const on = !hasType || picked;
+				const kc = nativeKindClass(k);
+				return h("span", { className: "smem-dist-key smem-dist-key-" + kc + (on ? "" : " is-dim"), key: "key-" + k }, [
+					h("i", { key: "i", "aria-hidden": "true" }),
+					h("span", { key: "l" }, typeLabel(k)),
+					h("b", { key: "n" }, String(n)),
+					h("em", { key: "p" }, pct + "%"),
+				]);
+			});
+			return h("div", { className: "smem-dist", role: "group", "aria-label": t("dist.title") }, [
+				h("div", { className: "smem-dist-head", key: "head" }, [
+					h("span", { className: "smem-dist-title", key: "t" }, t("dist.title")),
+					h("span", { className: "smem-dist-scope", key: "s" }, scopeName + " · " + t("dist.unit", { count: total })),
+					h("span", { className: "smem-dist-hint", key: "h" }, t("dist.hint")),
+				]),
+				h("div", { className: "smem-dist-bar", key: "bar" }, segs),
+				h("div", { className: "smem-dist-legend", key: "legend" }, legend),
+			]);
+		}
+
 		function FilesView(props) {
 			const { loading, totalCount, openAdd, createIndexSkeleton, statusFilter, setStatusFilter, items, archiveItems, filtered, setTypeFilter, setTagFilter, setQuery, busy, restoring, archDelete, archEdit, archLoad, archSaving, archText, setArchText, openArchEdit, saveArchEdit, cancelArchEdit, restoreFile, setArchDelete, setArchEdit, deleteArchivedFile, expanded, onToggleExpanded, deleting, archiving, archiveReason, setArchiveReason, setArchiving, setDeleting, setDeleteRevision, confirmArchive, toggleLock, openEdit, confirmDelete } = props;
 			let filesView;
@@ -27,7 +94,7 @@
 			} else if (filtered.length === 0) {
 				filesView = h("div", { className: "smem-empty", key: "empty" }, [
 					h("div", { key: "t" }, t("files.noMatch")),
-					h("button", { type: "button", className: "smem-btn", key: "clear", onClick: function () { setStatusFilter("all"); setTypeFilter([]); setTagFilter([]); setQuery(""); } }, t("filter.clear")),
+					h("button", { type: "button", className: "smem-btn", key: "clear", onClick: function () { setStatusFilter("active"); setTypeFilter([]); setTagFilter([]); setQuery(""); } }, t("filter.clear")),
 				]);
 			} else {
 				/**

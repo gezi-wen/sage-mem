@@ -14,7 +14,7 @@
 
 > File-based cross-session memory for DeepSeek Harness — every memory is a plain markdown file you can open, edit and delete. No database, no worker, no port.
 
-**当前发布版本：`3.3.0`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
+**当前发布版本：`3.4.0`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
 [契约冻结](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md)。
 
 如果它对你有用，给个 Star 是最直接的反馈。
@@ -181,13 +181,15 @@ SAGE_MEM_DIR=/path/to/your/memory
 
 下面每张图都是**从仓库里的界面代码渲染出来的**（同一份 CSS、同一棵组件树；数据是演示用的假数据，不是真实记忆目录）。
 
+3.4.0 起界面换成 DSH 原生风格：六个页签收到底部 Dock（带图标与选中态），头部两行、工具栏一行；浅色 / 深色两套皮肤跟随宿主外观。默认状态筛选是「活动中」，顺序为 活动中 → 已归档 → 全部 —— 要连归档一起看就点「全部」。
+
 2.5.0 起面板是四个页签：文件列表 ｜ 时间线 ｜ 自动整理 ｜ 库健康；2.9.0 加了第五个**实验性**、2.25.0 加了第六个**外部访问** —— 按「我要干什么」切，不按「数据从哪来」切：自动做梦与自动归档并成一屏的两张卡，冲突与体检也并成一屏的两张卡。编辑走右侧抽屉，凡是会动盘上文件的动作都先弹模态框问一句。
 
 1.9.0 起，记忆管理这一块跟随宿主语言（**设置 → 通用 → 语言**）；记忆内容本身保持它被写下时的语言，2.1.0 起扩展到自动做梦（运行 / 设置 / 记录）与自动归档两张卡；只剩时间线/星图那一屏仍是中文，等下一批 i18n。
 
-![文件列表：每条记忆一个 Markdown 文件，灰底的是已归档](https://raw.githubusercontent.com/gezi-wen/sage-mem/main/docs/images/files-list.png)
+![文件列表：每条记忆一个 Markdown 文件，默认看活动中的记忆](https://raw.githubusercontent.com/gezi-wen/sage-mem/main/docs/images/files-list.png)
 
-*文件列表 —— 头部常显「体检 N 个问题」与「待重启生效」，不用点开就知道该不该处理；灰底条目是已归档，随时可以恢复，也可以点「彻底删除」真的删掉（不可恢复，要再确认一次）。*
+*文件列表 —— 头部常显「体检 N 个问题」与「待重启生效」，不用点开就知道该不该处理；默认只看活动中的记忆，状态筛到「已归档」时看到的是灰底的归档条目，随时可以恢复，也可以点「彻底删除」真的删掉（不可恢复，要再确认一次）。*
 
 ![工具抽屉：归档候选 / 保留名编辑，关着时零占位](https://raw.githubusercontent.com/gezi-wen/sage-mem/main/docs/images/tools-drawer.png)
 

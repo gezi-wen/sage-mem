@@ -15,6 +15,31 @@
 		 * 直接给（它就是副本目录里的实际内容）。客户端只负责「勾 / 取消 → 写成 include / exclude」，
 		 * 判据仍然只有 `lib/mirror/policy.js` 一处 —— 面板算一套、导出算另一套，正是要避免的那种漂移。
 		 */
+		/**
+		 * DSH 原生主题（2026-12-18）：外部访问主卡 · 「当前规则覆盖」条。
+		 * 数据全部来自后端：listFiles() 每行带 exposedBy（由 lib/mirror/policy.js 的 exposedByOf 判），
+		 * 这里只数「exposedBy 既不是 none 也不是 exclude」的条数 —— 不在前端复刻任何白名单判据（含义、标签维度、大小写全由后端定）。
+		 * 关闭时 exposedBy 仍是规则预测（exposedByOf 不看 enabled），所以覆盖条能显示「开启后会导出多少」；
+		 * 老宿主不返回 exposedBy 时：开启中用 status.exposedNames.length，关闭时显示「—」不编数。
+		 */
+		function ExternalCoverage(props) {
+			const total = props.total || 0;
+			const known = props.covered != null;
+			const n = known ? props.covered : 0;
+			const pct = known && total > 0 ? Math.round(n / total * 100) : 0;
+			return h("div", { className: "smem-cov", role: "group", "aria-label": t("cov.aria", { n: known ? n : "—", total: total }) }, [
+				h("div", { className: "smem-cov-head", key: "head" }, [
+					h("span", { className: "smem-cov-title", key: "t" }, t("cov.title")),
+					h("span", { className: "smem-cov-num", key: "n" }, [h("b", { key: "b" }, known ? String(n) : "—"), t("cov.num", { n: "", total: total })]),
+					h("span", { className: "smem-cov-pct", key: "p" }, known && total > 0 ? pct + "%" : "—"),
+				]),
+				h("div", { className: "smem-cov-bar", key: "bar", role: "img", "aria-label": t("cov.aria", { n: known ? n : "—", total: total }) }, [
+					h("i", { key: "i", style: { width: (known && total > 0 ? (n / total * 100) : 0).toFixed(1) + "%" } }),
+				]),
+				h("div", { className: "smem-cov-foot", key: "foot" }, !known ? t("cov.footUnknown") : (props.enabled ? t("cov.footOn") : t("cov.footOff"))),
+			]);
+		}
+
 		function ExternalAccessPanel(props) {
 			const remote = stableRemote(props.ctx, "remote.memory");
 			const sSet = react.useState(null); const memSet = sSet[0], setMemSet = sSet[1];
@@ -134,6 +159,7 @@
 					reloadSettings();
 					// 保存完立刻重读状态：暴露条数与端点都要马上反映出来（宿主那边已经 refresh 过）。
 					refreshStatus();
+					refreshFiles();
 					setNotice(okMsg);
 				}, function (e) {
 					setBusy(false);
@@ -146,6 +172,14 @@
 				Promise.resolve(remote.externalStatus()).then(function (res) {
 					setStatus(unwrap(res) || {}); setStatusErr("");
 				}, function () { /* 同上 */ });
+			}
+
+			/** 界面改版：设置存下后重读一次文件清单 —— 每行的 exposedBy 是后端按新规则算的，覆盖条据它更新。 */
+			function refreshFiles() {
+				if (!remote || typeof remote.listFiles !== "function") return;
+				Promise.resolve(remote.listFiles()).then(function (res) {
+					setFiles(Array.isArray(unwrap(res)) ? unwrap(res) : []); setFilesErr("");
+				}, function () { /* 读不到就维持旧清单，覆盖条不编数 */ });
 			}
 
 			function toggleEnabled() {
@@ -285,6 +319,18 @@ return h("div", { className: "smem-external smem-stack" }, [
 					h("div", { className: "smem-autodream-note", key: "p1" }, t("ext.what1")),
 					h("div", { className: "smem-autodream-note", key: "p2" }, t("ext.what2")),
 				]),
+
+				// ── 界面改版：当前规则覆盖（活动记忆里按后端 exposedBy 判为会导出的条数）──
+				h(ExternalCoverage, {
+					key: "cov",
+					enabled: enabled,
+					total: (files || []).length,
+					covered: (function () {
+						const hasBy = (files || []).some(function (f) { return f && typeof f.exposedBy === "string"; });
+						if (hasBy) return (files || []).filter(function (f) { return f && typeof f.exposedBy === "string" && f.exposedBy !== "none" && f.exposedBy !== "exclude"; }).length;
+						return enabled ? exposedNames.length : null;
+					})(),
+				}),
 
 				// ── 白名单：按前缀整类 ──
 				h("div", { className: "smem-autodream-sec", key: "prefix" }, [

@@ -233,8 +233,9 @@
 		};
 		// 星图配色：深色档（夜空）与浅色档（暖纸 + 矿物颜料）各一套，色相错开才分得清类型。
 		const TYPE_COLOR_DARK = {
-			user: "#e0c07a", feedback: "#7ec8da", project: "#ac9edc", reference: "#92ceaa", special: "#bcc3d0",
+			// 2026-12-18 界面改版：星图/时间线的类型色改用四语义色（用户紫 / 反馈琥珀 / 项目莓红 / 参考青）
+			user: "#a78bfa", feedback: "#f59e0b", project: "#f472b6", reference: "#2dd4bf", special: "#8f939b",
 		};
 		const TYPE_COLOR_LIGHT = {
-			user: "#a4652c", feedback: "#3a6f8f", project: "#6a5b8f", reference: "#4a7c63", special: "#5b5750",
+			user: "#7c3aed", feedback: "#d97706", project: "#db2777", reference: "#0d9488", special: "#81858c",
 		};

@@ -34,6 +34,7 @@ export const CLIENT_PARTS = [
   'client/20-codecs.js', // 手写 strict codec（浏览器无 zod）
   'client/30-descriptors.js', // 主模块的 TYPERT_REMOTE 描述符表
   'client/40-styles.js', // 主模块那份 CSS（同名第二份，工厂作用域内）
+  'client/41-native-theme.js', // 2026-12-18：DSH 原生主题皮肤层（token + Dock + 组件视觉，纯 CSS，无业务）
   'client/50-shared-ui.js', // TYPE_META / frontmatter 纯逻辑 / Chip・Card・ArchivedCard / 体检・候选・原样编辑面板
   'client/55-i18n-memory.js', // 1.9.0：settings.memory 的 zh/en 字典与可选 locale 绑定（必须在用词的 50 分片之后、60+ 之前）
   'client/56-health-prompt.js', // 2.6.0：库健康的「复制修复提示词」—— 纯函数拼提示词 + 剪贴板 + 复制失败兜底

@@ -242,6 +242,9 @@ ok(!!face && typeof face.backToConversation === 'function', 'main 槽的 inject 
 const page = mainRec ? mainRec.comp({ backToConversation: face.backToConversation }) : null
 let backBtn = null
 walkFake(page, (n) => { if (!backBtn && n.type === 'button' && textOf(n) === '返回会话') backBtn = n })
+// 界面改版：返回会话与标题同一行 —— 按钮作为 backButton 传给 Section（函数组件，假 react 不执行它，所以从 props 里取。
+// 注意 h() 的 children 是嵌套数组，walkFake 会逐层展开）
+if (!backBtn) walkFake(page, (n) => { if (!backBtn && n && typeof n.type === 'function' && n.props && n.props.backButton && textOf(n.props.backButton) === '返回会话') backBtn = n.props.backButton })
 ok(!!page && page.props.className === 'smem-page', '主区页面是一个 smem-page 容器')
 ok(!!backBtn, '页顶有「返回会话」按钮')
 panelCleared = false

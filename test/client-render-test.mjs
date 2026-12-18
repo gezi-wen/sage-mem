@@ -1084,9 +1084,23 @@ function serHtml(el) {
   if (p.title) attrs.push('title="' + esc(p.title) + '"')
   if (p['aria-pressed'] !== undefined) attrs.push('aria-pressed="' + esc(p['aria-pressed']) + '"')
   if (p['data-on'] !== undefined) attrs.push('data-on="' + esc(p['data-on']) + '"')
+  // 2026-12-18 UI 改版：预览也如实输出 data-* / aria-*（data-tab / data-kind / aria-selected…），
+  // 否则静态预览无法反映新主题里靠这些属性驱动的样式（Dock 图标、类型色、悬停细线）。
+  for (const k of Object.keys(p)) {
+    if (k === 'data-on') continue
+    if (!/^(data-|aria-)/.test(k)) continue
+    const v = p[k]
+    if (v === undefined || v === null || typeof v === 'function' || typeof v === 'object') continue
+    if (v === false) continue
+    attrs.push(k + '="' + esc(v === true ? 'true' : v) + '"')
+  }
   if (p.open === true) attrs.push('open')
   if (p.type) attrs.push('type="' + esc(p.type) + '"')
   else if (tag === 'button') attrs.push('type="button"')
+  // 2026-12-18 UI 改版：内联 SVG 图标的几何/描边属性也要进预览（否则预览里只剩空 <svg><path></path></svg>）
+  for (const [k, a] of [['viewBox', 'viewBox'], ['d', 'd'], ['cx', 'cx'], ['cy', 'cy'], ['r', 'r'], ['x', 'x'], ['y', 'y'], ['rx', 'rx'], ['width', 'width'], ['height', 'height'], ['fill', 'fill'], ['stroke', 'stroke'], ['strokeWidth', 'stroke-width'], ['strokeLinecap', 'stroke-linecap'], ['strokeLinejoin', 'stroke-linejoin'], ['focusable', 'focusable']]) {
+    if (p[k] !== undefined && p[k] !== null && p[k] !== '') attrs.push(a + '="' + esc(p[k]) + '"')
+  }
   if (p.checked) attrs.push('checked')
   if (p.disabled) attrs.push('disabled')
   if (tag === 'canvas') return '<canvas ' + attrs.join(' ') + ' width="940" height="520"></canvas>'
@@ -1366,7 +1380,7 @@ function replayTag(replay) {
  * 图上放短句、README 放解释，两边不重复；这也让「重出」与已提交的图逐像素对得上。
  */
 const README_HEADLINE = {
-  'files-list': '文件列表：每条记忆是一个 Markdown 文件；灰底的那几条是已归档',
+  'files-list': '文件列表：每条记忆是一个 Markdown 文件；默认看「活动中」，切到「已归档」可见灰底的归档条目',
   'edit-drawer': '编辑记忆：右侧抽屉 —— 字段没变，列表不再被顶下去',
   'confirm-modal': '危险动作统一模态：按钮是第一段、模态是第二段，两段永不合并；按第一下不写盘',
   'tools-drawer': '工具抽屉：归档候选 / 保留名编辑 —— 关着时零占位，开了各带状态',
@@ -1998,7 +2012,7 @@ async function main() {
   if (process.argv.includes('--preview')) await emitPreview()
 
   // ── 1. 归档是筛选维度：状态 / 类型 / 标签 组内 OR、组间 AND ────────────────
-  group('1. 状态筛选（全部 / 活动中 / 已归档）+ 混合列表')
+  group('1. 状态筛选（默认 活动中 → 已归档 → 全部）+ 混合列表')
   {
     const rt = makeReact()
     const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
@@ -2009,25 +2023,34 @@ async function main() {
     const filters = all(tree, byClass('smem-filters'))[0]
     ok(!!filters, '文件列表有筛选条')
     const chips = all(filters, (n) => n.type === 'button' && String(n.props.className).indexOf('smem-chip') >= 0)
-    ok(textOf(chips[0]) === '全部5' && textOf(chips[1]) === '活动中3' && textOf(chips[2]) === '已归档2',
-      `状态组三项齐全：全部5 / 活动中3 / 已归档2（实际 ${chips.slice(0, 3).map(textOf).join(' / ')}）`)
-    ok(chips[0].props['data-on'] === '1', '状态默认「全部」')
+    ok(textOf(chips[0]) === '活动中3' && textOf(chips[1]) === '已归档2' && textOf(chips[2]) === '全部5',
+      `状态组三项齐全且顺序是 活动中 → 已归档 → 全部（实际 ${chips.slice(0, 3).map(textOf).join(' / ')}）`)
+    ok(chips[0].props['data-on'] === '1', '状态默认「活动中」（第一项）')
     ok(all(tree, byClass('smem-filters-label')).map(textOf).join(',').indexOf('状态') >= 0, '筛选条第一组标着「状态」')
 
     const toolbar = all(tree, byClass('smem-toolbar'))[0]
     ok(!!toolbar && all(toolbar, byClass('smem-chip')).length === 0,
       'R2：工具栏里不再有页签式视图切换（归档已变成筛选 chips）')
 
-    ok(all(tree, byClass('smem-card')).length === 5, `默认「全部」时活动与归档同屏（${all(tree, byClass('smem-card')).length} 张卡）`)
-    ok(all(tree, byClass('smem-card--archived')).length === 2, '其中 2 张是归档卡（灰系）')
+    ok(all(tree, byClass('smem-card')).length === 3 && all(tree, byClass('smem-card--archived')).length === 0,
+      `默认「活动中」只显示活动卡、不混入档案馆（${all(tree, byClass('smem-card')).length} 张，其中归档 ${all(tree, byClass('smem-card--archived')).length} 张）`)
     ok(btn(tree, '归档').length === 3, '每张活动卡一个「归档」按钮')
-    const archCards0 = all(tree, byClass('smem-card--archived'))
-    ok(archCards0.length === 2 && archCards0.every((c) => btn(c, '编辑').length === 1 && btn(c, '恢复').length === 1),
-      '两张归档卡各带「编辑」「恢复」')
+    ok(all(tree, byClass('smem-filter-summary')).length === 0, '默认「活动中」不算筛选：不亮筛选摘要、不亮清除')
     const badge = all(tree, byClass('smem-badge'))[0]
     ok(textOf(badge).indexOf('活动中 3') >= 0 && textOf(badge).indexOf('已归档 2') >= 0, `头部两边计数都在（${textOf(badge)}）`)
 
     const chipIn = (t, text) => all(all(t, byClass('smem-filters'))[0], (n) => n.type === 'button' && String(n.props.className).indexOf('smem-chip') >= 0 && textOf(n) === text)[0]
+
+    // 「全部」是显式筛选（偏离默认）：活动与归档同屏，并出现可撤掉的状态摘要
+    click(chipIn(tree, '全部5'))
+    tree = await rt.settle(C, props)
+    ok(all(tree, byClass('smem-card')).length === 5, `选「全部」时活动与归档同屏（${all(tree, byClass('smem-card')).length} 张卡）`)
+    ok(all(tree, byClass('smem-card--archived')).length === 2, '其中 2 张是归档卡（灰系）')
+    const archCards0 = all(tree, byClass('smem-card--archived'))
+    ok(archCards0.length === 2 && archCards0.every((c) => btn(c, '编辑').length === 1 && btn(c, '恢复').length === 1),
+      '两张归档卡各带「编辑」「恢复」')
+    ok(all(tree, byClass('smem-filter-summary')).length === 1 && textOf(all(tree, byClass('smem-filter-summary'))[0]).indexOf('状态：全部') >= 0,
+      '选「全部」后摘要写明 状态：全部（可单独撤掉）')
 
     click(chipIn(tree, '已归档2'))
     tree = await rt.settle(C, props)
@@ -2050,7 +2073,10 @@ async function main() {
 
     click(btn(tree, '清除筛选')[0])
     tree = await rt.settle(C, props)
-    ok(all(tree, byClass('smem-card')).length === 5, '「清除筛选」把状态也一起复位（回到全部 5 张卡）')
+    ok(all(tree, byClass('smem-card')).length === 3 && all(tree, byClass('smem-card--archived')).length === 0,
+      '「清除筛选」把状态复位到默认「活动中」（回到 3 张活动卡）')
+    ok(chipIn(tree, '活动中3').props['data-on'] === '1' && all(tree, byClass('smem-filter-summary')).length === 0,
+      '清除后第一项「活动中」重新选中、摘要收起')
   }
 
   // ── 2. 归档条目灰系 + 两个按钮绝不跟着灰 ─────────────────────────────────
@@ -2060,6 +2086,9 @@ async function main() {
     const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
     const { comp: C } = await loadClient(rt, { memory: mem })
     let tree = await rt.settle(C, {})
+    // 界面改版：默认「活动中」不显示归档卡 —— 要看归档条，先切到「已归档」
+    click(all(tree, (n) => n.type === 'button' && byClass('smem-chip')(n) && textOf(n) === '已归档2')[0])
+    tree = await rt.settle(C, {})
     const card = all(tree, byClass('smem-card--archived'))[0]
     ok(!!card && String(card.props.className).indexOf('smem-card--archived') >= 0, '归档卡带灰系 class')
     const editBtn = btn(card, '编辑')[0]
@@ -2560,7 +2589,7 @@ async function main() {
     ok(!/0\.105, 0\.117, 0\.145/.test(shaderSrc()), '浅色档：画布底不是夜空那块深灰')
     ok(/0\.980, 0\.965, 0\.929/.test(shaderSrc()),
       '浅色档：画布底编进了暖纸 #faf6ed（0.980,0.965,0.929）')
-    ok(dotBg(tree) === '#a4652c', `浅色档：图例点用纸本设色（实际 ${dotBg(tree)}）`)
+    ok(dotBg(tree) === '#7c3aed', `浅色档：图例点用 语义类型色（用户=紫 #7c3aed；实际 ${dotBg(tree)}）`)
 
     // 宿主切深色 —— 真实链路就是 body 的这个属性变化，observer 负责把它变成重绘
     fakeDoc.body.setAttribute('data-ds-dark-theme', '')
@@ -2570,7 +2599,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 60))
     rt.flushRaf()
     ok(/0\.105, 0\.117, 0\.145/.test(shaderSrc()), '深色档：切主题后重新编了夜空底（渲染器真被重建）')
-    ok(dotBg(tree) === '#e0c07a', `深色档：图例点回到夜空色板（实际 ${dotBg(tree)}）`)
+    ok(dotBg(tree) === '#a78bfa', `深色档：图例点用 语义类型色（用户=紫 #a78bfa；实际 ${dotBg(tree)}）`)
   }
 
   // ── 8. 体检：只读、硬问题与提示分开 ──────────────────────────────────────
@@ -3033,8 +3062,8 @@ async function main() {
     ok(adSettings.indexOf('记忆注入参数') >= 0, '（前提）确实在自动做梦的设置页上')
     ok(adSettings.indexOf('只出报告') < 0, '自动做梦的设置里不再有归档策略（只在隔壁「自动归档」卡里）')
   }
-  // ── 8f. 头部带：主操作换行后左顶格（v0.9.10）────────────────────────────
-  group('8f. 头部带：主操作换行后左顶格')
+  // ── 8f. 头部带（界面改版重排）：标题行 / 徽标行 / 动作归工具栏 ───────────────
+  group('8f. 头部带：标题行 → 徽标行；动作组在工具栏')
   {
     const rt = makeReact()
     const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
@@ -3042,18 +3071,27 @@ async function main() {
     const tree = await rt.settle(C, {})
     const head = all(tree, byClass('smem-head'))[0]
     ok(!!head, '有头部带')
-
-    // 弹簧必须在主操作**之前**：它吃掉本行剩余空间，放不下时主操作换行、自己留在上一行
-    const ordered = all(head, (n) => n.props && (n.props.className === 'smem-head-spacer' ||
-      String(n.props.className || '').indexOf('smem-head-actions') >= 0))
-    ok(ordered.length === 2 && ordered[0].props.className === 'smem-head-spacer',
-      `弹簧元素在主操作之前（实际：${ordered.map((n) => n.props.className).join(' / ')}）`)
-
-    // CSS 层面：主操作组**不能**再用 margin-left:auto —— 它会把换行后的那一行也推到最右
+    const kids = (head.children || []).filter((x) => x && x.props)
+    const cn = (n) => String((n.props && n.props.className) || '')
+    const idx = (part) => kids.findIndex((n) => cn(n).indexOf(part) >= 0)
+    ok(idx('smem-title-wrap') >= 0 && idx('smem-head-spacer') > idx('smem-title-wrap') && idx('smem-star-cta') > idx('smem-head-spacer'),
+      `第一行顺序：标题 → 弹簧 → 点个★star（实际：${kids.map(cn).join(' / ')}）`)
+    ok(idx('smem-badges') >= 0 && idx('smem-badges') > idx('smem-star-cta'), '徽标收在标题行下面的 smem-badges 组里')
+    const badges = all(head, byClass('smem-badges'))[0]
+    ok(!!badges && all(badges, byClass('smem-badge')).length === 1 && all(badges, byClass('smem-tool-badge')).length >= 1,
+      '徽标行有计数徽标 + 体检/冲突徽标')
+    // 动作组不再在头部带里，而是在工具栏（搜索 · 工具 · 打开文件夹 · 刷新 · [复制] · 添加记忆）
+    ok(all(head, byClass('smem-toolbar-actions')).length === 0 && all(tree, byClass('smem-head-actions')).length === 0,
+      '头部带里不再有旧的主操作组')
+    const toolbar = all(tree, byClass('smem-toolbar'))[0]
+    const tacts = all(toolbar || {}, byClass('smem-toolbar-actions'))[0]
+    ok(!!tacts, '工具栏里有动作组 smem-toolbar-actions')
+    const actLabels = (tacts ? all(tacts, (n) => n.type === 'button' && byClass('smem-btn')(n)) : []).map(textOf)
+    ok(actLabels[0] === '打开记忆文件夹' && actLabels[1] === '刷新' && actLabels[actLabels.length - 1] === '+ 添加记忆',
+      `工具栏动作顺序：打开记忆文件夹 / 刷新 / [+复制修复提示词] / + 添加记忆（实际：${actLabels.join(' / ')}）`)
+    // CSS：弹簧仍在，头部允许换行；动作组跟着工具栏
     const css = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
-    const rule = (css.match(/\.smem-head-actions\{[^}]*\}/) || [''])[0]
-    ok(rule !== '' && rule.indexOf('margin-left:auto') < 0, `主操作组不再用 margin-left:auto（实际：${rule}）`)
-    ok(/\.smem-head-spacer\{[^}]*flex:1/.test(css), '弹簧是 flex:1（吃掉本行剩余空间）')
+    ok(/\.smem-head-spacer\{[^}]*flex:1/.test(css), '弹簧是 flex:1（吃掉标题行剩余空间）')
     ok(/\.smem-head\{[^}]*flex-wrap:wrap/.test(css), '头部带允许换行（flex-wrap:wrap）')
   }
 
@@ -3132,7 +3170,9 @@ async function main() {
     ok(!!oneCall && oneCall[1] === 'project_beta.md' && oneCall[2] === '已 212 天未被注入（project 阈值 90 天）',
       `逐条归档把候选的 reason 一起交回去（${JSON.stringify(oneCall)}）`)
     ok(treeText(tree).indexOf('已归档 1 条') >= 0, '逐条执行后有明确反馈')
-    ok(all(tree, byClass('smem-card--archived')).length === 3, '归档后那张卡确实进了归档（灰卡 3 张）')
+    click(all(tree, (n) => n.type === 'button' && byClass('smem-chip')(n) && textOf(n).indexOf('已归档') === 0)[0])
+    tree = await rt.settle(C, {})
+    ok(all(tree, byClass('smem-card--archived')).length === 3, '归档后那张卡确实进了归档（切到已归档看，灰卡 3 张）')
 
     // 9b 批量（新运行时，两条候选都在活动里）
     const rt2 = makeReact()
@@ -3164,7 +3204,9 @@ async function main() {
     ok(batch.length === 2 && batch.every((c) => c[2].indexOf('未被注入') >= 0),
       `批量执行是逐条调 archive、每条都带候选理由（${batch.length} 次）`)
     ok(treeText(t2).indexOf('已归档 2 条') >= 0, '批量执行后有明确反馈')
-    ok(all(t2, byClass('smem-card--archived')).length === 4, '两条都进了档案馆（灰卡 4 张）')
+    click(all(t2, (n) => n.type === 'button' && byClass('smem-chip')(n) && textOf(n).indexOf('已归档') === 0)[0])
+    t2 = await rt2.settle(r2.comp, {})
+    ok(all(t2, byClass('smem-card--archived')).length === 4, '两条都进了档案馆（切到已归档看，灰卡 4 张）')
 
     // 9c 零候选
     const rt0 = makeReact()
@@ -3596,6 +3638,9 @@ async function main() {
     ok(String(cardButtons[cardButtons.length - 1].props.className).indexOf('danger') >= 0, '危险动作仍是组内最后一个且带 danger 色')
 
     // 15d 归档卡长文：描述可展开、理由带全文 title
+    // 界面改版：默认「活动中」看不到归档卡 —— 这里切到「已归档」再验归档卡的长文规则
+    click(all(tree, (n) => n.type === 'button' && byClass('smem-chip')(n) && textOf(n) === '已归档2')[0])
+    tree = await rt.settle(C, {})
     const archCard = all(tree, byClass('smem-card--archived')).find((c) => textOf(c).indexOf('feedback_old.md') >= 0)
     const desc = all(archCard, byClass('smem-narrative'))[0]
     ok(!!desc && desc.props['data-clamp'] === '1', '归档卡描述默认 clamp（与活动卡同一套规则）')
@@ -5516,6 +5561,10 @@ async function main() {
     const cards = () => all(tree, byClass('smem-card'))
     const archCards = () => all(tree, byClass('smem-card--archived'))
 
+    // 界面改版：默认是「活动中」——同名的那对里只该出现活动那份；切到「全部」才三张同屏
+    ok(cards().length === 2 && archCards().length === 0, `默认「活动中」：2 张活动卡、无归档（实际 ${cards().length} / ${archCards().length}）`)
+    click(chipIn(tree, '全部3'))
+    tree = await rt.settle(C, props)
     ok(cards().length === 3, `全部状态：3 张卡（同名的两张都在；实际 ${cards().length}）`)
     ok(archCards().length === 1, '其中 1 张是归档卡')
 

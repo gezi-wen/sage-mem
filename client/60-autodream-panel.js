@@ -8,6 +8,49 @@
 		 *   2. **不替用户做判断**。触发方式 / 改动方式 / 输入源三件事各自明说代价
 		 *      （比如「记忆 + 会话记录」会把私密对话送进模型），默认全是最保守的那一档。
 		 */
+		/**
+		 * DSH 原生主题（2026-12-18）：自动做梦「运行」区底部的迷你柱图 —— 近 N 次整理各改写了几个文件。
+		 * 数据：AutodreamPanel 已有的 runs 状态（listRuns 返回的真实运行记录；取最近 9 条，旧的排左边）。
+		 * 改写 = 主蓝；仅报告 = 中性灰。token：status.lastResult 带 runId 时只给同一 runId 的那一根标 token；不带 runId 则只标最近一次。
+		 * 无 runs 时不渲染。
+		 */
+		function NativeRunSpark(props) {
+			const all = Array.isArray(props.runs) ? props.runs : [];
+			if (!all.length) return null;
+			const list = all.slice(0, 9).slice().reverse();
+			const last = props.last || null;
+			const vals = list.map(function (r) { return Number(r && r.changeCount) || 0; });
+			const maxN = Math.max.apply(null, vals.concat([1]));
+			const canMatch = !!(last && last.runId);
+			const tokRun = last ? (canMatch ? list.filter(function (r) { return r && r.runId === last.runId; })[0] : list[list.length - 1]) : null;
+			const cols = list.map(function (r, idx) {
+				const n = vals[idx];
+				const isApply = r.mode !== "report";
+				const hgt = Math.max(3, Math.round(n / maxN * 100));
+				const d = String(r.atHuman || "").slice(5, 10) || "—";
+				const hasTok = !!(tokRun && r.runId === tokRun.runId && last && last.tokensIn != null);
+				const extra = hasTok ? (" · " + t("spark.noteTokens", { in: last.tokensIn, out: last.tokensOut })) : "";
+				const tip = t("spark.tip", { at: String(r.atHuman || ""), mode: isApply ? t("spark.legend.apply") : t("spark.legend.report"), count: n, extra: "" }) + (hasTok ? " · " + t("spark.noteTokens", { in: last.tokensIn, out: last.tokensOut }) : "");
+				return h("div", { className: "smem-spark-col", key: String(r.runId || idx), title: tip }, [
+					h("span", { className: "smem-spark-num", key: "n" }, String(n)),
+					h("span", { className: "smem-spark-track", key: "t" }, h("i", { className: "smem-spark-bar " + (isApply ? "is-apply" : "is-report"), style: { height: hgt + "%" } })),
+					h("span", { className: "smem-spark-date", key: "d" }, d),
+				]);
+			});
+			const anyTok = !!(tokRun && last && last.tokensIn != null);
+			return h("div", { className: "smem-spark", role: "group", "aria-label": t("spark.aria", { count: list.length, nums: vals.join(", ") }) }, [
+				h("div", { className: "smem-spark-head", key: "h" }, [
+					h("span", { className: "smem-spark-title", key: "t" }, t("spark.title", { count: list.length })),
+					h("span", { className: "smem-spark-legend", key: "l" }, [
+						h("span", { key: "a" }, [h("i", { className: "smem-spark-dot is-apply", key: "i" }), t("spark.legend.apply")]),
+						h("span", { key: "r" }, [h("i", { className: "smem-spark-dot is-report", key: "i" }), t("spark.legend.report")]),
+					]),
+				]),
+				h("div", { className: "smem-spark-bars", key: "b" }, cols),
+				h("div", { className: "smem-spark-note", key: "n" }, anyTok ? t("spark.noteTokens", { in: last.tokensIn, out: last.tokensOut }) : t("spark.note")),
+			]);
+		}
+
 		function AutodreamPanel(props) {
 			// ⚠️ 必须走 stableRemote：真实宿主里 `ctx.get()` 每次返回**新对象**，
 			// 而下面那个 effect 依赖 remote —— 直接用会让 effect 无限重跑（issue #3）。
@@ -506,6 +549,7 @@
 								(last.continuations ? t("ad.last.continuations", { count: last.continuations }) : "") +
 								(last.report ? t("ad.last.report", { name: last.report }) : ""))
 						: null,
+					h(NativeRunSpark, { key: "spark", runs: runs, last: last }),
 				]),
 				]) : null,
 				segOf === "settings" ? h("div", { key: "seg-set" }, [

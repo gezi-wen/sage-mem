@@ -19,6 +19,19 @@
 		 *     （unwrap 只认 `{ok, value}`，会把 settings 吃掉 —— 60-autodream-panel 里有同一条）
 		 *   - 生效值是**模块加载时**读的 → 改完要重启 DSH，界面必须诚实地说这一句。
 		 */
+		/**
+		 * DSH 原生主题（2026-12-18）：实验性这一屏的页头声明 —— 「实验性功能 —— 请按需开关」置顶。
+		 * 四句原文取自同一套 i18n 键（lab.declare.title / forget / feedback / default），内容一字不改，只是从卡内挪到屏顶。
+		 */
+		function NativeLabHead() {
+			return h("div", { className: "smem-decl smem-lab-head", role: "note", "aria-label": t("lab.declare.title") }, [
+				h("div", { className: "smem-lab-head-title", key: "t" }, [h(NativeIcon, { key: "i", name: "info", size: 14 }), h("span", { key: "s" }, t("lab.declare.title"))]),
+				h("div", { key: "a" }, t("lab.declare.forget")),
+				h("div", { key: "b" }, t("lab.declare.feedback")),
+				h("div", { key: "c" }, t("lab.declare.default")),
+			]);
+		}
+
 		function LabSettingsPanel(props) {
 			const memRemote = stableRemote(props.ctx, "remote.memory");
 			const sSet = react.useState(null); const memSet = sSet[0], setMemSet = sSet[1];
@@ -108,6 +121,11 @@
 				? t("lab.action.saving")
 				: (pending > 0 ? t("lab.status.on", { value: pending }) : t("lab.status.off"));
 
+			// 界面改版：关闭（pending === 0）时数字框显示默认档 70（与滑块停在「70 · 默认」一致）。
+			// 只是显示：draft 仍是 "0"（未动过）→ 失焦时 saveStrengthIfChanged 算 next=0 === pending，不会误保存/误开启；
+			// 一旦用户改了数字（draft 变成别的值），照常失焦/回车保存。
+			const numShown = pending > 0 ? draft : (String(draft == null ? "" : draft) === "0" || String(draft == null ? "" : draft) === "" ? "70" : draft);
+
 			return h("div", { className: "smem-lab smem-module-card" }, [
 				// ── 模块卡头：开关 + 标题 + 状态（照自动归档那张卡的形状）──
 				h("div", { className: "smem-modcard-head", key: "head" }, [
@@ -135,7 +153,7 @@
 						h("span", { className: "smem-autodream-key", key: "k" }, t("lab.strength")),
 						h("input", {
 							className: "smem-input smem-num", key: "i", type: "number", min: 0, max: 100, step: 5,
-							value: draft,
+							value: numShown,
 							disabled: busy || !memSet,
 							onChange: function (e) { setDraft(e.target.value); },
 							// 2.33.0：与外部访问页同一套 —— **失焦即存、回车即存**，不再需要「保存」按钮。
@@ -148,19 +166,37 @@
 							},
 						}),
 						h("span", { className: "smem-muted", key: "u" }, t("lab.unit")),
+						h("span", { className: "smem-mmr-enter-hint", key: "eh" }, t("mmr.enterHint")),
 						busy ? h("span", { className: "smem-muted", key: "busy" }, t("lab.action.saving")) : null,
 					]),
+					// 界面改版：50–90% 档位滑块（与上面的数字框共用同一个 draft；拖动实时跟，松手 / 键盘松键才保存）
+					(function () {
+						const n0 = Number(draft);
+						// 关闭（0 / 空）时滑块停在「70 · 默认」——与上面开关开启时回落 70 的口径一致；拖到任意档即保存并启用。
+						const rv = Number.isFinite(n0) && n0 > 0 ? Math.max(50, Math.min(90, Math.round(n0))) : 70;
+						function commitRange(raw) {
+							const n = pct(raw);
+							if (n === pending || busy || !memSet) return;
+							save(n, n > 0 ? t("lab.notice.strengthOn", { value: n }) : t("lab.notice.off"));
+						}
+						return h("div", { className: "smem-mmr-slider", key: "slider" }, [
+							h("input", {
+								type: "range", className: "smem-mmr-range", key: "r", min: 50, max: 90, step: 5, value: String(rv),
+								disabled: busy || !memSet, "aria-label": t("mmr.rangeAria"),
+								onChange: function (e) { setDraft(String(e.target.value)); },
+								onMouseUp: function (e) { commitRange(e.target.value); },
+								onTouchEnd: function (e) { commitRange(e.currentTarget.value); },
+								onKeyUp: function (e) {
+									if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].indexOf(e.key) >= 0) commitRange(e.currentTarget.value);
+								},
+							}),
+							h("div", { className: "smem-mmr-ticks", key: "ticks", "aria-hidden": "true" }, [h("span", { key: "a" }, "50"), h("span", { key: "b" }, t("mmr.tickDefault")), h("span", { key: "c" }, "90")]),
+							h("div", { className: "smem-mmr-desc", key: "desc", "aria-hidden": "true" }, [h("span", { key: "a" }, t("mmr.descLow")), h("span", { key: "b" }, t("mmr.descHigh"))]),
+						]);
+					})(),
 					h("div", { className: "smem-autodream-note", key: "hint" }, t("lab.hint.strength")),
 					h("div", { className: "smem-autodream-note", key: "restart" },
 						t("lab.note.restart", { active: active, pending: pending })),
-				]),
-
-				// ── 实验性声明：用现成的虚线提示框（「提示，不计入问题」那一个）──
-				h("div", { className: "smem-audit-hint", key: "declare" }, [
-					h("div", { key: "t", style: { fontWeight: "600" } }, t("lab.declare.title")),
-					h("div", { key: "a" }, t("lab.declare.forget")),
-					h("div", { key: "b" }, t("lab.declare.feedback")),
-					h("div", { key: "c" }, t("lab.declare.default")),
 				]),
 
 				// ── 2.17.0 新增：压缩前记忆提醒（默认关；host 侧 live，改完立刻生效）──

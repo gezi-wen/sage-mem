@@ -97,7 +97,9 @@
 			// ── 档案馆（v0.9.0）──
 			// 归档不是「另一个视图」，而是和类型 / 标签并列的**筛选维度**：
 			// 状态（全部 / 活动中 / 已归档）。三组筛选组内 OR、组间 AND，再与搜索框 AND。
-			const sStatus = react.useState("all");
+			// 界面改版（2026-12-18）：默认看「活动中」——日常读的是正在参与检索与星图的记忆；
+			// 「已归档」「全部」都在同一排、随时一点。清空/撤掉状态筛选时回到这个默认值（不是 all）。
+			const sStatus = react.useState("active");
 			const statusFilter = sStatus[0], setStatusFilter = sStatus[1];
 			const sArchive = react.useState([]);
 			const archiveItems = sArchive[0], setArchiveItems = sArchive[1];
@@ -1162,14 +1164,29 @@
 					(Array.isArray(it.tags) ? it.tags.join(" ") : "")).toLowerCase();
 				return hay.indexOf(q) >= 0;
 			});
-			const hasFilter = !!(statusFilter !== "all" || typeFilter.length || tagFilter.length || q);
+			// 界面改版：类型分布条的数据 —— 口径同上，但**不含类型筛选**（状态 + 标签 + 搜索先收窄）。
+			const distItems = statusItems.filter(function (it) {
+				if (tagFilter.length) {
+					const tg = Array.isArray(it.tags) ? it.tags : [];
+					let hit = false;
+					for (let i = 0; i < tagFilter.length; i++) { if (tg.indexOf(tagFilter[i]) >= 0) { hit = true; break; } }
+					if (!hit) return false;
+				}
+				if (!q) return true;
+				const hay = ((it.file || "") + "\n" + (it.description || "") + "\n" + (it.type || "") + "\n" +
+					(Array.isArray(it.tags) ? it.tags.join(" ") : "")).toLowerCase();
+				return hay.indexOf(q) >= 0;
+			});
+			// 默认状态（active）不算筛选：只有偏离默认（已归档 / 全部）或类型/标签/搜索有值时才亮摘要与清除。
+			const hasFilter = !!(statusFilter !== "active" || typeFilter.length || tagFilter.length || q);
 			// 标签最多平铺 6 个：再多就把筛选条撑成三行，而真正常用的标签通常就那几个。
 			const TAG_VISIBLE_MAX = 6;
 			const tagShown = tagOpen ? tagList : tagList.slice(0, TAG_VISIBLE_MAX);
 			const tagHiddenCount = tagList.length - tagShown.length;
 			// 汇总行里每一项都是「现在正在筛什么 + 单独撤掉它」；只出现有筛选时。
-			function sumItem(label, onRemove) {
-				return h("span", { className: "smem-sum-item", key: "sum-" + label }, [
+			function sumItem(label, onRemove, typeId) {
+				const kindCls = typeId ? " smem-type-sum smem-type-sum-" + nativeKindClass(typeId) : "";
+				return h("span", { className: "smem-sum-item" + kindCls, key: "sum-" + label }, [
 					label,
 					h("button", { type: "button", className: "smem-sum-x", key: "x", title: t("filter.remove"), onClick: onRemove }, "×"),
 				]);
@@ -1230,100 +1247,85 @@
 			});
 
 
+			// 界面改版：复制修复提示词仍只在真有内容（体检问题或待裁决冲突/提案）时出现。
+			// 文件列表页归到工具栏动作组（搜索/工具/打开文件夹/刷新/复制/添加）；其余页签没有工具栏，留在徽标行右端。
+			const copyPromptBtn = healthWork > 0
+				? h("button", {
+					type: "button", className: "smem-btn", key: "cp",
+					title: t("header.copyHealthTitle", { count: healthWork }),
+					"aria-label": t("header.copyHealthTitle", { count: healthWork }),
+					onClick: copyHealthPrompt,
+				}, t("header.copyFixPrompt"))
+				: null;
+
 			return h("div", { className: "smem-root" }, [
 				// 2.5.0：六个页签收成四个，**按动作而不是按数据源分**（D39）。
 				// 自动做梦 / 自动归档原本各占一屏、体检 / 冲突也各占一屏 —— 它们回答的是
 				// 同一句话（「自动化现在什么状态」「我的库有没有事」），拆开就逼用户来回切。
 				h("div", { className: "smem-tabs", key: "tabs", role: "tablist" }, [
-					h("button", { type: "button", className: "smem-tab" + (tab === "files" ? " smem-tab--on" : ""), key: "f", role: "tab", "aria-selected": tab === "files" ? "true" : "false", onClick: function () { setTab("files"); } }, t("tab.files")),
-					h("button", { type: "button", className: "smem-tab" + (tab === "star" ? " smem-tab--on" : ""), key: "s", role: "tab", "aria-selected": tab === "star" ? "true" : "false", onClick: function () { setTab("star"); } }, t("tab.star")),
+					h("button", { type: "button", className: "smem-tab" + (tab === "files" ? " smem-tab--on" : ""), key: "f", role: "tab", "data-tab": "files", "aria-selected": tab === "files" ? "true" : "false", onClick: function () { setTab("files"); } }, t("tab.files")),
+					h("button", { type: "button", className: "smem-tab" + (tab === "star" ? " smem-tab--on" : ""), key: "s", role: "tab", "data-tab": "star", "aria-selected": tab === "star" ? "true" : "false", onClick: function () { setTab("star"); } }, t("tab.star")),
 					// 视觉分组：左边「看」（文件列表 / 时间线），右边「管」（自动整理 / 库健康）。
 					h("span", { className: "smem-tabs-sep", key: "sep", "aria-hidden": "true" }),
-					h("button", { type: "button", className: "smem-tab" + (tab === "auto" ? " smem-tab--on" : ""), key: "d", role: "tab", "aria-selected": tab === "auto" ? "true" : "false", onClick: openAutoTab }, t("tab.auto")),
+					h("button", { type: "button", className: "smem-tab" + (tab === "auto" ? " smem-tab--on" : ""), key: "d", role: "tab", "data-tab": "auto", "aria-selected": tab === "auto" ? "true" : "false", onClick: openAutoTab }, t("tab.auto")),
 					// 库健康 = 体检（机器扫）＋ 冲突（要人裁决）。两者回答的是同一句话，
 					// 所以并成一屏；没有 conflict 面的旧宿主只少一张卡，页签照常在。
-					h("button", { type: "button", className: "smem-tab" + (tab === "health" ? " smem-tab--on" : ""), key: "a", role: "tab", "aria-selected": tab === "health" ? "true" : "false", onClick: openHealthTab }, t("tab.health")),
+					h("button", { type: "button", className: "smem-tab" + (tab === "health" ? " smem-tab--on" : ""), key: "a", role: "tab", "data-tab": "health", "aria-selected": tab === "health" ? "true" : "false", onClick: openHealthTab }, t("tab.health")),
 					// 2.9.0：实验性设置单开一页（只放会改变**选材**的开关；见 64-lab-settings.js 开头）。
 					// 排在库健康之后：先看「库有没有事」，再决定「要不要动实验性开关」。
-					h("button", { type: "button", className: "smem-tab" + (tab === "lab" ? " smem-tab--on" : ""), key: "l", role: "tab", "aria-selected": tab === "lab" ? "true" : "false", onClick: function () { setTab("lab"); } }, t("tab.lab")),
+					h("button", { type: "button", className: "smem-tab" + (tab === "lab" ? " smem-tab--on" : ""), key: "l", role: "tab", "data-tab": "lab", "aria-selected": tab === "lab" ? "true" : "false", onClick: function () { setTab("lab"); } }, t("tab.lab")),
 					// 2.25.0：外部访问（读侧）—— 控制「谁能看见我的记忆」，与选材 / 预算都不是一回事，
 					// 所以单开一页而不是塞进实验性（见 68-external-settings.js 开头）。
-					h("button", { type: "button", className: "smem-tab" + (tab === "ext" ? " smem-tab--on" : ""), key: "x", role: "tab", "aria-selected": tab === "ext" ? "true" : "false", onClick: function () { setTab("ext"); } }, t("tab.external")),
+					h("button", { type: "button", className: "smem-tab" + (tab === "ext" ? " smem-tab--on" : ""), key: "x", role: "tab", "data-tab": "ext", "aria-selected": tab === "ext" ? "true" : "false", onClick: function () { setTab("ext"); } }, t("tab.external")),
 				]),
 				// 四个 tab 共用的一条头部带：我在哪 · 目录状态 · 活动/归档计数 · 体检徽标 · 待重启徽标 · 主操作。
 				// 层级形状固定：导航＝下划线（.smem-tabs）、筛选＝chip、动作＝按钮，三种不混用。
+				// 界面改版（2026-12-18）：头部带分两行 ——
+				//   第一行：返回会话 · 状态点+标题 ………… 点个★star
+				//   第二行：徽标（活动/归档计数 · 体检 · 冲突 · 待重启）
+				// 打开记忆文件夹 / 刷新 / 复制修复提示词 / 添加记忆 都归到下面的工具栏（文件列表页）。
 				h("div", { className: "smem-head", key: "head" }, [
-					h("span", { className: "smem-title", key: "t" }, t("section.label")),
-					// 目录状态收进状态点的 title（不可读时下面另有一条 smem-err，错误本来就该显眼）。
-					h("span", { className: "smem-dot" + (dirOk ? "" : " smem-dot--bad"), key: "dot", title: t("header.dirTitle", { state: dirOk ? t("header.dirReadable") : t("header.dirUnreadable"), tab: tabLabel(tab) }) }),
-					h("span", { className: "smem-badge", key: "cnt" }, headerCount),
-					// 体检徽标：**抽屉关着也一直看得见**，点它就切到「体检」那一屏。
-					h("button", {
-						type: "button", key: "aud",
-						className: "smem-tool-badge" + (audit && audit.problems ? " smem-tool-badge--bad" : ""),
-						title: audit ? (audit.problems ? t("header.auditSwitch") : t("header.auditClean")) : t("header.auditRun"),
-						onClick: openAuditTab,
-					}, audit ? (audit.problems ? t("header.auditProblems", { count: audit.problems }) : t("header.auditPass")) : t("header.auditNotRun")),
-					// 冲突徽标：与体检徽标同一套「抽屉关着也一直看得见」。**没有 conflict 面
-					// 的旧宿主整颗不出现**（页签也不出现），不是灰按钮 —— 那会让用户以为插件坏了。
-					conflictOk
-						? h("button", {
-								type: "button", key: "cf",
-								className: "smem-tool-badge" + (conflictOpen > 0 ? " smem-tool-badge--bad" : ""),
-								title: !conf
-									? t("header.conflictMissing")
-									: conflictOpen > 0 ? t("header.conflictSwitch") : t("header.conflictClean"),
-								onClick: openConflictTab,
-							}, !conf ? t("header.conflictNotRun")
-								: conflictOpen > 0 ? t("header.conflictOpen", { count: conflictOpen })
-								: t("header.conflictEmpty"))
-						: null,
-					// 2.6.0 那颗「复制修复提示词」**已挪进右端操作组**（2026-12-10）：它是一颗按钮，
-					// 原来夹在体检 / 冲突徽标中间，同一行里状态与动作混着读。现在排在「刷新」之后、
-					// 「+ 添加记忆」之前（见下面的 `.smem-head-actions`）。
-					restartPending
-						? h("button", {
-								type: "button", key: "rs", className: "smem-tool-badge smem-ad-badge--warn",
-								title: t("header.restartTitle"),
-								onClick: function () { setTab("auto"); setAdSeg("settings"); },
-							}, t(pendingDiff ? "header.restartPendingCount" : "header.restartPending", { count: pendingDiff }))
-						: null,
-					// 主操作：只放当前 tab 的那一个（星图/自动做梦的主操作在各自面板里，不重复摆一份）。
-					// 弹簧：把主操作顶到右边。**换行时它留在上一行**，主操作于是落到下一行、
-					// 左顶格 —— 这正是用 `margin-left:auto` 做不到的（那会把换行后的主操作
-					// 也推到最右，看起来像"跑出格子了"）。
-					// 2.16.0：「点个★star」排在状态徽标之后 —— 一开面板就在视野里。
-					// 它不是徽标（不带状态、不带计数），所以是链接；也不进右端操作组，
-					// 免得跟「刷新/添加」抢同一排按钮的位置。
-					h(StarLink, { key: "star" }),
+					props.backButton ? h("span", { className: "smem-back-slot", key: "back" }, props.backButton) : null,
+					h("span", { className: "smem-title-wrap", key: "tw" }, [
+						// 目录状态收进状态点的 title（不可读时下面另有一条 smem-err，错误本来就该显眼）。
+						h("span", { className: "smem-dot" + (dirOk ? "" : " smem-dot--bad"), key: "dot", title: t("header.dirTitle", { state: dirOk ? t("header.dirReadable") : t("header.dirUnreadable"), tab: tabLabel(tab) }) }),
+						h("span", { className: "smem-title", key: "t" }, t("section.label")),
+					]),
 					h("span", { className: "smem-head-spacer", key: "sp" }),
-					// 动作归到右端操作组（2026-12-10）：状态是徽标、动作是按钮，一行里不再混着。
-					// **3.1.7 改成有条件渲染**：这一组原来无条件挂着，可它内部四颗按钮全都带
-					// `tab === "files"` 或 `healthWork > 0` 的前置 —— 于是在星图 / 自动做梦 / 实验性
-					// 页签上它只是个空 flex 项，白吃头部 `gap` 的一份 16px，把右边的按钮往左推。
-					// 现在外壳跟内容同条件：真有一颗按钮才渲染这一组。
-					(tab === "files" || healthWork > 0)
-						? h("span", { className: "smem-head-actions", key: "act" }, [
-							tab === "files"
-								? h("button", { type: "button", className: "smem-btn", key: "open", disabled: busy || !dirOk, title: t("header.openFolderTitle"), onClick: openMemoryFolder }, t("header.openFolder"))
-								: null,
-							tab === "files"
-								? h("button", { type: "button", className: "smem-btn", key: "refresh", disabled: busy || loading, onClick: load }, t("header.refresh"))
-								: null,
-							// 2.6.0「复制修复提示词」：只在真有内容时出现（体检有问题 或 冲突待裁决）。
-							// 提示词里 A / B 两段分开写，所以一颗按钮不会把「要修」与「只判断」混成一件事。
-							(healthWork > 0)
-								? h("button", {
-										type: "button", className: "smem-btn", key: "cp",
-										title: t("header.copyHealthTitle", { count: healthWork }),
-										"aria-label": t("header.copyHealthTitle", { count: healthWork }),
-										onClick: copyHealthPrompt,
-									}, t("header.copyFixPrompt"))
-								: null,
-							tab === "files"
-								? h("button", { type: "button", className: "smem-btn smem-btn-primary", key: "add", onClick: openAdd }, t("action.add"))
-								: null,
-						]) : null,
+					// 2.16.0：「点个★star」一直看得见（不随 tab 消失）；它在第一行最右。
+					h(StarLink, { key: "star" }),
+					h("div", { className: "smem-badges", key: "badges", role: "status" }, [
+						h("span", { className: "smem-badge", key: "cnt" }, headerCount),
+						// 体检徽标：**抽屉关着也一直看得见**，点它就切到「体检」那一屏。
+						h("button", {
+							type: "button", key: "aud",
+							className: "smem-tool-badge" + (audit && audit.problems ? " smem-tool-badge--bad" : ""),
+							title: audit ? (audit.problems ? t("header.auditSwitch") : t("header.auditClean")) : t("header.auditRun"),
+							onClick: openAuditTab,
+						}, audit ? (audit.problems ? t("header.auditProblems", { count: audit.problems }) : t("header.auditPass")) : t("header.auditNotRun")),
+						// 冲突徽标：没有 conflict 面的旧宿主整颗不出现（页签也不出现）。
+						conflictOk
+							? h("button", {
+									type: "button", key: "cf",
+									className: "smem-tool-badge" + (conflictOpen > 0 ? " smem-tool-badge--bad" : ""),
+									title: !conf
+										? t("header.conflictMissing")
+										: conflictOpen > 0 ? t("header.conflictSwitch") : t("header.conflictClean"),
+									onClick: openConflictTab,
+								}, !conf ? t("header.conflictNotRun")
+									: conflictOpen > 0 ? t("header.conflictOpen", { count: conflictOpen })
+									: t("header.conflictEmpty"))
+							: null,
+						restartPending
+							? h("button", {
+									type: "button", key: "rs", className: "smem-tool-badge smem-ad-badge--warn",
+									title: t("header.restartTitle"),
+									onClick: function () { setTab("auto"); setAdSeg("settings"); },
+								}, t(pendingDiff ? "header.restartPendingCount" : "header.restartPending", { count: pendingDiff }))
+							: null,
+						// 非文件列表页没有工具栏：复制修复提示词（有事时）留在徽标行末尾，功能不丢。
+						tab !== "files" ? copyPromptBtn : null,
+					]),
 				]),
 				// 更新提示：四个 tab 共用一条，只在真有新版时出现；「×」只是这次不看
 				updateInfo
@@ -1341,7 +1343,7 @@
 							}, "×"),
 						])
 					: null,
-				// 工具栏只剩「搜索 + 工具 ▾」：刷新与添加已经收进头部带的主操作位。
+				// 工具栏：搜索框 · 工具▾ · 打开记忆文件夹 · 刷新 · [复制修复提示词] · 添加记忆（主操作）。
 				tab === "files" ? h("div", { className: "smem-toolbar", key: "bar" }, [
 					h("input", { className: "smem-search", key: "q", value: query, placeholder: t("toolbar.search"), onChange: function (e) { setQuery(e.target.value); } }),
 					// 工具抽屉：关着时这里只有一个按钮，零占位；面板一次只开一个。
@@ -1355,7 +1357,7 @@
 							"aria-haspopup": "menu",
 							title: t(dbgOn ? "tools.titleDebug" : "tools.title"),
 							onClick: function () { setDrawer(!drawer); },
-						}, t("tools.button")),
+						}, [h(NativeIcon, { key: "i", name: "tool", size: 14 }), t("tools.button")]),
 						drawer ? h("div", { className: "smem-drawer-pop", key: "pop" }, [
 							// 体检独立成 tab 之后，抽屉里只剩这两件「要动手」的事。
 							h("button", {
@@ -1375,6 +1377,12 @@
 								onClick: function () { toggleTool("debug"); setDrawer(false); },
 							}, [t("tools.debug"), h("span", { className: "smem-status", key: "s" }, dbg && Array.isArray(dbg.records) ? t("tools.debugCount", { count: dbg.records.length }) : "")]) : null,
 						]) : null,
+					]),
+					h("span", { className: "smem-toolbar-actions", key: "acts" }, [
+						h("button", { type: "button", className: "smem-btn", key: "open", disabled: busy || !dirOk, title: t("header.openFolderTitle"), onClick: openMemoryFolder }, [h(NativeIcon, { key: "i", name: "folder", size: 14 }), t("header.openFolder")]),
+						h("button", { type: "button", className: "smem-btn", key: "refresh", disabled: busy || loading, onClick: load }, [h(NativeIcon, { key: "i", name: "refresh", size: 14 }), t("header.refresh")]),
+						copyPromptBtn,
+						h("button", { type: "button", className: "smem-btn smem-btn-primary", key: "add", onClick: openAdd }, t("action.add")),
 					]),
 				]) : null,
 				// 2.5.0：体检不再单独一屏 —— 它和冲突并进「库健康」，见下面的 tab === "health"。
@@ -1446,6 +1454,9 @@
 						toggleIn: toggleIn, sumItem: sumItem,
 					})
 					: null,
+				tab === "files" && totalCount
+					? h(TypeDistBar, { key: "dist", items: distItems, statusFilter: statusFilter, typeFilter: typeFilter, setTypeFilter: setTypeFilter, toggleIn: toggleIn })
+					: null,
 				error ? h("div", { className: "smem-err", key: "err", role: "alert" }, "⚠ " + error) : null,
 				notice && !error ? h("div", { className: "smem-ok", key: "ok", role: "status" }, "✓ " + notice) : null,
 				formOpen
@@ -1476,7 +1487,7 @@
 										h("span", { className: "smem-label", key: "l" }, t("form.type")),
 										h("div", { className: "smem-chips", key: "chips" }, TYPE_ORDER.map(function (id) {
 											const meta = TYPE_META[id];
-											return h(Chip, { key: id, label: (meta[0] ? meta[0] + " " : "") + typeLabel(id), on: formType === id, onClick: function () { setFormType(id); } });
+											return h(Chip, { key: id, typeId: id, label: (meta[0] ? meta[0] + " " : "") + typeLabel(id), on: formType === id, onClick: function () { setFormType(id); } });
 										})),
 									]),
 									h("label", { className: "smem-label", key: "ln" }, t("form.fileName", { type: formType })),
@@ -1508,6 +1519,7 @@
 					: tab === "health"
 					// 冲突在前、体检在后：前者是**要你裁决的有限队列**，后者是一份长清单。
 					? h("div", { className: "smem-stack smem-view", key: "health" }, [
+							h(NativeHealthSummary, { key: "hsum", report: audit, conf: conflictOk ? conf : null }),
 							conflictOk
 								? h(ConflictPanel, {
 										key: "conflict",
@@ -1540,7 +1552,7 @@
 							h(AuditPanel, { key: "audit", report: audit, busy: auditBusy, onRun: runAudit, standalone: true }),
 						])
 					: tab === "lab"
-					? h("div", { className: "smem-stack smem-view", key: "lab" }, [guideCard, h(LabSettingsPanel, { key: "lab-card", ctx: props.ctx })])
+					? h("div", { className: "smem-stack smem-view", key: "lab" }, [h(NativeLabHead, { key: "lab-head" }), guideCard, h(LabSettingsPanel, { key: "lab-card", ctx: props.ctx })])
 					: tab === "ext"
 					// 2.25.0 外部访问（读侧）：白名单 + 逐条勾选 + 只读端点状态。
 					? h("div", { className: "smem-stack smem-view", key: "ext" }, [h(ExternalAccessPanel, { key: "ext-card", ctx: props.ctx })])

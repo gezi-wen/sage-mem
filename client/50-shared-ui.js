@@ -246,13 +246,59 @@
 				tagLine + "\nmetadata:\n  node_type: memory\n  type: " + type + "\n---\n\n";
 		}
 
+		// ── DSH 原生主题（2026-12-18）：线性小图标（内联 SVG path，全部常量；不引图标库、不用 innerHTML） ──
+		// 统一 16 网格、同一线宽与端帽。
+		const NATIVE_ICON_PATHS = {
+			edit: ["M8 2.6l2.2 2.2-5.2 5.2H5V10H3.4v1.6H5V10l5.2-5.2", "M9.4 3.4l1.4-1.4 2.2 2.2-1.4 1.4"],
+			lock: ["M4.6 7.2V5.6a3.4 3.4 0 016.8 0v1.6", "M3.6 7.2h8.8v5.4H3.6z"],
+			unlock: ["M4.6 7.2V5.6a3.4 3.4 0 016.4-1.4", "M3.6 7.2h8.8v5.4H3.6z"],
+			archive: ["M2.4 3h11.2v3H2.4z", "M3.6 6v6.2a1 1 0 001 1h6.8a1 1 0 001-1V6", "M6.4 9h3.2"],
+			trash: ["M3 4.4h10", "M6.2 4.4V2.9h3.6v1.5", "M4.4 4.4l.5 8.3a1 1 0 001 .9h4.2a1 1 0 001-.9l.5-8.3"],
+			restore: ["M3.2 8a4.8 4.8 0 104.8-4.8", "M3.4 2.8v3.4h3.4"],
+			user: ["M8 7.6a2.5 2.5 0 100-5 2.5 2.5 0 000 5z", "M3 13.2c.6-2.4 2.4-3.7 5-3.7s4.4 1.3 5 3.7"],
+			feedback: ["M2.6 3.4h10.8v7.2H7.2L4 13.4v-2.8H2.6z", "M5 6.2h6", "M5 8.3h4"],
+			project: ["M2.2 4.6a1 1 0 011-1h2.8l1.3 1.4H13a1 1 0 011 1v6.4a1 1 0 01-1 1H3.2a1 1 0 01-1-1z", "M5 9.2h6"],
+			reference: ["M8 4.4C6.6 3.4 4.7 3.3 2.8 3.7v8.1c1.9-.4 3.8-.4 5.2.6 1.4-1 3.3-1 5.2-.6V3.7C11.3 3.3 9.4 3.4 8 4.4z", "M8 4.4v8"],
+			special: ["M8 1.9l1.4 3.7 3.7 1.4-3.7 1.4L8 12.1l-1.4-3.7L2.9 7l3.7-1.4z"],
+			files: ["M3 4.2h10", "M3 8h10", "M3 11.8h6.5", "M12.4 11.8a1.1 1.1 0 100-.01"],
+			folder: ["M2.2 4.6a1 1 0 011-1h2.8l1.3 1.4H13a1 1 0 011 1v6.4a1 1 0 01-1 1H3.2a1 1 0 01-1-1z"],
+			refresh: ["M12.6 6.4A5 5 0 004 5.4M3.4 9.6A5 5 0 0012 10.6", "M4 2.8v2.8h2.8M12 13.2V10.4H9.2"],
+			tool: ["M2.5 5h5.2", "M11.1 5h2.4", "M9.4 3.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z", "M2.5 11h2.4", "M8.3 11h5.2", "M6.6 9.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z"],
+			shield: ["M8 1.9l5.2 1.9v4c0 3.1-2 5.4-5.2 6.4-3.2-1-5.2-3.3-5.2-6.4V3.8z", "M5.8 8l1.6 1.6 2.9-3.1"],
+			alert: ["M8 2.4l6.1 10.8H1.9z", "M8 6.4v3.1", "M8 11.5h.01"],
+			info: ["M8 2.2a5.8 5.8 0 100 11.6 5.8 5.8 0 000-11.6z", "M8 7.2v4", "M8 4.7h.01"],
+		};
+		/** 线性图标：装饰性（aria-hidden），尺寸由 CSS 定。 */
+		function NativeIcon(props) {
+			const paths = NATIVE_ICON_PATHS[props.name] || [];
+			return h("svg", {
+				className: "smem-ico" + (props.cls ? " " + props.cls : ""),
+				width: props.size || 14, height: props.size || 14, viewBox: "0 0 16 16",
+				fill: "none", stroke: "currentColor", strokeWidth: "1.5", strokeLinecap: "round", strokeLinejoin: "round",
+				"aria-hidden": "true", focusable: "false",
+			}, paths.map(function (d, i) { return h("path", { key: i, d: d }); }));
+		}
+		/** 类型章 / 类型按钮的图标名（special 无图标时返回 null）。 */
+		function nativeKindIcon(kind) {
+			return kind === "special" ? null : (NATIVE_ICON_PATHS[kind] ? kind : null);
+		}
+		/** 把任意 type 归一成 5 个可上色的类型类之一（未知类型回落 special 的中性色）。 */
+		function nativeKindClass(typeId) {
+			return (typeId === "user" || typeId === "feedback" || typeId === "project" || typeId === "reference") ? typeId : "special";
+		}
+
 		function Chip(props) {
+			const typeId = props.typeId || null;
+			const kids = [];
+			if (typeId) kids.push(h("i", { className: "smem-type-dot", key: "dot", "aria-hidden": "true" }));
+			kids.push(props.label);
 			return h("button", {
 				type: "button",
-				className: "smem-chip",
+				className: "smem-chip" + (typeId ? " smem-type-chip smem-type-chip-" + nativeKindClass(typeId) : ""),
 				"data-on": props.on ? "1" : "0",
+				...(typeId ? { "data-v": typeId } : {}),
 				onClick: props.onClick,
-			}, props.label);
+			}, kids);
 		}
 
 		/**
@@ -295,9 +341,11 @@
 			const item = props.item;
 			const meta = TYPE_META[item.type] || TYPE_META.reference;
 			const isOpen = !!props.expanded;
-			return h("div", { className: "smem-card", key: item.file }, [
+			const kindId = TYPE_META[item.type] ? item.type : "reference";
+			const kindIco = nativeKindIcon(kindId);
+			return h("div", { className: "smem-card", key: item.file, "data-kind": kindId }, [
 				h("div", { className: "smem-card-head", key: "head" }, [
-					h("span", { className: "smem-badge", key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, (meta[0] ? meta[0] + " " : "") + typeLabel(TYPE_META[item.type] ? item.type : "reference")),
+					h("span", { className: "smem-badge smem-kb smem-kb-" + kindId, key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, [kindIco ? h(NativeIcon, { key: "i", name: kindIco, size: 12 }) : null, (meta[0] ? meta[0] + " " : "") + typeLabel(kindId)]),
 					h("span", { className: "smem-card-title", key: "title" }, item.file),
 					h("span", { className: "smem-muted", key: "size" }, fmtSize(item.size)),
 				]),
@@ -317,7 +365,7 @@
 					: null,
 				h("div", { className: "smem-card-foot", key: "foot" }, [
 					h("div", { className: "smem-actions", key: "acts" }, [
-						h("button", { type: "button", className: "smem-btn smem-btn-xs", key: "edit", onClick: function () { props.onEdit(item.file); } }, t("card.edit")),
+						h("button", { type: "button", className: "smem-btn smem-btn-xs", key: "edit", onClick: function () { props.onEdit(item.file); } }, [h(NativeIcon, { key: "i", name: "edit", size: 13 }), t("card.edit")]),
 						// 语义分组：左边只放「编辑」（安全、可逆），右边放「锁定 / 归档 / 删除」（对这条记忆的退役/保护决定）。
 						h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 						/**
@@ -337,7 +385,7 @@
 								: t("card.unlockedTitle"),
 							disabled: props.busy,
 							onClick: function () { props.onToggleLock(item.file, !item.locked); },
-						}, item.locked ? t("card.locked") : t("card.lock")),
+						}, [h(NativeIcon, { key: "i", name: item.locked ? "lock" : "unlock", size: 13 }), item.locked ? t("card.locked") : t("card.lock")]),
 						// 归档排在「锁定」和「删除」之间：比编辑轻、比删除温和，且随时可逆。
 						h("button", {
 							type: "button", className: "smem-btn smem-btn-xs smem-btn-plain", key: "arch",
@@ -346,8 +394,8 @@
 								: t("card.archiveTitle"),
 							disabled: props.busy || item.locked === true,
 							onClick: function () { props.onAskArchive(item.file); },
-						}, t("card.archive")),
-						h("button", { type: "button", className: "smem-btn smem-btn-xs smem-btn-danger-ghost smem-btn-plain", key: "del", onClick: function () { props.onAskDelete(item.file, item.revision); } }, t("card.delete")),
+						}, [h(NativeIcon, { key: "i", name: "archive", size: 13 }), t("card.archive")]),
+						h("button", { type: "button", className: "smem-btn smem-btn-xs smem-btn-danger-ghost smem-btn-plain", key: "del", onClick: function () { props.onAskDelete(item.file, item.revision); } }, [h(NativeIcon, { key: "i", name: "trash", size: 13 }), t("card.delete")]),
 					]),
 					// 两个确认框都是**模态**（2.5.0）：DOM 里留在卡片内只是为了「状态跟着这一行走」，
 					// 视觉上是全屏一层 —— 列表被滚出视野时，按下去那一刻看到的东西还在眼前。
@@ -409,9 +457,11 @@
 			// 描述与归档理由都可能很长：默认各 clamp（描述 3 行 / 理由 2 行），点一下展开全文。
 			const sDescOpen = react.useState(false);
 			const descOpen = sDescOpen[0], setDescOpen = sDescOpen[1];
-			return h("div", { className: "smem-card smem-card--archived", key: item.file }, [
+			const akindId = TYPE_META[item.type] ? item.type : "reference";
+			const akindIco = nativeKindIcon(akindId);
+			return h("div", { className: "smem-card smem-card--archived", key: item.file, "data-kind": akindId }, [
 				h("div", { className: "smem-card-head", key: "head" }, [
-					h("span", { className: "smem-badge", key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, (meta[0] ? meta[0] + " " : "") + typeLabel(TYPE_META[item.type] ? item.type : "reference")),
+					h("span", { className: "smem-badge smem-kb smem-kb-" + akindId, key: "badge", title: t("card.typeTitle", { type: String(item.type) }) }, [akindIco ? h(NativeIcon, { key: "i", name: akindIco, size: 12 }) : null, (meta[0] ? meta[0] + " " : "") + typeLabel(akindId)]),
 					h("span", { className: "smem-card-title", key: "title" }, item.file),
 					h("span", { className: "smem-ar-meta", key: "at", title: t("card.archivedAtTitle") }, t("card.archivedAt", { at: item.archivedAt || t("card.unknownTime") })),
 					h("span", { className: "smem-muted", key: "size" }, fmtSize(item.size)),
@@ -458,13 +508,13 @@
 									type: "button", className: "smem-btn smem-btn-xs", key: "edit",
 									disabled: props.busy,
 									onClick: function () { props.onEdit(item.file); },
-								}, t("card.edit")),
+								}, [h(NativeIcon, { key: "i", name: "edit", size: 13 }), t("card.edit")]),
 h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 																	h("button", {
 									type: "button", className: "smem-btn smem-btn-primary", key: "restore",
 									disabled: props.busy,
 									onClick: function () { props.onRestore(item.file); },
-								}, props.restoring ? t("card.restoring") : t("card.restore")),
+								}, [h(NativeIcon, { key: "i", name: "restore", size: 13 }), props.restoring ? t("card.restoring") : t("card.restore")]),
 								// 放在最后、且用 danger-ghost：它是这张卡上唯一不可逆的动作，
 								// 不该跟「恢复」长得一样。
 								h("button", {
@@ -472,7 +522,7 @@ h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 									disabled: props.busy,
 									title: t("card.purgeTitle"),
 									onClick: function () { props.onAskDelete(item.file); },
-								}, t("card.purge")),
+								}, [h(NativeIcon, { key: "i", name: "trash", size: 13 }), t("card.purge")]),
 							])),
 				// 彻底删除的确认框：模态（2.5.0），文案一字未改，只是从行内条搬到全屏一层。
 				props.deleting
@@ -845,6 +895,57 @@ h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 					? h("div", { key: "hints" }, hints)
 					: null,
 				h("div", { className: "smem-ar-hint", key: "ro" }, "这里只报告、不修改 —— 要改哪条，用那条记忆自己的编辑入口。"),
+			]);
+		}
+
+		/**
+		 * DSH 原生主题（2026-12-18）：库健康顶部的「健康度圆环 + 三格 KPI」。
+		 * 只吃已有数据：体检报告（fileCount / problems / indexEntries / archivedCount）与冲突队列（items[].status === "open"）。
+		 * 不新增请求、不改体检/冲突逻辑。健康度公式：100 −（结构问题 + 待裁决冲突）÷（已扫描 + 待裁决冲突）× 100，四舍五入，夹在 0–100。
+		 * 没有体检报告时返回 null（不编数）。
+		 */
+		function NativeHealthSummary(props) {
+			const r = props.report;
+			if (!r || typeof r !== "object") return null;
+			const conf = props.conf;
+			const hasConf = conf && Array.isArray(conf.items);
+			const openN = hasConf ? conf.items.filter(function (x) { return x && x.status === "open"; }).length : 0;
+			const scanned = Number(r.fileCount) || 0;
+			const problems = Number(r.problems) || 0;
+			const denom = Math.max(1, scanned + openN);
+			const score = Math.max(0, Math.min(100, Math.round(100 - (problems + openN) / denom * 100)));
+			const warn = openN > 0;
+			const C = 2 * Math.PI * 38;
+			const off = C * (1 - score / 100);
+			const ringAria = warn ? t("hsum.ringAriaWarn", { score: score, count: openN }) : t("hsum.ringAria", { score: score });
+			return h("section", { className: "smem-hsum", "aria-label": t("hsum.health") }, [
+				h("div", { className: "smem-hsum-ring" + (warn ? " is-warn" : ""), key: "ring", role: "img", title: t("hsum.healthTitle"), "aria-label": ringAria }, [
+					h("svg", { key: "svg", width: 88, height: 88, viewBox: "0 0 88 88", "aria-hidden": "true", focusable: "false" }, [
+						h("circle", { key: "tr", className: "smem-hsum-track", cx: 44, cy: 44, r: 38 }),
+						h("circle", { key: "val", className: "smem-hsum-val", cx: 44, cy: 44, r: 38, style: { strokeDasharray: C.toFixed(2) + " " + C.toFixed(2), strokeDashoffset: off.toFixed(2), "--ring-circ": C.toFixed(2) } }),
+					]),
+					h("div", { className: "smem-hsum-ring-txt", key: "txt" }, [
+						h("b", { key: "b" }, [String(score), h("small", { key: "p" }, "%")]),
+						h("span", { key: "s" }, t("hsum.health")),
+					]),
+				]),
+				h("div", { className: "smem-hsum-kpis", key: "kpis" }, [
+					h("div", { className: "smem-kpi", key: "scanned" }, [
+						h("span", { className: "smem-kpi-lbl", key: "l" }, [h(NativeIcon, { key: "i", name: "files", size: 13 }), t("hsum.scanned")]),
+						h("span", { className: "smem-kpi-val", key: "v" }, String(scanned)),
+						h("span", { className: "smem-kpi-sub", key: "s" }, t("hsum.indexArchived", { index: r.indexEntries == null ? "?" : r.indexEntries, archived: r.archivedCount == null ? "?" : r.archivedCount })),
+					]),
+					h("div", { className: "smem-kpi" + (problems > 0 ? " is-warn" : ""), key: "problems" }, [
+						h("span", { className: "smem-kpi-lbl", key: "l" }, [h(NativeIcon, { key: "i", name: "shield", size: 13 }), t("hsum.problems")]),
+						h("span", { className: "smem-kpi-val", key: "v" }, String(problems)),
+						h("span", { className: "smem-kpi-sub", key: "s" }, t("hsum.problemsSub")),
+					]),
+					h("div", { className: "smem-kpi" + (openN > 0 ? " is-warn" : ""), key: "conflicts" }, [
+						h("span", { className: "smem-kpi-lbl", key: "l" }, [h(NativeIcon, { key: "i", name: "alert", size: 13 }), t("hsum.conflicts")]),
+						h("span", { className: "smem-kpi-val", key: "v" }, hasConf ? String(openN) : "—"),
+						h("span", { className: "smem-kpi-sub", key: "s" }, warn ? t("hsum.conflictsWarn") : t("hsum.conflictsSub")),
+					]),
+				]),
 			]);
 		}
 
@@ -1305,11 +1406,11 @@ h("span", { key: "sep", className: "smem-actions-sep", "aria-hidden": "true" }),
 
 		/** 单选按钮组。复用已有的 chip 语言，不另造一套视觉。 */
 		function Seg(props) {
-			return h("div", { className: "smem-chips" }, props.options.map(function (o) {
+			return h("div", { className: "smem-chips smem-picks" }, props.options.map(function (o) {
 				return h("button", {
 					type: "button",
 					key: o.value,
-					className: "smem-chip",
+					className: "smem-chip smem-pick",
 					"data-on": props.value === o.value ? "1" : "0",
 					onClick: function () { if (props.value !== o.value) props.onChange(o.value); },
 				}, o.label);
