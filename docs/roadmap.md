@@ -1,4 +1,4 @@
-# sage-mem 路线图（2026-12-19 更新 · 3.5.1）
+# sage-mem 路线图（2026-12-19 更新 · 3.5.2）
 
 > **发布流程现状（已落地，不用再改）**：push `v*` tag → `.github/workflows/publish.yml`
 > （Trusted Publishing / OIDC，无 token、无 OTP、带 provenance）。tag 必须等于 `package.json` 版本。
@@ -99,6 +99,7 @@
 - **3.4.0 现状**：本轮只迁主题与布局，档位控件保持生产原样，没有删改。
 - **3.5.0 已做**：① 标签改「档位」—— 新增 `archive.modeField`（en `Mode`），`archive.modeTitle` 只留卡片标题与开关；② 排布：字段行 `.smem-archive-mode-row`（`gap:4px 8px`、标签 `min-width:0; font-size:12.5px`，紧挨着右侧分段），说明另起一行 `.smem-archive-mode-note`（`12px / 1.55`）；③ 文案：`archive.cost.report/auto/off` 改成定稿那三句（en 同步），降级提示仍走独立的 `archive.degrade`；④ 默认 `report`、保存即生效并回读、关闭态语义未动。`client-render-test` 8d 加标签 / 行 / 说明 / CSS 守卫，快照 `--update`；全量 8643/0。真实宿主 lab1 实测过（浅 / 深色、切档落盘、刷新后保持）。细节见 CHANGELOG 3.5.0。
 - **3.5.1 补丁（2026-12-19 晚）**：自动做梦 → 设置 → **保留名保护名单**排版修复。`.smem-tidy-scope` 根节点没有任何布局规则，chips / 输入行 / 小标题 / 搜索 / 列表 / 保存按钮全部零间距贴在一起。基础样式 `client/40-styles.js` 给它加 `display:flex; flex-direction:column; gap:8px; min-width:0;`（不进 `.smem-root` 选择器，独立预览也吃得到）；`client-render-test` 11e 加根节点 / CSS 守卫，快照 `--update`，`docs/images/autodream-settings.png` 重出。细节见 CHANGELOG 3.5.1。
+- **3.5.2 补丁（2026-12-19 晚）**：实验性「时间线阶段提醒」。官方时间线把一个叶子标成完成后，sage-mem 在下一步递一句「【阶段完成】有值得记进长期记忆的吗？有就记。」；开关在「实验性」页，默认关、live；只认 `timeline_tasks` 成功结果里的完成项（status=done 或 done 满额），子代理不触发，旧宿主没有 `agent.inject` 就静默跳过。细节见 CHANGELOG 3.5.2。
 
 ---
 

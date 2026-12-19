@@ -844,6 +844,19 @@
 			"pre.compact.err.range": "提前量要是 3–20 的整数",
 			"pre.compact.err.noSettings": "宿主没有提供设置接口",
 
+			// ── 3.5.2：时间线阶段完成后的记忆自检（实验性）────────────────
+			"timeline.nudge.title": "时间线阶段提醒（实验性）",
+			"timeline.nudge.switch": "启用时间线阶段提醒",
+			"timeline.nudge.switch.title": "官方时间线里一个阶段完成时，提醒模型看看有没有值得记进长期记忆的东西",
+			"timeline.nudge.what1": "依赖官方「时间线」插件：在任务树里把一个阶段标成完成后，sage-mem 会往下一步递一句极短的话——「【阶段完成】有值得记进长期记忆的吗？有就记。」",
+			"timeline.nudge.what2": "只提醒、不代写；没装或没启用时间线、或者这一轮没有阶段完成时，什么都不会发生。",
+			"timeline.nudge.what3": "默认关闭；改完立刻生效，不用重启。",
+			"timeline.nudge.status.on": "已开启",
+			"timeline.nudge.status.off": "关闭（默认）",
+			"timeline.nudge.notice.on": "已开启：阶段完成时会给一句提醒",
+			"timeline.nudge.notice.off": "已关闭",
+			"timeline.nudge.err.noSettings": "宿主没有提供设置接口",
+
 			// ── 3.2.x：写后体检（实验性）────────────────────────────────
 			"hygiene.lab.title": "写后体检（实验性）",
 			"hygiene.lab.switch": "启用写后体检",
@@ -1721,6 +1734,19 @@
 			"pre.compact.notice.lead": "Lead time saved as {value} percentage points",
 			"pre.compact.err.range": "Lead time must be an integer between 3 and 20",
 			"pre.compact.err.noSettings": "This host exposes no settings API",
+
+			// ── 3.5.2：timeline stage-complete memory self-check ────────
+			"timeline.nudge.title": "Timeline stage reminder (experimental)",
+			"timeline.nudge.switch": "Enable the Timeline stage reminder",
+			"timeline.nudge.switch.title": "When a stage completes in the official Timeline plugin, remind the model to check whether anything belongs in long-term memory",
+			"timeline.nudge.what1": "Requires the official Timeline plugin: when a stage is marked done in its task tree, sage-mem adds one very short line to the next step, asking whether anything there belongs in long-term memory.",
+			"timeline.nudge.what2": "It only reminds; it never writes for you. If Timeline is not installed or enabled, or no stage completed this turn, nothing happens.",
+			"timeline.nudge.what3": "Off by default; changes take effect immediately without a restart.",
+			"timeline.nudge.status.on": "On",
+			"timeline.nudge.status.off": "Off (default)",
+			"timeline.nudge.notice.on": "On: it will remind when a stage completes",
+			"timeline.nudge.notice.off": "Off",
+			"timeline.nudge.err.noSettings": "This host exposes no settings API",
 
 			// ── 3.2.x：写后体检（实验性）────────────────────────────────
 			"hygiene.lab.title": "Post-write check (experimental)",

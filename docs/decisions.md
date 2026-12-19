@@ -1618,3 +1618,20 @@ switchedHeader(session.requestHeader(), payload.modelSelection)
 - review-c N3（`MIN_MEASURE_GATE = 1024`）保留为计划外有据扩展：夹到不超过阈值、不会把该提醒的段挡住，只为极小阈值时不每步 O(surface)；N4（header 整缺静默跳过）与 N5（普通路径 measure 同一 header）补了接线用例（见 D70）；N6 只记录：便宜门槛用上一次 prompt 侧读数，仅决定是否测压，判定总用精确 measure。
 
 **仍不做 / 仍做不到**：`P1-E` 写入 CAS（D69 原样）；POSIX 真 shell / 真 ssh 双推 / GC 真远端仍只到假远端与脚本形状层；D2 切换步在实验室只做了 mock 级行为（真实会话的根因是 `ctx.get('compaction')` 取不到配置，已修并验证 modelPolicy 生效；模型切换真实 UI 路径未做 lab 实跑）；`writeHygiene` 真实记忆库误报率仍未评测，所以默认仍关。
+
+---
+
+## D72 · 时间线阶段提醒：搭下一步的顺风车，不做完成后追加（3.5.2）
+
+**背景**：「让主代理在事情完成时主动更新记忆」有三个时机都不合适：`turn-stopping` 发生在最终报告已经生成之后，`agent.steer` 会另开一步并把刚写完的报告顶进旧上下文；压缩前提醒又太晚、只剩兜底。官方「时间线」插件把工作拆成任务树，叶子被标成完成时主代理正好还在工作循环里、报告还没写。
+
+**决定**：
+
+1. 新增实验性开关 `experimental.timelineNudge`（0/1，默认关，`live: true`）。位置在设置 → 记忆管理 → 实验性 → 「时间线阶段提醒」。卡片注明依赖官方「时间线」插件；没装或没启用时开关打开也不会有任何事发生。
+2. 不修改官方时间线插件，也不依赖它的内部事件。sage-mem 监听 `tools/result`：`exec.name === 'timeline_tasks'`、`result.isError !== true`、`exec.arguments.tasks` 里至少有一个叶子完成（`status === 'done'`，或省略状态且 `done` 为满额 `[n, n]`）才触发。只改标题、写备注、部分进度、工具失败、别的工具都不触发；同一批完成多个叶子只递一张纸条。
+3. 触发后调用 `agent.inject(notice)` 塞一条来源为 `sage-mem:timeline-nudge`、`form: 'notice'` 的消息，正文固定为「【阶段完成】有值得记进长期记忆的吗？有就记。」（`lib/timeline/nudge.js` 唯一定义）。它被主代理的下一步消费，不另开一轮、不由 sage-mem 额外调模型、不代写记忆。
+4. 子代理（`session.header.origin === 'subagent'`）不注入；旧宿主没有 `agent.inject` 时静默跳过；异常只 warn 一次且绝不冒泡到时间线工具；开关关着时只多一次 `liveExperimental` 读取。
+
+**代价/边界**：官方时间线标注为实验性，工具入参若改名/改形状会导致静默不触发；本功能只盯 `timeline_tasks` 入参里的完成项，不依赖其会话记录格式。提醒只是一句话，不能保证模型一定写；是否写仍按 sage-memory 技能的硬标准由主代理判断。开关默认关；不新增工具/remote/后台调用/定时器。
+
+**验证**：`timeline-nudge-test`（纯判据 + 接线 35 条）、`timeline-nudge-render-test`（卡片 20 条）、`panel-api-test` 第 11 组（传输层/live/边界值）、`schema-surface-test`（getSettings 三处 zod 字段不吞）。隔离实验室（lab5，DSH 0.3.0-rc.4，独立记忆目录，`@deepseek-ai/dsh-timeline@0.3.0-rc.4`）实测：开关可见、点开写盘并回显；会话日志在 `timeline_tasks` 成功之后、最终回答之前记录 `source.kind="sage-mem:timeline-nudge"` 的 next-step notice，主代理下一模型步逐字读到。全量套件与实测细节见 CHANGELOG 3.5.2。

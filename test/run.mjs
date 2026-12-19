@@ -66,6 +66,9 @@ const SUITES = [
   // 2.17.0：压缩前记忆提醒（护栏：触发线与宿主引擎同一条公式 / 开关关=零测压 /
   // 子代理不提醒 / 同档只发一次 / 压缩后复位）。
   'precompact-test.mjs',
+  // 3.5.2：时间线阶段完成后的记忆自检（护栏：只认叶子完成 / 一次调用一张纸条 /
+  // 关着不注入 / 子代理不注入 / 注入失败不冒泡）。
+  'timeline-nudge-test.mjs',
   // 1.6.4：检索诊断报告的可回归守卫（外部审查 RET-01 / OBS-01）。
   'retrieval-report-test.mjs',
   // 1.2.0：注入链拆成纯函数后的直接单测（不需要 new MemoryGateway）。
@@ -259,6 +262,8 @@ const SUITES = [
   'sync-diff-test.mjs',
   // 2.17.0：压缩前提醒那张卡的渲染层 —— 开关写没写对设置、越界有没有先拦住、重挂载读不读回。
   'precompact-render-test.mjs',
+  // 3.5.2：时间线阶段提醒卡的渲染层 —— 依赖说明、只写这一项、拒绝不假装成功、重挂载读回。
+  'timeline-nudge-render-test.mjs',
   // 3.2.x：写后体检面板开关卡的渲染层 —— 只写这一项、重挂载读回、宿主拒绝不假装成功。
   'write-hygiene-render-test.mjs',
   // 2.15.6 起：宿主真实返回值（含失败分支）逐条过 manifest schema —— 六处「代码在、话说不出口」。

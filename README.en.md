@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `3.5.1`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `3.5.2`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -31,6 +31,7 @@ If it is useful to you, a Star is the most direct feedback.
 - [Autodream](#autodream)
 - [Migrating from Claude Code](#migrating-from-claude-code)
 - [Memory Reminder Before Compaction](#memory-reminder-before-compaction-experimental--2170)
+- [Timeline Stage Reminder](#timeline-stage-reminder-experimental--352)
 - [To-do Board](#to-do-board-experimental--since-2111-wrapped-up-in-2150)
 - [Initial memory](#initial-memory-scaffold-the-library-with-an-agent-2120)
 - [External access](#external-access-let-other-agents-read-a-copy-2250)
@@ -540,6 +541,18 @@ What to keep, and whether to keep anything, stays the model's call. The reminder
 Each tier fires once per session and re-arms after a compaction; **subagent sessions are skipped** (their writes would pollute the main memory, and they rarely outlive the turn).
 
 **Cost**: when off it does nothing at all — it does not even measure the context. When on, each step reads a switch and a window projection (cheap); only past half the window does it take one precise measurement (on the same waterfall as the compaction engine, where the cache is already warm). **It cannot make the model comply** — it is a reminder, not a guarantee.
+
+## Timeline Stage Reminder (experimental · 3.5.2)
+
+When a stage is marked done in the official Timeline plugin, sage-mem gives the main agent one very short line:
+
+> 【阶段完成】有值得记进长期记忆的吗？有就记。
+
+Where: Settings → Memory management → Lab → "Timeline stage reminder". **Off by default; takes effect immediately. Requires the official Timeline plugin** — without it installed and enabled, turning the switch on does nothing.
+
+- Only a completed leaf in a successful `timeline_tasks` update counts (`status: 'done'`, or a full `done` count when no status is given). Retitling, notes, partial progress and failed tool calls do not trigger; one tool call produces at most one note, and subagents are skipped.
+- The model reads it on the next step — no extra turn and nothing after the final report. It only reminds, it never writes; what to keep is the main agent's call.
+- While off it adds only one cheap read and does nothing else; older hosts without `agent.inject` are skipped silently.
 
 ## Post-write Check (experimental · since 3.2.0; panel switch added in 3.3.0)
 

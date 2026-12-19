@@ -7,6 +7,43 @@
 
 ---
 
+## 3.5.2
+
+> 发布日：2026-12-19
+
+**主题：实验性「时间线阶段提醒」—— 官方时间线里一个阶段完成时，sage-mem 给主代理递一句极短的记忆自检。**
+
+版本判定：3.5.2（PATCH）｜理由：实验性功能（默认关闭、只在实验性页提供开关），不构成正式功能承诺；未打开前既有行为不变｜宿主侧新增目录 `lib/timeline/nudge.js`、`lib/assembly/timeline-nudge-mount.js`，设置页与 client 产物同步更新
+
+### 行为变更
+
+- 新增实验性开关 `experimental.timelineNudge`（默认 0，live 生效，环境变量 `SAGE_MEM_TIMELINE_NUDGE=1`）。位置：设置 → 记忆管理 → 实验性 → 「时间线阶段提醒」；卡片写明**依赖官方「时间线」插件**、只提醒不代写。
+- 官方时间线插件把一个叶子阶段标成完成、`timeline_tasks` 工具成功返回后，sage-mem 调用 `agent.inject(...)` 在下一步塞入一条 notice：`【阶段完成】有值得记进长期记忆的吗？有就记。` 模型在写最终报告之前看到它；不另开一轮、sage-mem 不额外调模型、不代写记忆。
+- 只认 `timeline_tasks` 成功更新里的完成项（`status: 'done'`，或省略状态时 `done` 为满额）。同一批完成多个阶段只递一张纸条；改标题 / 写备注 / 部分进度 / 工具失败 / 别的工具都不触发。
+- 子代理（`session.header.origin === 'subagent'`）不注入；旧宿主没有 `agent.inject` 时静默跳过；注入异常只 warn 一次、绝不冒泡到 `tools/result`；开关关着只多一次 `liveExperimental` 读取。
+- 注入来源标识为 `sage-mem:timeline-nudge`、`form: 'notice'`，不进真人消息统计；不写会话记录以外的任何文件。
+
+### 不变
+
+- 未开开关时行为与 3.5.1 逐字相同；不修改官方时间线插件、不新增工具 / remote / 后台调用 / 定时器。
+- 官方时间线没装、没启用，或本轮没有阶段完成时，开关打开也不会有任何事发生。
+- 既有实验项默认值、设置协议、记忆格式、检索与写入路径全部不动。
+
+### 新增测试
+
+- `test/timeline-nudge-test.mjs`（35 条）：完成判据（status/done/部分进度/备注/非法形状）、开关、notice 形状与文案、一次调用只注入一张、工具失败 / 其它工具不触发、子代理跳过、旧宿主与抛错不冒泡。
+- `test/timeline-nudge-render-test.mjs`（20 条）：实验性页卡片渲染、依赖说明、只写 `{timelineNudge}`、开 / 关 / 拒绝 / 重挂载读回。
+- `test/panel-api-test.mjs` 第 11 组（新增 12 条）：传输层不剥 `timelineNudge`、live 不提示重启、落盘、越界拒绝且零写盘。
+- `test/schema-surface-test.mjs`：`experimental` / `pendingExperimental` 里的 `timelineNudge` 不被 zod 剥掉。
+- `test/fixtures/client-snapshots.json`：实验性页新增卡片，`initial-guide` 屏哈希经 `--update` 重生成（有意 UI 变更）。
+- 全量 `node test/run.mjs`：**8716 passed, 0 failed，约 93 s**。
+
+### 实测
+
+- 独立实验室（`lab5`，DSH 0.3.0-rc.4 宿主，profile `rig-lab5`，独立记忆目录）装 3.5.2 候选包与 `@deepseek-ai/dsh-timeline@0.3.0-rc.4`；设置 → 记忆管理 → 实验性 →「时间线阶段提醒」卡片实机可见，点开关后变为「已开启」并回显「✓ 已开启：阶段完成时会给一句提醒」，设置写入隔离环境 `settings.json`（`experimental.timelineNudge=1`）。
+- 同一环境新建会话，让主代理只用时间线工具建一个「验收节点」并标成 done：会话日志在 `timeline_tasks` 成功之后、最终回答之前，出现 `target: "next-step"` 的一条消息，`source.kind = "sage-mem:timeline-nudge"`、`form: "notice"`，正文逐字为「【阶段完成】有值得记进长期记忆的吗？有就记。」；主代理在下一模型步读到并在回复中逐字确认，且未写入任何记忆文件（按验收要求）。最终回答后未再有注入。
+- 界面实机截图核对（1246×803）：卡片标题、依赖官方时间线插件说明、只提醒不代写说明、开启态与回执均正常。生产 profile 与生产设置文件未被改动。
+
 ## 3.5.1
 
 > 发布日：2026-12-19

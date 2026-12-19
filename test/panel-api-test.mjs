@@ -455,6 +455,49 @@ group('10. experimental.writeHygiene：面板开关可读可写、live 生效、
   await gw.setSettings({ experimental: { writeHygiene: 0 } })
 }
 
+// ── 11. 3.5.2 时间线阶段提醒：传输层不剥、live 生效、默认关、严格校验 ──
+group('11. experimental.timelineNudge：面板开关可读可写、live 生效、默认关')
+{
+  delete process.env.SAGE_MEM_TIMELINE_NUDGE
+  const t0 = await gw.getSettings()
+  ok(t0.experimental && t0.experimental.timelineNudge === 0, '默认 timelineNudge=0（公开默认关）', JSON.stringify(t0.experimental))
+  ok(t0.pendingExperimental && t0.pendingExperimental.timelineNudge === 0, 'pendingExperimental 也带 timelineNudge=0',
+    JSON.stringify(t0.pendingExperimental))
+
+  const set = await gw.setSettings({ experimental: { timelineNudge: 1 } })
+  ok(set.ok === true, '面板写 {experimental:{timelineNudge:1}} 成功', JSON.stringify(set))
+  ok(set.restartRequired === false, 'timelineNudge 带 live 标记 → 不提示重启', JSON.stringify({ rr: set.restartRequired }))
+  const disk = JSON.parse(readFileSync(SETTINGS_FILE, 'utf8'))
+  ok(disk.experimental && disk.experimental.timelineNudge === 1, '落到 settings.json.experimental.timelineNudge',
+    JSON.stringify(disk.experimental))
+  const t1 = await gw.getSettings()
+  ok(t1.experimental.timelineNudge === 1 && t1.pendingExperimental.timelineNudge === 1,
+    '改完立刻生效：experimental 与 pending 都是 1（live 覆盖层生效，不用重启）',
+    JSON.stringify({ active: t1.experimental.timelineNudge, pending: t1.pendingExperimental.timelineNudge }))
+
+  const before = readFileSync(SETTINGS_FILE, 'utf8')
+  for (const [label, patch, expect] of [
+    ['越界', { experimental: { timelineNudge: 2 } }, 'must be an integer in [0, 1]'],
+    ['负值', { experimental: { timelineNudge: -1 } }, 'must be an integer in [0, 1]'],
+    ['类型不对', { experimental: { timelineNudge: '开' } }, 'must be a number'],
+  ]) {
+    const r = await gw.setSettings(patch)
+    ok(r.ok === false && String(r.error).includes(expect), `拒绝：timelineNudge ${label}`, JSON.stringify(r))
+  }
+  ok(readFileSync(SETTINGS_FILE, 'utf8') === before, '被拒的 timelineNudge 一次都没写盘')
+
+  const { TYPERT } = await import(new URL('typert.host.js', LIB).href)
+  const inv = new Map(TYPERT.invocations.map((i) => [i.method, i]))
+  const rs = inv.get('getSettings').result.schema.safeParse(await gw.getSettings())
+  ok(rs.success && rs.data.experimental.timelineNudge === 1 && rs.data.pendingExperimental.timelineNudge === 1,
+    'getSettings 的 strict schema 保留了 timelineNudge（没被 zod 剥掉）',
+    rs.success ? JSON.stringify({ a: rs.data.experimental.timelineNudge, p: rs.data.pendingExperimental.timelineNudge }) : JSON.stringify(rs.error?.issues?.slice(0, 3)))
+  const patchCodec = inv.get('setSettings').parameters[0].codec.schema
+  const parsed = patchCodec.safeParse({ experimental: { timelineNudge: 1 } })
+  ok(parsed.success && parsed.data.experimental.timelineNudge === 1, 'setSettings 的 patch schema 认得并保留 experimental.timelineNudge')
+  await gw.setSettings({ experimental: { timelineNudge: 0 } })
+}
+
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
