@@ -1,4 +1,4 @@
-# sage-mem 路线图（2026-12-18 更新 · 3.4.0）
+# sage-mem 路线图（2026-12-19 更新 · 3.5.0）
 
 > **发布流程现状（已落地，不用再改）**：push `v*` tag → `.github/workflows/publish.yml`
 > （Trusted Publishing / OIDC，无 token、无 OTP、带 provenance）。tag 必须等于 `package.json` 版本。
@@ -91,12 +91,13 @@
 
 ---
 
-## 待办 · 自动归档「档位」字段对齐（2026-12-18 记，后续做；不在 3.4.0）
+## 3.5.0 · 自动归档「档位」字段对齐 —— **已发（2026-12-19）**
 
 - **现状（功能在）**：自动归档卡「运行」段已有两档 Seg：`只出报告` / `满足条件自动跑`（真身 `autoArchive`；关闭由卡头开关承担）。生产里这一行的标签是 `archive.modeTitle`（文案「自动归档」），排在「自动归档做什么」三条说明之后；成本与降级说明用 `archive.cost.*`、`archive.degrade`。
 - **与界面定稿的差异（外观 / 文案）**：定稿里同一组档位的字段标签是「档位」，用「左标签 + 右分段」的字段排布，说明另起一行（「只出报告是最保守的一档：…」/「满足条件自动跑会真的把记忆移进 archive/ —— 只移不删，随时可以恢复。」），与生产文案不同。
 - **后续要做**：把这一行按定稿对齐（标签、排布、说明文案）；决定是新增 i18n 键还是复用 `archive.modeTitle`；保持默认档（只出报告）、保存即生效、以及 `auto` 且自动做梦为只出报告时的降级提示语义不变；同步 `client-render-test` 里自动归档档位的断言与界面快照。
 - **3.4.0 现状**：本轮只迁主题与布局，档位控件保持生产原样，没有删改。
+- **3.5.0 已做**：① 标签改「档位」—— 新增 `archive.modeField`（en `Mode`），`archive.modeTitle` 只留卡片标题与开关；② 排布：字段行 `.smem-archive-mode-row`（`gap:4px 8px`、标签 `min-width:0; font-size:12.5px`，紧挨着右侧分段），说明另起一行 `.smem-archive-mode-note`（`12px / 1.55`）；③ 文案：`archive.cost.report/auto/off` 改成定稿那三句（en 同步），降级提示仍走独立的 `archive.degrade`；④ 默认 `report`、保存即生效并回读、关闭态语义未动。`client-render-test` 8d 加标签 / 行 / 说明 / CSS 守卫，快照 `--update`；全量 8643/0。真实宿主 lab1 实测过（浅 / 深色、切档落盘、刷新后保持）。细节见 CHANGELOG 3.5.0。
 
 ---
 

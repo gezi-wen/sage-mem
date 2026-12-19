@@ -3005,18 +3005,34 @@ async function main() {
     // 「锁定 / feedback_* 不入选」那句跟随阈值一起挪到了「设置」段（见 ③），这里不再重复断言。
 
     // ② 两档策略留在这张卡里（一处设定）；「关闭」2.5.0 起交给卡头的开关，不再占一档
+    // 3.5.0：「档位」字段对齐界面定稿 —— 标签是「档位」、左标签 + 右分段、说明另起一行。
+    const paneEl = archivePane(tree)
+    const cardTitle = textOf(all(paneEl, byClass('smem-modcard-title'))[0])
+    ok(cardTitle === '自动归档', `卡片标题仍是「自动归档」（实际：${cardTitle}）`)
+    const modeRow = all(paneEl, byClass('smem-archive-mode-row'))[0]
+    ok(!!modeRow, '档位是独立的一行（.smem-archive-mode-row）')
+    const modeLabel = modeRow && all(modeRow, (n) => n.type === 'span' && byClass('smem-autodream-key')(n))[0]
+    ok(!!modeLabel && textOf(modeLabel) === '档位', `档位行的字段标签是「档位」（实际：${modeLabel ? textOf(modeLabel) : '无'}）`)
+    const rowBtns = modeRow ? all(modeRow, (n) => n.type === 'button').map(textOf) : []
+    ok(JSON.stringify(rowBtns) === JSON.stringify(['只出报告', '满足条件自动跑']),
+      `左标签右边紧跟着两档分段（实际：${rowBtns.join(' / ')}）`)
+    ok(rowBtns.indexOf('关闭') < 0, '「关闭」不再是一档（开关是唯一的关闭入口）')
     const segLabels = all(archivePane(tree), (n) => n.type === 'button').map(textOf)
     ok(segLabels.indexOf('只出报告') >= 0 && segLabels.indexOf('满足条件自动跑') >= 0,
       `两档策略都在这张卡里（${segLabels.filter((x) => /只出报告|自动跑/.test(x)).join(' / ')}）`)
-    ok(segLabels.indexOf('关闭') < 0, '「关闭」不再是一档（开关是唯一的关闭入口）')
     const sw = all(archivePane(tree), (n) => n.type === 'button' && byClass('smem-switch')(n))[0]
     ok(!!sw && sw.props['aria-checked'] === 'true', '卡头开关表达当前是「开」（aria-checked=true）')
-    // 代价说明跟着档位走（原来在自动做梦那页，随两档一起挪过来）
-    ok(pane.indexOf('只出报告：候选写进整理报告，一个文件都不动') >= 0, '当前档的代价说明就在开关下面')
+    // 说明另起一行（不在字段行里）；当前档的说明跟着档位走
+    const modeNote = all(paneEl, byClass('smem-archive-mode-note'))[0]
+    ok(!!modeNote && modeNote !== modeRow, '说明是字段行之外的独立一段（.smem-archive-mode-note）')
+    ok(!!modeNote && textOf(modeNote) === '只出报告是最保守的一档：只把「哪些会被收走」列进报告，一个文件都不动。',
+      `默认档（只出报告）的说明对齐定稿（实际：${modeNote ? textOf(modeNote) : '无'}）`)
+    ok(!!modeNote && all(modeNote, (n) => n.type === 'button').length === 0, '说明段里没有混进控件')
     click(all(archivePane(tree), (n) => n.type === 'button' && textOf(n) === '满足条件自动跑')[0])
     tree = await rt.settle(C, {})
-    ok(treeText(archivePane(tree)).indexOf('会真的把候选移进 archive/（只移不删，随时可恢复）') >= 0,
-      'auto 档说清「真的移动文件、只移不删」')
+    const autoNote = all(archivePane(tree), byClass('smem-archive-mode-note'))[0]
+    ok(!!autoNote && textOf(autoNote) === '满足条件自动跑会真的把记忆移进 archive/ —— 只移不删，随时可以恢复。',
+      `auto 档说明对齐定稿（真的移动文件、只移不删，实际：${autoNote ? textOf(autoNote) : '无'}）`)
     ok(treeText(archivePane(tree)).indexOf('这一档会自动降级成只出报告') >= 0, 'auto 档说清只读模式下的降级')
     ok(treeText(tree).indexOf('自动归档已设为「满足条件自动跑」') >= 0, '保存成功有明确反馈')
 
@@ -3027,7 +3043,7 @@ async function main() {
     ok(all(archivePane(tree), (n) => n.type === 'button' && textOf(n) === '保存归档条件')[0],
       '切到「设置」段才看到阈值与保存按钮')
     ok(treeText(archivePane(tree)).indexOf('锁定') >= 0, '写明锁定的记忆不会被选中（在设置段里，与阈值同屏）')
-    ok(treeText(archivePane(tree)).indexOf('三个阈值') < 0 && treeText(archivePane(tree)).indexOf('只出报告：候选写进整理报告') < 0,
+    ok(treeText(archivePane(tree)).indexOf('三个阈值') < 0 && treeText(archivePane(tree)).indexOf('只出报告是最保守的一档') < 0,
       '运行段的档位与代价说明不在设置段里（两段真的分开）')
     const nums = all(archivePane(tree), (n) => n.type === 'input' && String((n.props || {}).className || '').indexOf('smem-num') >= 0)
     ok(nums.length === 3, `三个阈值输入框（实际 ${nums.length}）`)
@@ -3043,6 +3059,15 @@ async function main() {
     tree = await rt.settle(C, {})
     ok(ad.st.calls.some((c) => c[0] === 'setConfig' && c[1] && c[1].archiveAfterDaysProject === 30),
       '改阈值会调 setConfig({ archiveAfterDaysProject: 30 })', JSON.stringify(ad.st.calls.filter((c) => c[0] === 'setConfig')))
+
+    // ⑤ 「档位」字段排布与说明的 CSS 守卫（对齐定稿的 .field / .lbl / .fld-note）
+    const css = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+    ok(/\.smem-root \.smem-archive-mode-row\{ gap:4px 8px; \}/.test(css),
+      '字段行与分段间距对齐定稿（gap:4px 8px）')
+    ok(/\.smem-root \.smem-archive-mode-row \.smem-autodream-key\{ min-width:0; font-size:12\.5px; \}/.test(css),
+      '字段标签不设 min-width、字号 12.5px（左标签紧挨右分段）')
+    ok(/\.smem-root \.smem-archive-mode-note\{ font-size:12px; line-height:1\.55; color:var\(--sm-text-2\); \}/.test(css),
+      '说明段字号 12px / 行高 1.55（对齐定稿 .fld-note）')
   }
 
   // ── 8e. 自动做梦的设置里不再重复放「自动归档」策略（一处设定） ──────────────
@@ -4553,6 +4578,8 @@ async function main() {
     const cardOf = () => all(tree, byClass('smem-archive-settings'))[0]
     const t4 = treeText(cardOf())
     ok(t4.indexOf('What auto-archive does') >= 0, '自动归档卡 · 运行段是英文（标题）')
+    ok(t4.indexOf('Mode') >= 0 && t4.indexOf('Report only is the most conservative option') >= 0,
+      '自动归档卡 · 运行段的字段标签与档位说明是英文（Mode / 说明）')
     ok(!hasCjk(t4), '自动归档卡 · 运行段整段无中文')
     click(all(cardOf(), (n) => n.type === 'button' && textOf(n) === 'Settings')[0])
     tree = await rt.settle(C, {})

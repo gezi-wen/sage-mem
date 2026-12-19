@@ -738,6 +738,10 @@ body:not([data-ds-dark-theme]) .smem-root .smem-toast{ border-color:var(--sm-pop
 .smem-root .smem-autodream-sec{ gap:8px; }
 .smem-root .smem-autodream-row{ gap:6px 10px; }
 .smem-root .smem-autodream-note{ font-size:12.5px; line-height:1.6; color:var(--sm-text-2); }
+/* 自动归档「档位」字段：左标签 + 右分段，说明另起一行（对齐界面定稿） */
+.smem-root .smem-archive-mode-row{ gap:4px 8px; }
+.smem-root .smem-archive-mode-row .smem-autodream-key{ min-width:0; font-size:12.5px; }
+.smem-root .smem-archive-mode-note{ font-size:12px; line-height:1.55; color:var(--sm-text-2); }
 .smem-root .smem-status{ font-size:12.5px; color:var(--sm-text-2); }
 .smem-root .smem-picks.smem-chips{ padding:2px; border-radius:9px; }
 .smem-root .smem-chip.smem-pick{ min-height:28px; padding:4px 11px; font-size:12.5px; }

@@ -179,12 +179,14 @@
 						h("div", { className: "smem-autodream-note", key: "p3" }, t("archive.intro3")),
 					]),
 					// ── 两档策略（「关闭」已删，见 D39）──
+					// 字段标签是「档位」而不是卡片标题「自动归档」：左标签 + 右分段，
+					// 说明另起一行（对齐界面定稿）。卡片标题 / 开关仍用 archive.modeTitle。
 					h("div", { className: "smem-autodream-sec", key: "mode" }, [
 						mode === "off"
 							? h("div", { className: "smem-modcard-off", key: "offNote" }, t("archive.note.offStop"))
 							: null,
-						h("div", { className: "smem-autodream-row", key: "r" }, [
-							h("span", { className: "smem-autodream-key", key: "k" }, t("archive.modeTitle")),
+						h("div", { className: "smem-autodream-row smem-archive-mode-row", key: "r" }, [
+							h("span", { className: "smem-autodream-key", key: "k" }, t("archive.modeField")),
 							h(Seg, {
 								key: "v", value: mode === "off" ? lastMode : mode,
 								options: [
@@ -195,7 +197,7 @@
 							}),
 							busy ? h("span", { className: "smem-status", key: "s" }, t("archive.action.saving")) : null,
 						]),
-						h("div", { className: "smem-autodream-note", key: "cost" }, costText(mode)),
+						h("div", { className: "smem-autodream-note smem-archive-mode-note", key: "cost" }, costText(mode)),
 						mode === "auto" && !c.apply
 							? h("div", { className: "smem-autodream-note smem-ad-warn", key: "deg" }, t("archive.degrade"))
 							: null,
