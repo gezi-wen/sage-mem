@@ -7,6 +7,40 @@
 
 ---
 
+## 3.5.1
+
+> 发布日：2026-12-19
+
+**主题：自动做梦 → 设置 → 保留名保护名单的排版修复 —— 子项不再零间距贴在一起。**
+
+版本判定：3.5.1（PATCH）｜理由：只修设置页里一块的排版，不改功能、文案、配置、工具与协议｜运行时源文件 1（`client/40-styles.js`，1 条 CSS 规则）+ 生成物 `lib/client.js`、README 展示图 1 张｜护栏内
+
+### 行为变更
+
+- **保留名保护名单块恢复纵向间距**：自动做梦卡「设置」段里的「保留名保护名单」由 `client/65-tidy-scope.js` 输出一个 `.smem-tidy-scope` 根节点，九个子项（内置固定 chips、自定义 chips、加入名单输入行、小标题、两条说明、搜索、勾选列表、保存行、回执）都直接住在里面。这个根节点此前没有任何布局规则：块级堆叠、外边距全为 0，于是两排 chips 贴在一起，输入框（聚焦时的 3px 光圈更明显）紧贴上一排 chips，下方小标题 / 列表 / 保存按钮也全部首尾相接。
+- **修法**：基础样式 `client/40-styles.js` 为 `.smem-tidy-scope` 增加 `display:flex; flex-direction:column; gap:8px; min-width:0;`（8px 与生产环境相邻 `.smem-autodream-sec` 的行距一致）。整块含 2 个自定义保留名时，lab1 实测根节点 `display:flex; flex-direction:column; gap:8px`，9 个可见子项之间的 8 处间隙全部为 8px（修前全为 0px）；聚焦光圈不再压到上一行。
+- 规则写在基础样式里、不用 `.smem-root` 主题选择器，所以脱离宿主（没有 `.smem-root` 包裹）的独立预览 / README 展示图也能应用这条间距。
+
+### 不变
+
+- 无文案、控件名、控件数量、顺序或行为变化；无配置项、remote、工具、数据格式变化。「加入名单 / 删除 chip / 保存这份名单」与「需重启 DSH 才生效」等语义全部照旧。
+- 其余屏、自动归档卡、自动做梦卡其余段落均未动。
+
+### 新增测试
+
+- `test/client-render-test.mjs` 11e：断言保留名块有独立根节点 `.smem-tidy-scope`，内置 chips / 自定义 chips / 输入行是根节点下相邻的前三个兄弟（没有外层行容器替它们撑间距）；三条 CSS 守卫（`.smem-tidy-scope{display:flex;flex-direction:column;gap:8px;min-width:0;}`、与 `.smem-root .smem-autodream-sec{ gap:8px; }` 同节奏、且不限定在 `.smem-root` 下）。`client-render-test` 887 passed, 0 failed。
+- `test/fixtures/client-snapshots.json` 用 `--update` 重生成（CSS 内嵌在快照里，逐屏哈希随之更新）。
+- `docs/images/autodream-settings.png` 用 `npm run images` 重出（README 的设置页展示图能直接看到新的间距）。
+- 全量 `node test/run.mjs`：**8648 passed, 0 failed，104.8 s**。
+
+### 实测
+
+- 真实 DSH 宿主（独立实验室实例装 3.5.1 候选包，1246×803，浅色）：自动整理 → 自动做梦 → 设置；临时加两个自定义保留名（`project_heartscape.md`、`project_self-cognition.md`）以复现截图场景。修前 `.smem-tidy-scope` 为 `display:block`、`gap:normal`，相邻子项 y 首尾相接（159..184、184..210、210..242…）；修后 `display:flex; flex-direction:column; gap:8px; min-width:0`，9 个可见子项的 8 处间隙全为 8px（两排 chips：171→179；chips 行→输入行：205→213；输入行→小标题：245→253；列表→保存行：564→572）。浅 / 深色各看过一张截图。
+- lab 临时添加的两个保留名已清掉，reserved.json 恢复原状（无该文件）。
+- 全量：`node test/run.mjs` **8648 passed, 0 failed，104.8 s**。
+
+---
+
 ## 3.5.0
 
 > 发布日：2026-12-19

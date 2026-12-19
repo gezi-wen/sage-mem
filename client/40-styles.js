@@ -157,6 +157,9 @@
 			".smem-cand-reason{font-size:12px;color:var(--dsw-alias-label-secondary);border-left:2px solid var(--dsw-alias-border-l2);padding-left:8px;overflow-wrap:anywhere;}",
 			".smem-cand-act{display:flex;justify-content:flex-end;}",
 			".smem-raw-names{display:flex;gap:6px;flex-wrap:wrap;}",
+			// 保留名名单块（65-tidy-scope）：chips / 输入行 / 小标题 / 搜索 / 列表 / 保存都直接收在
+			// 根节点里，根节点必须是列向 flex 并给出间隔，否则它们零间距贴在一起。
+			".smem-tidy-scope{display:flex;flex-direction:column;gap:8px;min-width:0;}",
 			// 自动做梦的二级分组：导航用**下划线**（跟筛选 chip、动作按钮区分开，三种层级三种形状）。
 			".smem-subtabs{display:flex;gap:16px;border-bottom:1px solid var(--dsw-alias-border-l2);margin:2px 0 8px;}",
 			".smem-subtab{background:none;border:0;padding:5px 1px 7px;font-size:12.5px;font-family:inherit;color:var(--dsw-alias-label-secondary);cursor:pointer;position:relative;}",

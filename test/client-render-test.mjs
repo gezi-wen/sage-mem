@@ -3427,6 +3427,22 @@ async function main() {
     ok(delCall && delCall[1] && JSON.stringify(delCall[1].reserved) === JSON.stringify(['notes_two.md']),
       `删除只删用户自己那条（${JSON.stringify(delCall && delCall[1].reserved)}）`)
     ok(all(cardByKey(tree, 'reserved'), byClass('smem-chip--fixed')).length === 2, '删完内置两个仍在（removed 只作用于 reservedExtra）')
+
+    // 3.5.1：保留名块由 65 分片自己出一个根节点，多行控件都直接住在里面 ——
+    // 以前根节点没有任何样式，chips / 输入 / 小标题 / 列表 / 保存按钮零间距贴在一起。
+    const tidyScope = all(cardByKey(tree, 'reserved'), byClass('smem-tidy-scope'))[0]
+    ok(!!tidyScope, '保留名块有独立根节点 .smem-tidy-scope')
+    const tidyKids = tidyScope ? (tidyScope.children || (tidyScope.props && tidyScope.props.children) || []) : []
+    const tidyCls = (n) => String((n && n.props && n.props.className) || '')
+    ok(tidyKids.length >= 6 && tidyCls(tidyKids[0]).indexOf('smem-raw-names') >= 0 &&
+      tidyCls(tidyKids[1]).indexOf('smem-raw-names') >= 0 && tidyCls(tidyKids[2]).indexOf('smem-autodream-row') >= 0,
+      '内置 chips / 自定义 chips / 输入行是根节点下的相邻兄弟（没有外层行容器替它们撑间距）')
+    const cssTidy = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
+    ok(/\.smem-tidy-scope\{display:flex;flex-direction:column;gap:8px;min-width:0;\}/.test(cssTidy),
+      '根节点用列向 flex + gap 8px 形成纵向节奏（否则子项零间距相贴）')
+    ok(/\.smem-root \.smem-autodream-sec\{ gap:8px; \}/.test(cssTidy),
+      '保留名块的 8px 行距与生产环境相邻 .smem-autodream-sec 的 8px 节奏一致')
+    ok(!/\.smem-root \.smem-tidy-scope\{/.test(cssTidy), '这条基础布局规则不限定在 .smem-root 下（独立预览也吃得到）')
   }
 
   // ── 12. 保留名文件不存在 → 显式「新建」 ──────────────────────────────────
