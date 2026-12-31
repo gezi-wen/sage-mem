@@ -1317,6 +1317,12 @@
 							});
 						});
 					} catch (e) {
+						// 第二个槽 inject 失败时，反序清掉第一个已注册的句柄，别留半套注册。
+						for (const dispose of [todoBoardTitleDispose, todoBoardBodyDispose]) {
+							if (typeof dispose === "function") {
+								try { dispose(); } catch (inner) { /* 清理失败不掩盖原始错误 */ }
+							}
+						}
 						todoBoardBodyDispose = null;
 						todoBoardTitleDispose = null;
 					}

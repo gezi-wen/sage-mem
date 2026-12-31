@@ -113,6 +113,8 @@ const SUITES = [
   'mirror-policy-test.mjs',
   'mirror-export-test.mjs',
   'mirror-mcp-test.mjs',
+  // 3.6.3：mirror 卸载与 refresh 的竞态（读设置 await 期间 dispose）。
+  'mirror-mount-test.mjs',
   // 2.26.0 写侧 —— 提交校验（纯）→ intake 落盘（唯一写盘点）→ 归并器（唯一写主库的新入口）。
   'intake-policy-test.mjs',
   'intake-store-test.mjs',
@@ -163,6 +165,8 @@ const SUITES = [
   // `malformed prompt variable reference`，整轮对话失败。
   'recall-context-literal-test.mjs',
   'host-facts-test.mjs',
+  // 3.6.3：warnLog 在 0.4.1 严格 inject / logger.warn 抛错时回落 console.warn，不冒泡。
+  'warn-log-test.mjs',
   'archive-test.mjs',
   // 2.14.0 记忆治理：孤儿归档件（②）与索引瘦身提案（③）—— 两项都**不进 problems**，
   // 所以它们坏掉的方式是「悄悄什么都不报」，只有专门的套件盯得住。

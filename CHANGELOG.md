@@ -7,6 +7,39 @@
 
 ---
 
+## 3.6.3
+
+> 发布日：2026-12-31
+
+**主题：3.6.x 审查清扫 —— 0.4.1 服务取用兜底、卸载竞态、槽位注册半失败清理、文档残留修正。**
+
+版本判定：3.6.3（PATCH）｜理由：都是小修与文档校正，无新增能力、无配置/协议/数据格式变化｜运行时源文件 4（`lib/memory/util.js`、`lib/assembly/mirror-mount.js`、`lib/assembly/precompact-mount.js`、`client/79-todo-board.js`）+ 生成物 `lib/client.js` + 文档 2
+
+### 行为变更
+
+- **`warnLog` 不再直接读 `ctx.logger`**：优先 `ctx.get('logger')`，拿不到再试直接属性（包 try/catch），最后回落 `console.warn`；`logger.warn` 自身抛错也回落。0.4.1 严格 inject 下 catch 块里的告警不会变成二次异常。
+- **镜像导出的卸载竞态**：`mountMirror.refresh()` 在 `await readExternal()`、`await mcp.stop()`、`await mcp.start()` 之后复查 `disposed`；卸载期间恢复的 refresh 不再起 watcher / poll / MCP 端点（若 `mcp.start` 已在途，立刻停掉）。
+- **压缩前提醒的 fiber 守卫**：异步边界后的 `ctx.fiber?.assertActive` 改为 `ctx.get('fiber')` + 保护性属性回落；取不到就跳过这条可选守卫，不再让注入被外层 catch 静默吞掉。
+- **待办看板槽位注册半失败清理**：第二个 `slots.inject` 抛错时反序调用已取得的第一槽 disposer，再清空两个句柄，不再残留「正文槽已注册、标题槽未注册」。
+- **README 修正**：英文环境变量表最后一行重复乱码删除；`access.json` 字段 `use` 改为 `readRev`（中英文）；兼容性段 peer 口径改为当前 `@deepseek-ai/cordis ^4.0.2`（dev 钉 4.1.0）+ 其余 DSH 包 `>=0.1.2-rc.1`。
+
+### 不变
+
+- 自动整理 / 自动归档 / 外部访问 / 压缩前提醒 / 待办看板的功能语义、配置键、remote、工具与数据格式均未改变；无配置迁移。
+
+### 新增测试
+
+- `test/warn-log-test.mjs`（5 条）：`ctx.get(logger)` 优先、属性回落、严格 inject 取 logger 抛错回落 console、`logger.warn` 抛错回落、sessionId 后缀。
+- `test/mirror-mount-test.mjs`（3 条）：读设置 await 期间 dispose → 不启动 watcher / MCP；dispose 后再 refresh 不读设置。
+- `test/todo-board-render-test.mjs` 第 5 组（+3 条）：槽位注册半失败时反序清理已注册句柄。
+- 全量 `node test/run.mjs`：**8772 passed, 0 failed，105.9 s**。
+
+### 实测
+
+- 本地全量 8772 passed / 0 failed；新增 5 + 3 + 3 条断言随套件通过。
+
+---
+
 ## 3.6.2
 
 > 发布日：2026-12-31

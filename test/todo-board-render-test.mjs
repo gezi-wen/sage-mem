@@ -101,7 +101,7 @@ runFragments(PARTS, sources, sandbox, [
   'const react = __testReact;',
   // 00-header.js 在真实产物里提供这两行；这里只拼中段分片，得自己补上。
   'const h = react.createElement;',
-  'globalThis.__board = { Board: TodoBoard, apply: applyTodoBoard, internals: exports.todoBoardInternals };',
+  'globalThis.__board = { Board: TodoBoard, apply: applyTodoBoard, setCtx: function (c) { todoBoardCtx = c; }, internals: exports.todoBoardInternals };',
 ].join('\n'))
 
 const B = sandbox.__board
@@ -223,6 +223,34 @@ async function main() {
   // 2.15.2：宿主说了「截断 / 跳过」就必须在界面上说出来。
   ok(/还有未列出/.test(textOf(treeCp)), '宿主报告截断时界面明确说「还有未列出的」')
   ok(/2 个任务读不出/.test(textOf(treeCp)), '宿主报告跳过时界面说出跳过了几个')
+
+  // ── 5. 槽位注册半失败：第一个槽的句柄必须被清掉 ──────────────────────
+  console.log('\n── 5. 槽位注册半失败清理 ──')
+  {
+    let disposedBody = 0
+    let disposedTitle = 0
+    let injectCalls = 0
+    const fakeCtx = {
+      get: () => null,
+      slots: {
+        inject(name, cb) {
+          injectCalls += 1
+          if (injectCalls === 1) {
+            cb()
+            return () => { disposedBody += 1 }
+          }
+          throw new Error('title slot failed')
+        },
+        register() { return () => { disposedTitle += 1 } },
+      },
+    }
+    B.setCtx(fakeCtx)
+    B.apply(true)
+    ok(injectCalls === 2, `先后尝试注册 body 与 title 两个槽（实际 ${injectCalls} 次）`)
+    ok(disposedBody === 1, '第二个槽抛错时，已注册的第一个槽句柄被调用清理')
+    ok(disposedTitle === 0, '未成功注册的 title 槽不会被误清')
+    B.apply(false)
+  }
 
   console.log(`\n结果：${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
