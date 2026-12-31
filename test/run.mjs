@@ -20,6 +20,8 @@ import { join } from 'node:path'
 /** 固定顺序：先纯函数与引擎层，再产物对表，最后客户端真执行。 */
 const SUITES = [
   'ad-smoke.mjs',
+  // 3.6.1：0.4.1 严格 inject 下 ctx 属性回落抛错时，autodream 服务解析/定时器退回全局实现。
+  'autodream-service-test.mjs',
   // 2.4.0：整理声明必须逐条列出「被删掉的事实」（2026-11-05 实测：压缩时删掉仍然生效的
   // 「到期 2027-10-03」账，审计全绿却漏）。纯函数 + 真实工具链路两层都钉住。
   'autodream-facts-test.mjs',

@@ -7,6 +7,34 @@
 
 ---
 
+## 3.6.1
+
+> 发布日：2026-12-31
+
+**主题：修复 DSH 0.4.1 下 autodream 初始化取 `timer` 服务抛错 —— 定时器退回全局实现，自动整理恢复调度。**
+
+版本判定：3.6.1（PATCH）｜理由：修已有功能在宿主新版本上的兼容性，无新增能力、无设置/协议/数据格式变化｜运行时源文件 1（`lib/autodream/engine.js`）+ 新增测试 1
+
+### 行为变更
+
+- `AutodreamEngine.svc(name)` 在 `ctx.get(name)` 返回 undefined、回落到直接属性时，捕获 Cordis 0.4.1 对未声明 `inject` 的实例抛出的 `cannot get property "timer" without inject`，返回 undefined；`start()` 按既有退化路径改用全局 `setInterval` / `setTimeout`，autodream 不再在启动时初始化失败。
+- 正常宿主（`ctx.timer.interval` / `timeout` 可用）与旧宿主（`ctx.get` 不存在、属性可读）路径不变；`ctx.get` 自身抛错仍向上冒，由 `mountAutodream` 捕获并留痕。
+
+### 不变
+
+- 自动整理 / 自动归档行为、配置、remote、工具与前端均不变；不新增定时器语义。
+
+### 新增测试
+
+- `test/autodream-service-test.mjs`（9 条）：ctx.get 优先 / 属性回落 / 严格 inject getter 抛错被兜 / ctx.get 自身抛错仍冒泡；start 退回全局定时器且 dispose 清干净；宿主 timer 助手可用时仍优先使用。
+- 全量 `node test/run.mjs`：**8761 passed, 0 failed，约 130 s**。
+
+### 实测
+
+- 独立实验室 `lab3`（DSH 0.4.1-alpha.1，profile `rig-lab3`，独立 `DSH_HOME`，3.6.1 tgz 实体安装）启动到就绪，日志不再出现 `[sage-mem] autodream init failed` 或 `cannot get property "timer" without inject`。
+
+---
+
 ## 3.6.0
 
 > 发布日：2026-12-31
