@@ -91,7 +91,9 @@ async function main() {
 
   const tree = await first.mini.settle(first.Card, props)
   console.log('\n── 1. 出厂态 ──')
-  ok(textOf(tree).indexOf('写后体检') >= 0, '标题在（能一眼找到这是哪个开关）')
+  const title = byClass(tree, 'smem-modcard-title')[0]
+  ok(!!title && textOf(title) === '写后体检', '标题是转正后的「写后体检」（不带「实验性」）')
+  ok(textOf(tree).indexOf('实验性') < 0, '整张卡不再出现「实验性」字样')
   ok(byClass(tree, 'smem-modcard-head').length === 1, '卡头在')
   const status = byClass(tree, 'smem-modcard-status')[0]
   ok(!!status && /关闭/.test(textOf(status)), `默认显示「关闭」（实际「${textOf(status || {})}」）`)

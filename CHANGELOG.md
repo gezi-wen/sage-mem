@@ -7,6 +7,41 @@
 
 ---
 
+## 3.6.0
+
+> 发布日：2026-12-31
+
+**主题：过渡版 1 —— 写后体检 / 时间线阶段提醒 / 压缩前记忆提醒三张卡转正、搬进「自动整理」页；压缩前提醒触发线对齐 DSH 0.4.1-alpha.1。**
+
+版本判定：3.6.0（MINOR）｜理由：三项功能从实验性页搬到「自动整理」页并文案转正 + 压缩前提醒触发线行为修正（旧公式在 1M 窗口上早约 20 个百分点）；无需迁移，配置键与默认值不变｜运行时源文件 7（`lib/precompact/policy.js`、`lib/assembly/precompact-mount.js`、`lib/memory/experimental.js`、`lib/precompact/text.js`、`client/64-lab-settings.js`、`client/70-memory-panel.js`、`client/55-i18n-memory.js`）+ 生成物 `lib/client.js`
+
+### 行为变更
+
+- **页面迁移**：`写后体检`、`时间线阶段提醒`、`压缩前记忆提醒` 三张设置卡从 设置 → 记忆管理 → 实验性 移到 自动整理 页，按发生时机排在自动做梦、自动归档之后：写完一条记忆（写后体检）→ 阶段完成（时间线阶段提醒）→ 上下文快满（压缩前记忆提醒）。实验性页保留页头声明、初始记忆卡、MMR 去重与待办清单看板；不新增分组标题或样式。
+- **压缩前提醒触发线对齐 DSH 0.4.1-alpha.1**：改为 `T = floor(min(W × thresholdRatio, W − headroomTokens))`，默认 `0.9 / 32768`，**不再扣输出预留**（请求 header 的 `maxTokens` 与适配器默认 `defaultMaxTokens` 都不参与）。1,048,576 窗口默认触发线为 943,718（90.0%）；提前量 8 → warn 82.0% / urge 87.3%。窗口较小时 headroom 主导（100,000 → 67,232 / 67.2%；200,000 → 167,232 / 83.6%）。`thresholdRatio` / `headroomTokens` 仍跟随 compaction 配置与 `modelPolicies`，不写死 90%。
+- **文案转正（中英文）**：`pre.compact.title` / `timeline.nudge.title` / `hygiene.lab.title` 去掉「（实验性）」；`pre.compact.what3`、`pre.compact.hint.lead`、`hygiene.lab.what3` 改为正式功能口吻并删掉 dsh-context 面板指涉（最多提到默认触发线 90%、提前量 8 在 82% 提醒）。
+- **不变**：配置键仍是 `experimental.preCompact` / `experimental.preCompactLead` / `experimental.timelineNudge` / `experimental.writeHygiene`（不做设置迁移，四个键留在 `experimental` 对象里的原因已写入 `lib/memory/experimental.js` 注释）；三个开关默认仍关、`preCompactLead` 默认 8 / 范围 3–20；warn / urge 两档保留；写后体检仍只补 `MEMORY.md` 索引并写 `hygiene.json`，时间线提醒话术不变。
+- **不碰**：MMR 去重、待办清单看板、初始记忆卡仍留实验性页；不接辅助模型、不做草稿 / 交接 / 空闲整理。
+
+### 新增/调整测试
+
+- `test/precompact-test.mjs`：默认值对齐 0.9 / 32768；1,048,576 → 943,718（90.0%）、warn 859,832（82.0%）/ urge 915,756（87.3%）；100,000 → 67,232（67.2%）、200,000 → 167,232（83.6%）；同窗口不同 maxTokens 触发线相同；thresholdRatio / headroomTokens 配置覆盖；headroom ≥ 窗口返回 null；接线层不再为 maxTokens 告警。
+- `test/precompact-render-test.mjs`、`test/timeline-nudge-render-test.mjs`、`test/write-hygiene-render-test.mjs`：标题转正、无「实验性」字样、新提示语出现、旧面板数字不再出现。
+- `test/client-render-test.mjs` 第 34 组：三张卡出现在「自动整理」屏、按发生时机排在自动做梦 / 自动归档之后，且不再出现在「实验性」屏；实验性页仍保留 MMR / 待办 / 初始记忆与页头声明。
+- `test/fixtures/client-snapshots.json`：`initial-guide` 屏（实验性页）少了三张卡，经 `--update` 重生成（有意 UI 变更）。
+- 全量 `node test/run.mjs`：**8752 passed, 0 failed，约 129 s**（22 屏快照；本机 Windows + Node 24.22.1）。
+
+### 实测
+
+- 独立实验室 `lab2`（DSH 0.4.1-alpha.1，profile `rig-lab2`，独立 `DSH_HOME`），用 `npm pack` 出的 3.6.0 tgz 实体安装后启动；记忆管理面板实机加载 3.6.0 client。
+- 实机截图（1248×804）：自动整理页在自动做梦、自动归档之后依次显示「写后体检」「时间线阶段提醒」「压缩前记忆提醒」三张卡，标题无「实验性」，压缩前提醒说明显示「默认触发线是窗口的 90%，提前量 8 就是在 82% 提醒」。
+- 真实界面点击三张卡开关：状态均变为「已开启」且回执正确；把提前量改为 5 保存，状态变为「已开启 · 提前 5 点」、回执「提前量已保存为 5 个百分点」。检查 `settings.json`：仍是 `experimental.preCompact=1` / `preCompactLead=5` / `writeHygiene=1` / `timelineNudge=1`（键未改名、无迁移）。随后压缩前提醒关 → 开 → 关无报错；三开关全部关回、提前量恢复 8 后，`settings.json` 回到四项默认值。
+- 实验性页实机只剩页头声明、初始记忆卡、MMR 去重与待办清单看板；三张提醒卡不再出现。
+- 登记未在真机触发 82% 的压缩前提醒（缺长上下文会话条件）；触发线与两档线由单测算例钉住，界面与保存已实测。
+- 附带发现（不属本版改动、未修）：lab 启动日志出现 `[sage-mem] autodream init failed: cannot get property "timer" without inject`（被 `autodream-mount.js` 捕获并降级，记忆本体与三张提醒卡正常）；留待后续单独处理。
+
+---
+
 ## 3.5.2
 
 > 发布日：2026-12-19

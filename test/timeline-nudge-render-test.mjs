@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 「时间线阶段提醒」实验性卡片的渲染层验证（3.5.2）。
+ * 「时间线阶段提醒」卡片的渲染层验证（3.5.2；3.6.0 起卡片住在自动整理页、文案转正）。
  *
  * 盯的是人点得下去：卡片在、文案说清「依赖官方时间线」与「只提醒不代写」、点开关只写
  * `{experimental:{timelineNudge:1}}`、成功/拒绝/读回都如实显示。
@@ -97,7 +97,9 @@ async function main() {
   const tree = await first.mini.settle(first.Card, props)
 
   console.log('\n── 1. 出厂态 ──')
-  ok(textOf(tree).indexOf('时间线阶段提醒') >= 0, '标题在（用户能一眼找到）')
+  const title = byClass(tree, 'smem-modcard-title')[0]
+  ok(!!title && textOf(title) === '时间线阶段提醒', '标题是转正后的「时间线阶段提醒」（不带「实验性」）')
+  ok(textOf(tree).indexOf('实验性') < 0, '整张卡不再出现「实验性」字样')
   ok(byClass(tree, 'smem-modcard-head').length === 1, '卡头在')
   const status = byClass(tree, 'smem-modcard-status')[0]
   ok(!!status && /关闭/.test(textOf(status)), `默认显示「关闭」（实际「${textOf(status || {})}」）`)

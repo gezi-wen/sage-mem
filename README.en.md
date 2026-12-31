@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `3.5.2`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `3.6.0`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -30,8 +30,8 @@ If it is useful to you, a Star is the most direct feedback.
 - [Size Governance: What to Do When a Memory Grows Too Big](#size-governance-what-to-do-when-a-memory-grows-too-big)
 - [Autodream](#autodream)
 - [Migrating from Claude Code](#migrating-from-claude-code)
-- [Memory Reminder Before Compaction](#memory-reminder-before-compaction-experimental--2170)
-- [Timeline Stage Reminder](#timeline-stage-reminder-experimental--352)
+- [Memory Reminder Before Compaction](#memory-reminder-before-compaction-2170)
+- [Timeline Stage Reminder](#timeline-stage-reminder-352)
 - [To-do Board](#to-do-board-experimental--since-2111-wrapped-up-in-2150)
 - [Initial memory](#initial-memory-scaffold-the-library-with-an-agent-2120)
 - [External access](#external-access-let-other-agents-read-a-copy-2250)
@@ -184,7 +184,7 @@ Every image below is **rendered from the UI code in this repository** (the same 
 
 Since 3.4.0 the UI uses the DSH native look: the six tabs sit in a bottom dock with icons and a selected state; the header spans two rows and the toolbar one. Light and dark skins follow the host appearance. The default status filter is Active (the order is Active → Archived → All) — pick All to see archived items alongside active ones.
 
-Since 2.5.0 the panel has four tabs: Files | Timeline | Automation | Health; 2.9.0 adds a fifth, **Lab**, and 2.25.0 a sixth, **External access** — split by what you want to do, not by which data source feeds it: autodream and auto-archive are two cards on one "Automation" screen, conflicts and the audit are two cards on one "Health" screen. Editing opens a right-hand drawer, and every action that touches a file on disk asks in a modal dialog.
+Since 2.5.0 the panel has four tabs: Files | Timeline | Automation | Health; 2.9.0 adds a fifth, **Lab**, and 2.25.0 a sixth, **External access** — split by what you want to do, not by which data source feeds it: autodream and auto-archive are two cards on one "Automation" screen, conflicts and the audit are two cards on one "Health" screen; since 3.6.0 the Automation screen also carries three reminder switch cards after them, in the order they fire: Post-write check, Timeline stage reminder, Memory reminder before compaction. Editing opens a right-hand drawer, and every action that touches a file on disk asks in a modal dialog.
 
 Since 1.9.0 the memory-management surface follows the harness language (**Settings → General → Language**); memory content itself stays in whatever language it was written in, 2.1.0 extended that to the autodream (run / settings / records) and auto-archive cards; the timeline / star-map screen is the only panel still Chinese until the next i18n batch.
 
@@ -212,7 +212,7 @@ Since 1.9.0 the memory-management surface follows the harness language (**Settin
 
 *Health — one screen answers "is anything wrong with this library": the **conflict queue on top** (a finite list that needs your decision: which of two contradictory statements is void) and the **audit below** (dangling index entries, missing index entries, broken links and the rest, reported in red by category). "Points to an archived memory" is only a hint — it does not count as a problem, and there is **no one-click fix**: which one to change is your call. The audit only reports and never modifies. Since 2.10.1 it has two size categories: **over-size memories** (40 KB or more counts as a problem; 16–40 KB is only a hint — 2.10.2 raised both lines from 8/16 KB) and an **over-long index** (report only, see [size governance](#size-governance-what-to-do-when-a-memory-grows-too-big)). Since 2.14.0 it adds two more **hints** (neither counts as a problem): **orphaned archive pieces** (the memory a slice came from is gone, or two archived files are byte-identical) and **index slimming proposals** (dangling entries and over-long lines pinned to a line number — whether to change them is your call); it also fills in two categories that used to count as problems without any place to render — **multiple index variants** and **over-size memories**. When there is really something to deal with, the badge gets a **「复制修复提示词」(copy fix prompt)** button next to it (2.6.0): it turns what this screen needs into one prompt in your clipboard — **the audit problems and the pending conflicts are written as two separate sections** (fix these / only advise on those), so you can paste it to the agent and let it work. A receipt appears at the bottom afterwards — it closes itself in 10 seconds, closes as soon as you switch tabs, and you can dismiss it by hand.*
 
-*Lab (2.9.0, sits after Health) — only switches that change **which memories are picked**, all off by default. Today it holds one: **MMR de-duplication**. When one topic takes every injection slot, it subtracts each candidate's similarity to what is already picked before choosing. It only changes **which items are picked** (never the score, never a file, never a pinned baseline memory) and returns candidates as-is when they fit the slots. Why it is off by default: in the offline comparison it never fired (the IDF gate already keeps candidates under 10), and in a stress run with the gate disabled duplication fell only 4.5% while wrong picks rose 24% — it knows "different", not "irrelevant". Read the three notes on that page before turning it on; **if memories seem to go missing, switch it off and restart**.
+*Lab (2.9.0, sits after Health) — left for experimental items not yet promoted, all off by default. Today it holds **MMR de-duplication**. When one topic takes every injection slot, it subtracts each candidate's similarity to what is already picked before choosing. It only changes **which items are picked** (never the score, never a file, never a pinned baseline memory) and returns candidates as-is when they fit the slots. Why it is off by default: in the offline comparison it never fired (the IDF gate already keeps candidates under 10), and in a stress run with the gate disabled duplication fell only 4.5% while wrong picks rose 24% — it knows "different", not "irrelevant". Read the three notes on that page before turning it on; **if memories seem to go missing, switch it off and restart**. This page also still holds the To-do board switch and the Initial memory card; since 3.6.0 the three reminder cards — Post-write check, Timeline stage reminder and Memory reminder before compaction — moved to the Automation screen (their config keys remain `experimental.*` and their defaults are still off).
 
 ![Update notice: a single banner, only when there really is a new version](https://raw.githubusercontent.com/gezi-wen/sage-mem/main/docs/images/update-banner.png)
 
@@ -512,27 +512,27 @@ The two things are moved **differently**, spelled out:
 
 ⚠️ **The premise is that the shape matches.** The four-type division and the frontmatter are sage-mem's own conventions: if your memories in CC were already "one Markdown file per memory + frontmatter" (which is what ours were at the time), just copy them over; **if they were not** (if they were all piled into a single `CLAUDE.md`, say), you need to organize them first — and that job can perfectly well be handed to an agent: have it read the old material and lay it out as files under the four types.
 
-## Memory Reminder Before Compaction (experimental · 2.17.0)
+## Memory Reminder Before Compaction (2.17.0)
 
 Late in a session the host condenses earlier turns into a summary — and the details it drops are gone for good. This switch makes sage-mem drop a reminder **before** that happens, so the model can write down what deserves to survive while it still remembers.
 
-Where: Settings → Memory management → Lab → "Memory reminder before compaction". **Off by default.**
+Where: Settings → Memory management → Automation → "Memory reminder before compaction". **Off by default.**
 
 ### The trigger is computed, not guessed
 
 The host exposes no "about to compact" event, but its criterion is public — and the plugin uses the **same metering service**:
 
 ```
-trigger = min( window × 0.8 , window − output reservation − compaction headroom )
+trigger = min( window × thresholdRatio , window − headroomTokens )
 ```
 
-The window comes from `ctx.tokenMeter.contextPressure()` (when `session.requestContext()` proves it is for the same route as this step, its matching capacity wins); the output reservation comes from this step's request-header `maxTokens`. The compaction headroom and 0.8 come from the active agent preset's compaction-basic configuration (in 0.3.0-rc.1 it lives in an isolated group, so it is read through the active preset definition exposed by `agentPresets`; older hosts fall back to `ctx.compaction.config`), with engine defaults of 65536 / 0.8 when unset. `modelPolicies` match provider/model by strict equality and override only the `thresholdRatio` / `headroomTokens` used here; a model-switch step prices the newly selected route.
+The window comes from `ctx.tokenMeter.contextPressure()` (when `session.requestContext()` proves it is for the same route as this step, its matching capacity wins); **no output reservation is subtracted**. `thresholdRatio` and `headroomTokens` come from the active agent preset's compaction-basic configuration (in DSH 0.4.1-alpha.1 it lives in an isolated group, so it is read through the active preset definition exposed by `agentPresets`; older hosts fall back to `ctx.compaction.config`), with engine defaults of 32768 / 0.9 when unset. `modelPolicies` match provider/model by strict equality and override only the `thresholdRatio` / `headroomTokens` used here; a model-switch step prices the newly selected route.
 
-For example: window `1048576`, output reservation `256000`, headroom `65536` → trigger = `1048576 − 256000 − 65536 = 727040` = **69.34%**, the same figure the dsh-context panel reports as "auto-compaction is expected to fire at 69.3% of the window". So a lead of 8 reminds at **61.3%** — both ends agree, rather than two competing estimates.
+For example: window `1048576`, defaults `0.9 / 32768` → `min(floor(1048576 × 0.9), 1048576 − 32768) = 943718` = **90.0%** (`943718 / 1048576`). So a lead of 8 reminds at **82%** — the same trigger as the auto-compaction engine in DSH 0.4.1-alpha.1, rather than two competing estimates.
 
 ### Lead time
 
-Default **8** (percentage points), configurable 3–20. Models with a large window and a large output reservation compact well below 80% (69% above), which is why the setting is "how many points early" rather than "remind at some absolute percentage" — the latter necessarily drifts once you switch models.
+Default **8** (percentage points), configurable 3–20. The default trigger is 90% of the window, so a lead of 8 reminds at 82%; on smaller windows the headroom dominates (for a 100,000 window: 100,000 − 32,768 = 67,232, 67.2%), which is why the setting is "how many points early" rather than "remind at some absolute percentage" — the latter necessarily drifts once you switch models or windows.
 
 ### It only reminds, it never writes
 
@@ -540,25 +540,25 @@ What to keep, and whether to keep anything, stays the model's call. The reminder
 
 Each tier fires once per session and re-arms after a compaction; **subagent sessions are skipped** (their writes would pollute the main memory, and they rarely outlive the turn).
 
-**Cost**: when off it does nothing at all — it does not even measure the context. When on, each step reads a switch and a window projection (cheap); only past half the window does it take one precise measurement (on the same waterfall as the compaction engine, where the cache is already warm). **It cannot make the model comply** — it is a reminder, not a guarantee.
+**Cost**: when off it does nothing at all — it does not even measure the context. When on, each step reads a switch and a window projection (cheap); only after the cheap gate that follows the trigger line (half the window by default) does it take one precise measurement (on the same waterfall as the compaction engine, where the cache is already warm). **It cannot make the model comply** — it is a reminder, not a guarantee.
 
-## Timeline Stage Reminder (experimental · 3.5.2)
+## Timeline Stage Reminder (3.5.2)
 
 When a stage is marked done in the official Timeline plugin, sage-mem gives the main agent one very short line:
 
 > 【阶段完成】有值得记进长期记忆的吗？有就记。
 
-Where: Settings → Memory management → Lab → "Timeline stage reminder". **Off by default; takes effect immediately. Requires the official Timeline plugin** — without it installed and enabled, turning the switch on does nothing.
+Where: Settings → Memory management → Automation → "Timeline stage reminder". **Off by default; takes effect immediately. Requires the official Timeline plugin** — without it installed and enabled, turning the switch on does nothing.
 
 - Only a completed leaf in a successful `timeline_tasks` update counts (`status: 'done'`, or a full `done` count when no status is given). Retitling, notes, partial progress and failed tool calls do not trigger; one tool call produces at most one note, and subagents are skipped.
 - The model reads it on the next step — no extra turn and nothing after the final report. It only reminds, it never writes; what to keep is the main agent's call.
 - While off it adds only one cheap read and does nothing else; older hosts without `agent.inject` are skipped silently.
 
-## Post-write Check (experimental · since 3.2.0; panel switch added in 3.3.0)
+## Post-write Check (since 3.2.0)
 
 Right after the model writes a memory through write/edit, sage-mem re-reads it from disk: whether frontmatter parses, whether type/description are missing, suspicious YAML, size hints, near-duplicates and a missing index entry. Clear-cut findings appear once as an independent `sage-mem:hygiene` context on the next step and are recorded in `hygiene.json` under the state directory.
 
-Where: Settings → Memory management → Lab → "Post-write check". **Off by default; takes effect immediately.** It never edits memory bodies, merges or deletes; a missing index entry only appends one line to `MEMORY.md`, and while off it writes nothing, shows nothing and touches no index. Near-duplicate hints use high-confidence literal evidence only, with no fuzzy scoring.
+Where: Settings → Memory management → Automation → "Post-write check". **Off by default; takes effect immediately.** It never edits memory bodies, merges or deletes; a missing index entry only appends one line to `MEMORY.md`, and while off it writes nothing, shows nothing and touches no index. Near-duplicate hints use high-confidence literal evidence only, with no fuzzy scoring.
 
 ## To-do Board (experimental · since 2.11.1; wrapped up in 2.15.0)
 

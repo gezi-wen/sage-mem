@@ -18,6 +18,10 @@
 		 *   - `setSettings` 的返回是 `{ ok, settings, restartRequired }`，**不要过 unwrap**
 		 *     （unwrap 只认 `{ok, value}`，会把 settings 吃掉 —— 60-autodream-panel 里有同一条）
 		 *   - 生效值是**模块加载时**读的 → 改完要重启 DSH，界面必须诚实地说这一句。
+		 *
+		 * 3.6.0：本文件同时仍定义三张提醒卡（WriteHygieneLabCard / TimelineNudgeLabCard /
+		 * PreCompactLabCard），但它们的挂载点已在「自动整理」页（client/70-memory-panel.js），
+		 * 不在实验性页。函数名保留 *LabCard 只为少改 diff。
 		 */
 		/**
 		 * DSH 原生主题（2026-12-18）：实验性这一屏的页头声明 —— 「实验性功能 —— 请按需开关」置顶。
@@ -199,14 +203,8 @@
 						t("lab.note.restart", { active: active, pending: pending })),
 				]),
 
-				// ── 2.17.0 新增：压缩前记忆提醒（默认关；host 侧 live，改完立刻生效）──
-				h(PreCompactLabCard, { key: "precompact", ctx: props.ctx }),
-
-				// ── 3.5.2 新增：时间线阶段完成后的记忆自检（默认关；host 侧 live）──
-				h(TimelineNudgeLabCard, { key: "timelinenudge", ctx: props.ctx }),
-
-				// ── 3.2.x 补：写后体检（默认关；host 侧 live，改完立刻生效）──
-				h(WriteHygieneLabCard, { key: "writehygiene", ctx: props.ctx }),
+				// 3.6.0：写后体检 / 时间线阶段提醒 / 压缩前记忆提醒三张卡已搬到「自动整理」页
+				// （挂载点见 client/70-memory-panel.js 的 auto 分支）；这里只留 MMR 与待办看板。
 
 				// ── 2.11.0 新增：待办清单看板（界面入口类开关，改完立刻生效）──
 				h(TodoBoardLabCard, { key: "todos", ctx: props.ctx }),
@@ -218,7 +216,7 @@
 		}
 
 		/**
-		 * 实验性页里的「写后体检」卡（3.2.x，补 3.2.0 的面板缺口）。
+		 * 自动整理页里的「写后体检」卡（3.2.x，补 3.2.0 的面板缺口；3.6.0 起从实验性页搬来）。
 		 *
 		 * 与 `PreCompactLabCard` 同构的读 → 开关 → 说明 → 错误与回执，只是没有数值项。
 		 * 开关默认关；live 生效，不用重启（host 每次写后现读）。代价说明必须写清：
@@ -294,7 +292,7 @@
 		}
 
 		/**
-		 * 实验性页里的「压缩前记忆提醒」卡（2.17.0）。
+		 * 自动整理页里的「压缩前记忆提醒」卡（2.17.0；3.6.0 起从实验性页搬来）。
 		 *
 		 * 与 `TodoBoardLabCard` 同构：读 → 开关 → 说明 → 数值 → 错误与回执。
 		 * 为什么单开一张卡而不是塞进 MMR 那张：它**不改选材**，改的是「会话里会不会
@@ -420,7 +418,7 @@
 		}
 
 		/**
-		 * 实验性页里的「时间线阶段提醒」卡（3.5.2）。
+		 * 自动整理页里的「时间线阶段提醒」卡（3.5.2；3.6.0 起从实验性页搬来）。
 		 *
 		 * 与 `WriteHygieneLabCard` 同构：读 → 开关 → 说明 → 错误与回执，只是没有数值项。
 		 * 开关默认关，live 生效（宿主在每次 `timeline_tasks` 结果后现读）。

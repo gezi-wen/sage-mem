@@ -5685,6 +5685,44 @@ async function main() {
       `按类型筛「反馈」：只剩 1 张活动卡（实际 ${cards().length}）`)
   }
 
+  // ── 34. 3.6.0 三张提醒卡迁入「自动整理」页、离开「实验性」页 ────────────
+  group('34. 3.6.0 三条提醒卡在「自动整理」页、不在「实验性」页')
+  {
+    const mem = makeMemoryRemote(ACTIVE, ARCHIVED, RAW_ARCHIVED)
+    mem.st.settings = Object.assign(DEFAULT_SETTINGS(), {
+      experimental: { mmr: 0, todoBoard: 0, preCompact: 0, preCompactLead: 8, writeHygiene: 0, timelineNudge: 0 },
+      pendingExperimental: { mmr: 0, todoBoard: 0, preCompact: 0, preCompactLead: 8, writeHygiene: 0, timelineNudge: 0 },
+    })
+    const rt = makeReact()
+    const { comp: C } = await loadClient(rt, { memory: mem, autodream: makeAutodreamRemote() })
+    let tree = await rt.settle(C, {})
+    click(btn(tree, '自动整理')[0])
+    tree = await rt.settle(C, {})
+    const titles = all(tree, byClass('smem-modcard-title')).map(textOf)
+    const iHygiene = titles.indexOf('写后体检')
+    const iTimeline = titles.indexOf('时间线阶段提醒')
+    const iPre = titles.indexOf('压缩前记忆提醒')
+    ok(iHygiene >= 0, '自动整理屏出现「写后体检」卡（新标题）')
+    ok(iTimeline >= 0, '自动整理屏出现「时间线阶段提醒」卡（新标题）')
+    ok(iPre >= 0, '自动整理屏出现「压缩前记忆提醒」卡（新标题）')
+    ok(iHygiene >= 0 && iTimeline > iHygiene && iPre > iTimeline,
+      `三张卡按发生时机排列：写后体检 → 时间线阶段提醒 → 压缩前记忆提醒（实际 ${titles.join(' | ')}）`)
+    ok(titles.indexOf('自动做梦') < iHygiene && titles.indexOf('自动归档') < iHygiene,
+      '三张提醒卡排在自动做梦与自动归档之后')
+    ok(!titles.some((t) => /（实验性）/.test(t)), '三张卡的新标题不带「实验性」')
+
+    click(btn(tree, '实验性')[0])
+    tree = await rt.settle(C, {})
+    const labText = treeText(tree)
+    ok(labText.indexOf('写后体检') < 0, '实验性屏不再有「写后体检」卡')
+    ok(labText.indexOf('时间线阶段提醒') < 0, '实验性屏不再有「时间线阶段提醒」卡')
+    ok(labText.indexOf('压缩前记忆提醒') < 0, '实验性屏不再有「压缩前记忆提醒」卡')
+    ok(labText.indexOf('MMR 去重') >= 0, 'MMR 去重仍留在实验性屏')
+    ok(labText.indexOf('待办清单看板') >= 0, '待办清单看板仍留在实验性屏')
+    ok(labText.indexOf('初始记忆') >= 0, '初始记忆卡仍留在实验性屏')
+    ok(labText.indexOf('实验性功能 —— 请按需开关') >= 0, '实验性页头声明保留（仍管 MMR / 待办 / 初始记忆）')
+  }
+
   console.log(`\n结果：${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

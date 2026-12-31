@@ -108,14 +108,18 @@ async function main() {
 
   // ── 1. 出厂态：关着（顺带验「读回宿主值」）───────────────────────
   console.log('\n── 1. 出厂态 ──')
-  ok(textOf(tree).indexOf('压缩前记忆提醒') >= 0, '标题在（用户能一眼找到这是哪个开关）')
+  const title = byClass(tree, 'smem-modcard-title')[0]
+  ok(!!title && textOf(title) === '压缩前记忆提醒', '标题是转正后的「压缩前记忆提醒」（不带「实验性」）')
+  ok(textOf(tree).indexOf('实验性') < 0, '整张卡不再出现「实验性」字样')
   ok(byClass(tree, 'smem-modcard-head').length === 1, '卡头在')
   const status = byClass(tree, 'smem-modcard-status')[0]
   ok(!!status && /关闭/.test(textOf(status)), `默认显示「关闭」（实际「${textOf(status || {})}」）`)
   const notes = byClass(tree, 'smem-autodream-note').map(textOf).join('\n')
   ok(/只提醒/.test(notes), '说明里写清「只提醒、不代写」')
   ok(/立刻生效/.test(notes), '说明里写清「改完立刻生效」')
-  ok(/69\.3/.test(notes), '说明里给出与面板对上读数的例子（69.3% → 提前 8 点）')
+  ok(/宿主自动压缩引擎/.test(notes), '说明里写清与宿主自动压缩引擎同一条公式')
+  ok(/90%/.test(notes) && /82%/.test(notes), '说明里给出默认触发线 90%、提前 8 点在 82% 提醒')
+  ok(!/dsh-context|69\.3|61\.3/.test(notes), '不再提第三方面板或旧触发线数字')
 
   const swBtn = byClass(tree, 'smem-switch')[0]
   ok(!!swBtn, '有开关按钮')

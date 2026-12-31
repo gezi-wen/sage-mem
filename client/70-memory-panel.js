@@ -1510,11 +1510,16 @@
 						])
 					: null,
 				tab === "auto"
-					// 两张模块卡同屏（D39）：各自保留运行 / 设置 / 记录三段，只是不再各占一屏。
+					// 主卡同屏（D39）：各自保留运行 / 设置 / 记录三段，只是不再各占一屏。
 					// 顺序固定「自动做梦 → 自动归档」：前者要调模型、有 token 成本，先看见它。
+					// 3.6.0：三张提醒卡按发生时机排在后面 —— 写后体检（写完记忆）→
+					// 时间线阶段提醒（阶段完成）→ 压缩前记忆提醒（上下文快满）；配置键仍是 experimental.*。
 					? h("div", { className: "smem-stack smem-view", key: "auto" }, [
 							h(AutodreamPanel, { key: "ad", ctx: props.ctx, seg: adSeg, onSeg: setAdSeg }),
 							h(ArchiveSettingsPanel, { key: "ar", ctx: props.ctx }),
+							h(WriteHygieneLabCard, { key: "writehygiene", ctx: props.ctx }),
+							h(TimelineNudgeLabCard, { key: "timelinenudge", ctx: props.ctx }),
+							h(PreCompactLabCard, { key: "precompact", ctx: props.ctx }),
 						])
 					: tab === "star"
 					? h("div", { className: "smem-starmap smem-view", key: "starmap" },

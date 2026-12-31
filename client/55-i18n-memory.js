@@ -826,16 +826,16 @@
 			"todo.lab.offNotice": "已关闭：卡片已移除，已打开的页签会显示为关闭态",
 			"todo.lab.rejected": "宿主拒绝了这次设置",
 
-			// ── 2.17.0：压缩前记忆提醒（实验性）────────────────────────
-			"pre.compact.title": "压缩前记忆提醒（实验性）",
+			// ── 2.17.0：压缩前记忆提醒（3.6.0 起住在自动整理页）────────
+			"pre.compact.title": "压缩前记忆提醒",
 			"pre.compact.switch": "启用压缩前记忆提醒",
 			"pre.compact.switch.title": "上下文逼近自动压缩触发线时，往会话里放一条提醒",
 			"pre.compact.what1": "上下文快满时，宿主会自动把早先的对话压成摘要 —— 被压掉的具体细节，之后就没人看得见了。这个开关让 sage-mem 在压缩发生之前放一条提醒，让模型先把该跨会话留下的东西写下来。",
 			"pre.compact.what2": "它只提醒、不代写：写什么、写不写由模型自己判断；没有值得留的东西时，那条提醒会明说可以忽略。",
-			"pre.compact.what3": "触发线是算出来的，不是估的 —— 与压缩引擎（以及 dsh-context 面板上那个百分比）同一条公式。改完立刻生效，不用重启；关着的时候它连上下文都不测。",
+			"pre.compact.what3": "触发线不是估的 —— 与宿主自动压缩引擎同一条公式。改完立刻生效，不用重启；关着的时候它连上下文都不测。",
 			"pre.compact.lead": "提前量",
 			"pre.compact.unit": "个百分点",
-			"pre.compact.hint.lead": "在宿主预估的触发线之前多少个点提醒。dsh-context 面板显示「69.3% 触发」时，提前量 8 就是在 61.3% 提醒。范围 3–20。",
+			"pre.compact.hint.lead": "在宿主自动压缩的触发线之前多少个点提醒。默认触发线是窗口的 90%，提前量 8 就是在 82% 提醒。范围 3–20。",
 			"pre.compact.status.on": "已开启 · 提前 {value} 点",
 			"pre.compact.status.off": "关闭（默认）",
 			"pre.compact.notice.on": "已开启：下一次逼近压缩触发线时会提醒",
@@ -844,8 +844,8 @@
 			"pre.compact.err.range": "提前量要是 3–20 的整数",
 			"pre.compact.err.noSettings": "宿主没有提供设置接口",
 
-			// ── 3.5.2：时间线阶段完成后的记忆自检（实验性）────────────────
-			"timeline.nudge.title": "时间线阶段提醒（实验性）",
+			// ── 3.5.2：时间线阶段完成后的记忆自检（3.6.0 起住在自动整理页）──
+			"timeline.nudge.title": "时间线阶段提醒",
 			"timeline.nudge.switch": "启用时间线阶段提醒",
 			"timeline.nudge.switch.title": "官方时间线里一个阶段完成时，提醒模型看看有没有值得记进长期记忆的东西",
 			"timeline.nudge.what1": "依赖官方「时间线」插件：在任务树里把一个阶段标成完成后，sage-mem 会往下一步递一句极短的话——「【阶段完成】有值得记进长期记忆的吗？有就记。」",
@@ -857,13 +857,13 @@
 			"timeline.nudge.notice.off": "已关闭",
 			"timeline.nudge.err.noSettings": "宿主没有提供设置接口",
 
-			// ── 3.2.x：写后体检（实验性）────────────────────────────────
-			"hygiene.lab.title": "写后体检（实验性）",
+			// ── 3.2.x：写后体检（3.6.0 起住在自动整理页）────────────────
+			"hygiene.lab.title": "写后体检",
 			"hygiene.lab.switch": "启用写后体检",
 			"hygiene.lab.switch.title": "写完一条记忆后读盘复核格式、补缺的索引行、提示近似重复",
 			"hygiene.lab.what1": "模型刚写完一条记忆，sage-mem 会读盘体检：frontmatter 能不能解析、类型/描述有没有缺、MEMORY.md 索引里有没有这一条。能确定的问题会给模型一步独立提示，并记进状态目录的 hygiene.json。",
 			"hygiene.lab.what2": "它不替代写入、不改你的记忆正文、不合并、不删除。缺索引时只往 MEMORY.md 追加一行；近似重复只做高确定性提示，不启用模糊打分。",
-			"hygiene.lab.what3": "默认关闭：关着时零写盘、零提示、零自动索引。改完立刻生效，不用重启；是否长期打开由你决定。",
+			"hygiene.lab.what3": "默认关闭：关着时零写盘、零提示、零自动索引。改完立刻生效，不用重启。",
 			"hygiene.lab.status.on": "已开启",
 			"hygiene.lab.status.off": "关闭（默认）",
 			"hygiene.lab.notice.on": "已开启：下一次写记忆后会体检",
@@ -1717,16 +1717,16 @@
 			"todo.lab.offNotice": "Off: the card is gone; an open tab now shows the closed state",
 			"todo.lab.rejected": "The host rejected the setting",
 
-			// ── 2.17.0：pre-compaction memory reminder ──────────────────
-			"pre.compact.title": "Memory reminder before compaction (experimental)",
+			// ── 2.17.0：pre-compaction memory reminder (moved to Automation in 3.6.0) ──
+			"pre.compact.title": "Memory reminder before compaction",
 			"pre.compact.switch": "Enable the pre-compaction reminder",
 			"pre.compact.switch.title": "Drops a reminder into the conversation as the context approaches the auto-compaction trigger",
 			"pre.compact.what1": "When the context fills up, the host condenses earlier turns into a summary — and the details it drops are gone for good. This switch makes sage-mem drop a reminder before that happens, so the model can write down what deserves to survive across sessions.",
 			"pre.compact.what2": "It only reminds; it never writes for you. What to keep (and whether to keep anything) stays the model's call, and the reminder says plainly that it can be ignored.",
-			"pre.compact.what3": "The trigger is computed, not guessed: it uses the same formula as the compaction engine (and the percentage dsh-context shows in its panel). Takes effect immediately, no restart; when off it does not even measure the context.",
+			"pre.compact.what3": "The trigger is computed, not guessed: it uses the same formula as the host's auto-compaction engine. Takes effect immediately, no restart; when off it does not even measure the context.",
 			"pre.compact.lead": "Lead time",
 			"pre.compact.unit": "percentage points",
-			"pre.compact.hint.lead": "How many points before the host's estimated trigger to remind. When dsh-context says \"fires at 69.3%\", a lead of 8 reminds at 61.3%. Range 3–20.",
+			"pre.compact.hint.lead": "How many points before the host's auto-compaction trigger to remind. The default trigger is 90% of the window, so a lead of 8 reminds at 82%. Range 3–20.",
 			"pre.compact.status.on": "On · {value} points early",
 			"pre.compact.status.off": "Off (default)",
 			"pre.compact.notice.on": "On: it will remind the next time the context approaches the trigger",
@@ -1735,8 +1735,8 @@
 			"pre.compact.err.range": "Lead time must be an integer between 3 and 20",
 			"pre.compact.err.noSettings": "This host exposes no settings API",
 
-			// ── 3.5.2：timeline stage-complete memory self-check ────────
-			"timeline.nudge.title": "Timeline stage reminder (experimental)",
+			// ── 3.5.2：timeline stage-complete memory self-check (moved to Automation in 3.6.0) ──
+			"timeline.nudge.title": "Timeline stage reminder",
 			"timeline.nudge.switch": "Enable the Timeline stage reminder",
 			"timeline.nudge.switch.title": "When a stage completes in the official Timeline plugin, remind the model to check whether anything belongs in long-term memory",
 			"timeline.nudge.what1": "Requires the official Timeline plugin: when a stage is marked done in its task tree, sage-mem adds one very short line to the next step, asking whether anything there belongs in long-term memory.",
@@ -1748,13 +1748,13 @@
 			"timeline.nudge.notice.off": "Off",
 			"timeline.nudge.err.noSettings": "This host exposes no settings API",
 
-			// ── 3.2.x：写后体检（实验性）────────────────────────────────
-			"hygiene.lab.title": "Post-write check (experimental)",
+			// ── 3.2.x：写后体检（3.6.0 起住在自动整理页）────────────────
+			"hygiene.lab.title": "Post-write check",
 			"hygiene.lab.switch": "Enable the post-write check",
 			"hygiene.lab.switch.title": "After a memory file is written, re-read it to check its format, add a missing index line, and flag near-duplicates",
 			"hygiene.lab.what1": "Right after the model writes a memory, sage-mem reads it back: whether the frontmatter parses, whether type/description are missing, and whether MEMORY.md indexes it. Clear-cut issues produce a one-step notice and are recorded in hygiene.json under the state directory.",
 			"hygiene.lab.what2": "It never replaces the write, edits memory bodies, merges or deletes. A missing index entry only appends one line to MEMORY.md; near-duplicate hints are limited to high-confidence evidence, with no fuzzy scoring.",
-			"hygiene.lab.what3": "Off by default: while off it writes nothing, shows nothing and touches no index. Takes effect immediately, no restart; whether to leave it on is your call.",
+			"hygiene.lab.what3": "Off by default: while off it writes nothing, shows nothing and touches no index. Takes effect immediately, no restart.",
 			"hygiene.lab.status.on": "On",
 			"hygiene.lab.status.off": "Off (default)",
 			"hygiene.lab.notice.on": "On: the next memory write will be checked",
