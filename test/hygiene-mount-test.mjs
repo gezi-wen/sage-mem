@@ -96,6 +96,16 @@ function wire({ ctx, memoryDir, stateRoot }, opts = {}) {
   return hygiene
 }
 
+/** 轮询等条件成立：写后体检是 fire-and-forget，CI 慢机上不能用固定的几十毫秒赌它跑完。 */
+async function waitFor(cond, timeoutMs = 3000, intervalMs = 10) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await cond()) return true
+    await new Promise((r) => setTimeout(r, intervalMs))
+  }
+  return !!(await cond())
+}
+
 /** 模拟一次宿主的写入事件（`exec` 只带调用描述，没有任何成功标志）。 */
 const fireWrite = (ctx, filePath, sessionId = 'sess-1') => {
   ctx.handlers.get('tools/result')?.fn({ name: 'write', arguments: { file_path: filePath, content: 'x' }, agent: { id: sessionId } })
@@ -168,13 +178,13 @@ try {
     const bad = NOTE({ desc: '' })
     await writeFile(join(memoryDir, 'project_alpha.md'), bad, 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 30))
+    await waitFor(async () => (await readHygiene(stateRoot)).issues.some((i) => i.file === 'project_alpha.md' && i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION))
     const first = await readHygiene(stateRoot)
     ok(first.issues.some((i) => i.file === 'project_alpha.md' && i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION), '第一次写：记到台账', j(first.issues))
     const countBefore = first.issues.find((i) => i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION).count
 
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 30))
+    await new Promise((r) => setTimeout(r, 120))
     const second = await readHygiene(stateRoot)
     const countAfter = second.issues.find((i) => i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION).count
     ok(countAfter === countBefore, '内容未变：不重复记（静默）', `${countBefore} → ${countAfter}`)
@@ -190,7 +200,7 @@ try {
     wire({ ctx, memoryDir, stateRoot })
     await writeFile(join(memoryDir, 'project_alpha.md'), NOTE(), 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 40))
+    await waitFor(async () => (await readFile(join(memoryDir, 'MEMORY.md'), 'utf8')).includes('project_alpha.md'))
     const idx1 = await readFile(join(memoryDir, 'MEMORY.md'), 'utf8')
     const hits = (idx1.match(/\]\(project_alpha\.md\)/g) || []).length
     ok(hits === 1, '新建记忆 → 索引补了**一行**', idx1)
@@ -208,7 +218,7 @@ try {
     // 同一份文件再写一次（内容变了，避免「内容未变」那条闸门）
     await writeFile(join(memoryDir, 'project_alpha.md'), NOTE({ desc: '甲项目的部署流程与端口（改过）' }), 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 40))
+    await new Promise((r) => setTimeout(r, 100))
     const idx2 = await readFile(join(memoryDir, 'MEMORY.md'), 'utf8')
     ok((idx2.match(/\]\(project_alpha\.md\)/g) || []).length === 1, '第二次写：索引里仍然只有一行（幂等）', idx2)
 
@@ -272,7 +282,7 @@ try {
     wire({ ctx, memoryDir, stateRoot })
     await writeFile(join(memoryDir, 'project_alpha.md'), NOTE(), 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 80))
+    await waitFor(async () => (await readHygiene(stateRoot)).issues.some((i) => i.file === 'project_alpha.md' && i.code === HYGIENE_ISSUE.NEAR_DUPLICATE))
 
     const ledger = await readHygiene(stateRoot)
     const dups = ledger.issues.filter((i) => i.file === 'project_alpha.md' && i.code === HYGIENE_ISSUE.NEAR_DUPLICATE)
@@ -349,7 +359,7 @@ try {
     let threw = null
     try { fireWrite(ctx, join(memoryDir, 'project_alpha.md')) } catch (err) { threw = err }
     ok(threw === null, '写事件回调不抛（转交是 fire-and-forget）')
-    await new Promise((r) => setTimeout(r, 60))
+    await waitFor(() => warnings.some((w) => w.includes('台账')))
 
     const base = { contexts: [{ name: 'sage-mem:recall', order: 1000, text: '召回正文' }] }
     const h = handlers.get('system-prompt/assemble')
@@ -367,7 +377,7 @@ try {
     wire({ ctx, memoryDir, stateRoot })
     await writeFile(join(memoryDir, 'project_alpha.md'), NOTE({ desc: '' }), 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'))
-    await new Promise((r) => setTimeout(r, 40))
+    await waitFor(async () => (await readHygiene(stateRoot)).issues.some((i) => i.file === 'project_alpha.md' && i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION))
 
     const session = { id: 'sess-shape' }
     const out = await assembleOnce(handlers, session)
@@ -390,7 +400,7 @@ try {
     // 修好之后：问题消失 → 零输出
     await writeFile(join(memoryDir, 'project_alpha.md'), NOTE({ desc: '甲项目的部署流程与端口' }), 'utf8')
     fireWrite(ctx, join(memoryDir, 'project_alpha.md'), 'sess-shape')
-    await new Promise((r) => setTimeout(r, 40))
+    await waitFor(async () => !(await readHygiene(stateRoot)).issues.some((i) => i.file === 'project_alpha.md' && i.code === HYGIENE_ISSUE.EMPTY_DESCRIPTION))
     const fixed = await assembleOnce(handlers, { id: 'sess-fixed' })
     ok(hygieneCtx(fixed) === undefined, '问题修好之后 → 零输出（不留一张常驻卡）')
   }
@@ -412,7 +422,7 @@ try {
     // 新版：同一个动作走完整链路 → 补上
     wire({ ctx, memoryDir, stateRoot })
     fireWrite(ctx, join(memoryDir, 'project_epsilon.md'))
-    await new Promise((r) => setTimeout(r, 40))
+    await waitFor(async () => (await readFile(join(memoryDir, 'MEMORY.md'), 'utf8')).includes('project_epsilon.md'))
     const idxNew = await readFile(join(memoryDir, 'MEMORY.md'), 'utf8')
     ok((idxNew.match(/\]\(project_epsilon\.md\)/g) || []).length === 1, '新版：同一份文件补上一行 —— 断言抓住了差异', idxNew)
   }
