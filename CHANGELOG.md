@@ -7,6 +7,43 @@
 
 ---
 
+## 3.6.5
+
+> 发布日：2027-01-02
+
+**主题：安全加固、稳定性修复与内部解耦；无新增用户功能，不改变记忆文件格式与配置键。**
+
+版本判定：3.6.5（PATCH）｜理由：修复安全与可靠性问题并做内部重构，用户用法不变
+
+### 行为变更
+
+- **SSH 主机名校验与参数终止**：同步的所有入口统一拒绝前导 `-`、空白、控制字符与非法字符；`ssh` 参数在 host 前加 `--`，避免共享 Tailnet 节点的 `HostName` 被当成选项执行。远端 stderr 只保留前 64 KB，超限追加一次截断标记。
+- **本地 MCP 端点加固**：外部访问端点校验 `Host` 只允许 `127.0.0.1:<port>` / `localhost:<port>`；带 `Origin` 时只允许本机同源；`POST` 仅接受 `application/json`（否则 415）。`start()` 单飞，监听失败会清理并关闭 server，`stop()` 断开 keep-alive 连接；空 JSON-RPC batch 返回 `-32600`；GET 与发现文件按实际开关报告 `acceptsSubmissions`。
+- **文件与路径安全**：`writeFileExclusive` 新建临时/目标文件统一 `0600` 并 chmod；`resolveStateRoot` 对尾斜杠、分隔符与 win32 大小写做归一化，避免 `SAGE_MEM_STATE_DIR` 静默失效。
+- **版本查询缓存**：`currentVersion()` 以 `package.json` 的 mtime+size 做轻量缓存，文件改动、损坏或消失时失效，不再每次读盘。
+- **组合根与模块拆分**：5 个 Gateway 从 `lib/index.js` 迁到 `lib/gateways/*.js`（index 仅保留 28 行薄装配与导出）；`memory/util.js` 拆为 `log.js` / `fs-atomic.js` / `async-queue.js`，`memory/scan.js` 拆出 `archive-meta.js` / `checkpoint-scan.js`；旧导入路径保留兼容门面。
+- **依赖方向**：`revisionOfBytes` / `revisionOfText` 下沉到 `memory/revision.js`，断掉 `scan ↔ write-protocol` 环；memory 层不再经 `settings.js` / `mirror` 反向依赖上层（外部访问设置与归档阈值改由组合根注入，`exposedByOf` 下沉 `shared/exposure.js`）；`structure-test` 新增传递依赖 BFS 守卫。
+- **配置与共享工具**：`memory/config.js` 新增 `createRuntimeConfig({ env, overrides })`，顶层常量保持兼容；版本工具与缓存迁到 `shared/version.js`；两处 `readJson` 合并到 `shared/read-json.js`；MCP 工具改为 `registerTool` 单一注册表。
+- **客户端契约与 i18n**：新增 `npm run check:client`（`scripts/check-client-schema.mjs`）从宿主 `TYPERT` / `schemas.js` 对表客户端 47 条 descriptors 与严格 codec 字段面；只校验、不生成 codec，漂移时退出 1。i18n 字典按语言拆为 `55-i18n-memory-zh.js` / `55-i18n-memory-en.js`，`55-i18n-memory.js` 保留胶水。ESM + 打包器评估结论为暂不迁移。
+
+### 不变
+
+- 记忆文件格式、frontmatter、配置键、工具名与参数、界面结构均不变。
+- `lib/index.js` 仍默认导出 `MemoryGateway` 并具名导出 5 个 Gateway；`package.json` 的 exports 不变。
+- 73 个宽松 codec 仍为手写并逐一登记 allowlist，不自动生成。
+
+### 新增测试
+
+- 全量 `node test/run.mjs` 从 8,776 增至 **9,018 passed, 0 failed**（+242）：覆盖 SSH host 注入、stderr 64 KB 截断、MCP Host/Origin/Content-Type、并发 start/stop 与 EADDRINUSE、空 batch、版本缓存、writeFileExclusive 权限、resolveStateRoot 归一化、createRuntimeConfig 双实例、readJson 合并、BFS 传递依赖、客户端 schema 47 条/88 槽/92 字段与 13 项反向对照、Gateway 拆分后的契约与结构。
+- `npm run check:client` 0 漂移，13 项反向对照全过；宿主与客户端 47 条 `sourceLocation` 对齐；`git diff --check` 干净。
+
+### 实测
+
+- 2027-01-02 Windows 本机（Node v24.22.1）：全量 9,018 passed / 0 failed，162.6s；`npm run check:client` exit 0。
+- POSIX 权限位断言在 Windows 上按设计跳过，由 Linux CI 执行；typert-loader 的实机宿主加载未在本轮重新验证。
+
+---
+
 ## 3.6.4
 
 > 发布日：2027-01-01
