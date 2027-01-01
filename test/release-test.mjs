@@ -31,6 +31,51 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const readRoot = (f) => readFileSync(join(ROOT, f), 'utf8')
 
+// ── 0. 原始 package.json 的重复键守卫 ───────────────────────────
+// 审计报告：package.json 同时有 "version":"3.6.3" 与 "version":"3.6.4"。
+// JSON.parse 静默保留最后一个，所以 pkg.version 一直看起来是对的；
+// 这里直接扫原始文本，任何层级出现重复键都让本套件变红。
+group('0. package.json 原始文本没有重复 JSON 键')
+{
+  const rawPkg = readRoot('package.json')
+  const dups = findDuplicateJsonKeys(rawPkg)
+  ok(dups.length === 0,
+    'package.json 任意层级都没有重复键（绕开 JSON.parse 的静默覆盖）',
+    dups.map((d) => `${d.path}.${d.key}`).join('；'))
+
+  // 【反向对照 1】审计报告里的原样形态：顶层重复 version。
+  const top = findDuplicateJsonKeys('{"name":"sage-mem","version":"3.6.3","version":"3.6.4"}')
+  ok(top.length === 1 && top[0].path === '$' && top[0].key === 'version',
+    '【反向对照】顶层重复 version 会被检测器抓到',
+    JSON.stringify(top))
+  // 同时钉死「为什么必须绕开 JSON.parse」：解析器对此毫无反应，只留最后一个。
+  const swallowed = JSON.parse('{"version":"3.6.3","version":"3.6.4"}')
+  ok(swallowed.version === '3.6.4' && top.length === 1,
+    '【自检】JSON.parse 会静默吞掉重复键（version=3.6.4），检测器却能报出 1 条')
+
+  // 【反向对照 2】嵌套对象与数组里的对象都要能抓，且路径指向真正的父作用域。
+  const nested = findDuplicateJsonKeys(
+    '{"dsh":{"compatibility":{"dshReleases":["a"],"dshReleases":["b"]}},"arr":[{"k":1,"k":2}]}')
+  ok(nested.length === 2 &&
+    nested.some((d) => d.path === '$.dsh.compatibility' && d.key === 'dshReleases') &&
+    nested.some((d) => d.path === '$.arr[0]' && d.key === 'k'),
+    '【反向对照】嵌套对象与数组内对象的重复键都会被检测到',
+    JSON.stringify(nested))
+
+  // 【反向对照 3】转义写法的同名键也算重复："\u0061" 与 "a" 是同一个键。
+  const escaped = findDuplicateJsonKeys('{"\\u0061":1,"a":2}')
+  ok(escaped.length === 1 && escaped[0].key === 'a',
+    '【反向对照】Unicode 转义后的同名键（\\u0061 与 a）会被判为重复',
+    JSON.stringify(escaped))
+
+  // 【反向对照 4】不能误报：不同对象里的同名键、字符串值里长得像键的文本、数值/数组都合法。
+  const cleanText = '{"a":{"x":1},"b":{"x":1},"arr":[{"x":1},{"x":2}],"note":"\\"a\\":1,\\"a\\":2"}'
+  const clean = findDuplicateJsonKeys(cleanText)
+  ok(clean.length === 0 && JSON.parse(cleanText).a.x === 1,
+    '【反向对照】不同对象里的同名键与字符串里的伪键不会被误报',
+    JSON.stringify(clean))
+}
+
 function walkJs(dir) {
   const out = []
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -39,6 +84,101 @@ function walkJs(dir) {
     else if (e.name.endsWith('.js')) out.push(p)
   }
   return out
+}
+
+/**
+ * 找出 raw JSON 文本里**任意层级**的重复对象键。
+ *
+ * 为什么不能只靠 JSON.parse：标准解析器对重复键是静默的（保留最后一个），
+ * 所以 `{"version":"3.6.3","version":"3.6.4"}` 解析出来的 version 依然「正确」，
+ * 审计报告里的重复 version 就是这样漏过所有既有守卫的。这里直接扫原始文本：
+ * 逐字符跟踪字符串/转义，维护每一层对象的键集合；同一层再次出现同名键就记一条。
+ * 不是完整 JSON 校验器（yield 业务错误交给 JSON.parse），但遇到无法识别的形状会抛错。
+ */
+function findDuplicateJsonKeys(text) {
+  const dups = []
+  let i = 0
+  const n = text.length
+  const at = (msg) => { throw new SyntaxError(`${msg} @${i}`) }
+  const ws = () => { while (i < n && /\s/.test(text[i])) i++ }
+  function readString() {
+    if (text[i] !== '"') at('期望字符串')
+    i++
+    let out = ''
+    while (i < n) {
+      const ch = text[i]
+      if (ch === '\\') {
+        const esc = text[i + 1]
+        if (esc === 'u') {
+          const hex = text.slice(i + 2, i + 6)
+          if (!/^[0-9a-fA-F]{4}$/.test(hex)) at('非法 \\u 转义')
+          out += String.fromCharCode(parseInt(hex, 16))
+          i += 6
+          continue
+        }
+        const map = { '"': '"', '\\': '\\', '/': '/', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t' }
+        if (!(esc in map)) at('非法转义')
+        out += map[esc]
+        i += 2
+        continue
+      }
+      if (ch === '"') { i++; return out }
+      if (ch < ' ') at('字符串内出现未转义控制字符')
+      out += ch
+      i++
+    }
+    at('字符串未闭合')
+  }
+  function readValue(path) {
+    ws()
+    if (i >= n) at('意外结束')
+    const ch = text[i]
+    if (ch === '{') return readObject(path)
+    if (ch === '[') return readArray(path)
+    if (ch === '"') return readString()
+    const m = /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)/.exec(text.slice(i))
+    if (!m) at('无法识别的值')
+    i += m[0].length
+  }
+  function readObject(path) {
+    i++ // {
+    const seen = new Set()
+    ws()
+    if (text[i] === '}') { i++; return }
+    while (true) {
+      ws()
+      const key = readString()
+      const childPath = `${path}.${key}`
+      if (seen.has(key)) dups.push({ path, key })
+      else seen.add(key)
+      ws()
+      if (text[i] !== ':') at('键后缺少冒号')
+      i++
+      readValue(childPath)
+      ws()
+      if (text[i] === ',') { i++; continue }
+      if (text[i] === '}') { i++; return }
+      at('对象中期望 , 或 }')
+    }
+  }
+  function readArray(path) {
+    i++ // [
+    ws()
+    if (text[i] === ']') { i++; return }
+    let idx = 0
+    while (true) {
+      readValue(`${path}[${idx++}]`)
+      ws()
+      if (text[i] === ',') { i++; continue }
+      if (text[i] === ']') { i++; return }
+      at('数组中期望 , 或 ]')
+    }
+  }
+  ws()
+  readValue('$')
+  ws()
+  if (i !== n) at('JSON 尾部有多余内容')
+  return dups
 }
 
 /** `npm pack --dry-run --json`：npm 自己的权威清单。 */

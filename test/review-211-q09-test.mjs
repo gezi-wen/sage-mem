@@ -153,6 +153,51 @@ group('3. 【反向对照】不设 SAGE_MEM_STATE_DIR 时默认根规则不变')
   }
 }
 
+// ═══ 3b. Q09 归一化：等价路径（尾斜杠 / 分隔符 / win32 大小写）仍认作默认记忆目录 ═══
+group('3b. 等价路径（尾斜杠 / 分隔符 / win32 大小写）仍认作默认记忆目录，SAGE_MEM_STATE_DIR 不静默失效')
+{
+  const sep = process.platform === 'win32' ? '\\' : '/'
+  const eqVariants = [
+    ['尾斜杠', mem + sep],
+    ['末尾 . 段', mem + sep + '.'],
+  ]
+  if (process.platform === 'win32') {
+    eqVariants.push(
+      ['正斜杠分隔符', mem.replaceAll('\\', '/') + '/'],
+      ['目录名/盘符大小写', mem.toUpperCase()],
+    )
+  }
+  for (const [label, variant] of eqVariants) {
+    ok(config.resolveStateRoot(variant) === customState,
+      `【${label}】resolveStateRoot(${JSON.stringify(variant)}) 仍走 SAGE_MEM_STATE_DIR`,
+      `实际 ${config.resolveStateRoot(variant)}`)
+  }
+  // 未设覆写时，等价路径仍按默认记忆目录派生（反向对照：规则没变成「永远用覆写」）
+  const savedStateEnv = process.env.SAGE_MEM_STATE_DIR
+  try {
+    delete process.env.SAGE_MEM_STATE_DIR
+    ok(config.resolveStateRoot(mem + sep) === defaultRoot,
+      '无 SAGE_MEM_STATE_DIR 时，等价路径仍按默认记忆目录派生状态根',
+      `实际 ${config.resolveStateRoot(mem + sep)}`)
+  } finally {
+    process.env.SAGE_MEM_STATE_DIR = savedStateEnv
+  }
+  // 纯 helper 跨平台测 win32 语义：大小写不敏感 + 分隔符/尾斜杠归一化；POSIX 仍大小写敏感。
+  if (typeof config.isSameDir === 'function') {
+    ok(config.isSameDir('C:\\Users\\Me\\memory', 'c:/users/me/memory/', 'win32') === true,
+      'isSameDir(win32) 忽略盘符/目录大小写并归一化分隔符与尾斜杠')
+    ok(config.isSameDir('C:\\Users\\Me\\memory', 'C:\\Users\\Me\\other', 'win32') === false,
+      '【反向对照】isSameDir(win32) 不同目录仍判 false')
+    ok(config.isSameDir('/tmp/Mem/memory', '/tmp/mem/memory/', 'posix') === false,
+      '【反向对照】isSameDir(posix) 保持大小写敏感（不误伤 Linux 的多库路径）')
+    ok(config.isSameDir('/tmp/a/memory/', '/tmp/a/./memory', 'posix') === true,
+      'isSameDir(posix) 归一化尾斜杠与 . 段')
+    ok(config.isSameDir('', mem) === false, '【反向对照】空路径不当作任意目录')
+  } else {
+    ok(false, 'config.js 暴露 isSameDir（等价路径判据的唯一出口）')
+  }
+}
+
 // ═══ 4. 旧数据：**不自动迁移 + 启动提示一次**，且新根优先 ═══
 group('4. 两处都有数据时：新根优先、旧数据原位不动、明确提示不迁移')
 {

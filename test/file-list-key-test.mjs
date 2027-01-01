@@ -39,7 +39,9 @@ import { makeMiniReact, makeFakeDocument } from './_client-vm-harness.mjs'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PARTS = [
   'client/05-shared.js', // TYPE_META / fmtSize 等共享基元
-  'client/55-i18n-memory.js', // t / typeLabel
+  'client/55-i18n-memory-zh.js', // ZH 字典（纯数据）
+  'client/55-i18n-memory-en.js', // EN 字典（纯数据）
+  'client/55-i18n-memory.js', // t / typeLabel（胶水，依赖上面两份字典）
   'client/50-shared-ui.js', // Card / ArchivedCard
   'client/72-files-view.js', // 被测组件 FilesView
 ]

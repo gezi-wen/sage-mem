@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { makeMiniReact, findAll, findButton, byClass, textOf, runFragments } from './_client-vm-harness.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-const PARTS = ['client/05-shared.js', 'client/20-codecs.js', 'client/40-styles.js', 'client/50-shared-ui.js', 'client/55-i18n-memory.js', 'client/79-todo-board.js']
+const PARTS = ['client/05-shared.js', 'client/20-codecs.js', 'client/40-styles.js', 'client/50-shared-ui.js', 'client/55-i18n-memory-zh.js', 'client/55-i18n-memory-en.js', 'client/55-i18n-memory.js', 'client/79-todo-board.js']
 
 let pass = 0
 let fail = 0

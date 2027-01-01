@@ -22,10 +22,10 @@
  * 用法: node test/env-contract-test.mjs
  */
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 let pass = 0
 let fail = 0
@@ -223,6 +223,206 @@ group('7. 反向对照：判据确实会因为真变化而变红')
   { encoding: 'utf8', env: { ...process.env } })
   ok(`${ghost.stdout ?? ''}`.includes('@@undefined'),
     '【反向对照】不存在的导出读到 undefined（证明读的是真模块，不是被桩住的）')
+}
+
+// ═══ 8. createRuntimeConfig：显式 env/overrides 的多套配置（审计阶段 3，免子进程） ═══
+group('8. createRuntimeConfig：两套 env + overrides 在同一进程内各自成立、互不污染')
+{
+  const cfg = await import(CONFIG)
+  ok(typeof cfg.createRuntimeConfig === 'function', 'config.js 导出 createRuntimeConfig')
+  if (typeof cfg.createRuntimeConfig !== 'function') {
+    // 没有新 API 时下面的断言会因 TypeError 中断整套；这里显式记红并跳过。
+    ok(false, '跳过第 8 组：createRuntimeConfig 不存在')
+  } else {
+    const envBefore = JSON.stringify(Object.entries(process.env).sort())
+    const topBefore = JSON.stringify({
+      MEMORY_DIR: cfg.MEMORY_DIR, STATE_ROOT: cfg.STATE_ROOT, SESSIONS_ROOT: cfg.SESSIONS_ROOT,
+      MAX_RESULTS: cfg.MAX_RESULTS, MAX_SESSION_BYTES: cfg.MAX_SESSION_BYTES,
+      RESERVED_FILES: [...cfg.RESERVED_FILES].sort(),
+    })
+
+    const homeA = join(sandbox, 'rt-home-a')
+    const memA = join(sandbox, 'rt-env-mem-a')
+    const stateA = join(sandbox, 'rt-env-state-a')
+    const ovMemA = join(sandbox, 'rt-ov-mem-a')
+    const ovStateA = join(sandbox, 'rt-ov-state-a')
+    const ovSessA = join(sandbox, 'rt-ov-sessions-a')
+    const dshA = join(sandbox, 'rt-dsh-a')
+    const homeB = join(sandbox, 'rt-home-b')
+    const memB = join(sandbox, 'rt-mem-b')
+    const stateB = join(sandbox, 'rt-state-b')
+    const dshB = join(sandbox, 'rt-dsh-b')
+    for (const d of [ovStateA, stateB, homeA, homeB]) mkdirSync(d, { recursive: true })
+
+    // A：settings.json 与 env 都给了 maxResults/maxChars → settings 赢；其余三项只给 env → env 赢。
+    writeFileSync(join(ovStateA, 'settings.json'), JSON.stringify({ limits: { maxResults: 3, maxChars: 500 } }), 'utf8')
+    writeFileSync(join(ovStateA, 'reserved.json'), JSON.stringify(['custom-a.md', 'bad name.txt', 'x.MD']), 'utf8')
+    // B：只给 settings 的 maxBaseline；maxResults 给 env；其余走内置默认；reserved 只属于 B。
+    writeFileSync(join(stateB, 'settings.json'), JSON.stringify({ limits: { maxBaseline: 2 } }), 'utf8')
+    writeFileSync(join(stateB, 'reserved.json'), JSON.stringify(['custom-b.md']), 'utf8')
+
+    const envA = {
+      HOME: homeA, USERPROFILE: homeA,
+      SAGE_MEM_DIR: memA, SAGE_MEM_STATE_DIR: stateA, DSH_HOME: dshA,
+      SAGE_MEM_MAX_RESULTS: '5', SAGE_MEM_MAX_CHARS: '900', SAGE_MEM_MAX_BASELINE: '4',
+      SAGE_MEM_MAX_SESSION_BYTES: '81920', SAGE_MEM_STALE_DAYS: '7',
+    }
+    const envB = {
+      HOME: homeB, USERPROFILE: homeB,
+      SAGE_MEM_DIR: memB, SAGE_MEM_STATE_DIR: stateB, DSH_HOME: dshB,
+      SAGE_MEM_MAX_RESULTS: '9',
+    }
+    const a = cfg.createRuntimeConfig({ env: envA, overrides: { memoryDir: ovMemA, stateRoot: ovStateA, sessionsRoot: ovSessA, home: homeA } })
+    const b = cfg.createRuntimeConfig({ env: envB, overrides: { home: homeB } })
+
+    // 目录：overrides > env > 默认
+    ok(a.memoryDir === ovMemA && a.stateRoot === ovStateA && a.sessionsRoot === ovSessA,
+      'A：memoryDir/stateRoot/sessionsRoot 都取 overrides（压过 env 的 SAGE_MEM_DIR/SAGE_MEM_STATE_DIR/DSH_HOME）',
+      JSON.stringify({ memoryDir: a.memoryDir, stateRoot: a.stateRoot, sessionsRoot: a.sessionsRoot }))
+    ok(a.PATHS.memoryDir === ovMemA && a.PATHS.stateRoot === ovStateA && a.PATHS.sessionsRoot === ovSessA,
+      'A：PATHS 与目录字段同源', JSON.stringify(a.PATHS))
+    ok(b.memoryDir === memB && b.stateRoot === stateB && b.sessionsRoot === join(dshB, 'sessions'),
+      'B：未给目录 overrides → memoryDir 取 SAGE_MEM_DIR、stateRoot 取 SAGE_MEM_STATE_DIR、sessionsRoot 由 DSH_HOME 派生',
+      JSON.stringify({ memoryDir: b.memoryDir, stateRoot: b.stateRoot, sessionsRoot: b.sessionsRoot }))
+    ok(b.PATHS.memoryDir === memB && b.PATHS.stateRoot === stateB && b.PATHS.sessionsRoot === b.sessionsRoot,
+      'B：PATHS 与本实例目录字段一致')
+
+    // 五项上限：settings.json > env > 内置默认
+    ok(a.MAX_RESULTS === 3 && a.MAX_CHARS_PER_FILE === 500,
+      'A：[settings.json] maxResults=3 / maxChars=500 压过 env 的 5 / 900',
+      `${a.MAX_RESULTS} / ${a.MAX_CHARS_PER_FILE}`)
+    ok(a.MAX_BASELINE === 4 && a.MAX_SESSION_BYTES === 81920 && a.STALE_DAYS === 7,
+      'A：settings 未覆盖的三项走 env（4 / 81920 / 7）',
+      `${a.MAX_BASELINE} / ${a.MAX_SESSION_BYTES} / ${a.STALE_DAYS}`)
+    ok(a.STATUS_RESERVE === 4096 && a.CONTENT_BUDGET === 81920 - 4096,
+      'A：派生预算跟随本实例的 MAX_SESSION_BYTES（81920 → 预留 4096 / 正文 77824）',
+      `${a.STATUS_RESERVE} / ${a.CONTENT_BUDGET}`)
+    ok(b.MAX_RESULTS === 9 && b.MAX_BASELINE === 2,
+      'B：maxResults 取 env 9、maxBaseline 取 settings 2（均不是 A 的值）',
+      `${b.MAX_RESULTS} / ${b.MAX_BASELINE}`)
+    ok(b.MAX_CHARS_PER_FILE === 1500 && b.MAX_SESSION_BYTES === 61440 && b.STALE_DAYS === 1,
+      'B：未在 settings/env 出现的三项回落内置默认（1500 / 61440 / 1）',
+      `${b.MAX_CHARS_PER_FILE} / ${b.MAX_SESSION_BYTES} / ${b.STALE_DAYS}`)
+    ok(b.STATUS_RESERVE === 3072 && b.CONTENT_BUDGET === 61440 - 3072,
+      'B：派生预算按 B 的默认 60 KiB 算（3072 / 58368），不是 A 的 81920 那套',
+      `${b.STATUS_RESERVE} / ${b.CONTENT_BUDGET}`)
+    ok(a.STARTUP_LIMITS.limits.maxResults === 3 && b.STARTUP_LIMITS.limits.maxResults === 9,
+      'STARTUP_LIMITS 也是各实例各自的一份')
+    ok(Array.isArray(a.STARTUP_LIMIT_DIAGNOSTICS) && a.STARTUP_LIMIT_DIAGNOSTICS.length === 0,
+      'A：settings/env 均合法 → 无诊断（不串入 B 的或别的）', JSON.stringify(a.STARTUP_LIMIT_DIAGNOSTICS))
+
+    // reserved.json 从各自 stateRoot 读，互不污染
+    ok(a.RESERVED_FILES.has('memory.md') && a.RESERVED_FILES.has('session-log.md') && a.RESERVED_FILES.has('custom-a.md') && a.RESERVED_FILES.has('x.md'),
+      'A：RESERVED_FILES = 结构保留名 + A 的 reserved.json（小写、过滤非法名）', JSON.stringify([...a.RESERVED_FILES]))
+    ok(!a.RESERVED_FILES.has('custom-b.md'), 'A：不含 B 的 reserved.json 条目')
+    ok(b.RESERVED_FILES.has('custom-b.md') && !b.RESERVED_FILES.has('custom-a.md'),
+      'B：只含自己的 reserved.json 条目，不含 A 的', JSON.stringify([...b.RESERVED_FILES]))
+    ok(JSON.stringify(a.readExtraReserved()) === JSON.stringify(['custom-a.md', 'x.md']),
+      'A.readExtraReserved() 读的是 A 的 stateRoot（custom-a.md / x.md）', JSON.stringify(a.readExtraReserved()))
+    ok(JSON.stringify(b.readExtraReserved()) === JSON.stringify(['custom-b.md']),
+      'B.readExtraReserved() 读的是 B 的 stateRoot（custom-b.md）', JSON.stringify(b.readExtraReserved()))
+    ok(a.readSettingsFileSync().file === join(ovStateA, 'settings.json') && a.readSettingsFileSync().data?.limits?.maxResults === 3,
+      'A.readSettingsFileSync() 绑定 A 的 stateRoot', a.readSettingsFileSync().file)
+    ok(b.readSettingsFileSync().file === join(stateB, 'settings.json') && b.readSettingsFileSync().data?.limits?.maxBaseline === 2,
+      'B.readSettingsFileSync() 绑定 B 的 stateRoot', b.readSettingsFileSync().file)
+
+    // resolveStateRoot：等价路径仍认作本实例默认目录；别的目录照旧派生
+    const sep = process.platform === 'win32' ? '\\' : '/'
+    const variantsA = [ovMemA + sep, ovMemA + sep + '.']
+    if (process.platform === 'win32') variantsA.push(ovMemA.replaceAll('\\', '/') + '/', ovMemA.toUpperCase())
+    for (const v of variantsA) {
+      ok(a.resolveStateRoot(v) === ovStateA,
+        `A：等价路径 ${JSON.stringify(v)} 仍走 A 的 stateRoot（overrides.stateRoot）`, a.resolveStateRoot(v))
+    }
+    const variantsB = [memB + sep, memB + sep + '.']
+    if (process.platform === 'win32') variantsB.push(memB.replaceAll('\\', '/') + '/', memB.toUpperCase())
+    for (const v of variantsB) {
+      ok(b.resolveStateRoot(v) === stateB,
+        `B：等价路径 ${JSON.stringify(v)} 仍走 B 的 SAGE_MEM_STATE_DIR`, b.resolveStateRoot(v))
+    }
+    const otherA = join(sandbox, 'rt-other-a', 'memory')
+    const otherB = join(sandbox, 'rt-other-b', 'memory')
+    ok(a.resolveStateRoot(otherA) === join(dirname(otherA), '.sage-mem'),
+      '【反向对照】A：不同的 memoryDir 仍派生 dirname(memoryDir)/.sage-mem', a.resolveStateRoot(otherA))
+    ok(b.resolveStateRoot(otherB) === join(dirname(otherB), '.sage-mem'),
+      '【反向对照】B：不同的 memoryDir 仍派生 dirname(memoryDir)/.sage-mem', b.resolveStateRoot(otherB))
+    ok(b.resolveStateRoot(otherB) !== b.resolveStateRoot(memB),
+      '【反向对照】B：派生值确实不同于默认记忆目录的覆写值（不是恒返回 stateB）')
+
+    // resolvePaths：默认取本实例；显式别的目录时状态跟着派生、sessions 仍取本实例
+    ok(JSON.stringify(a.resolvePaths()) === JSON.stringify(a.PATHS), 'A.resolvePaths() 缺省 = 本实例 PATHS')
+    ok(JSON.stringify(b.resolvePaths({ memoryDir: otherB })) === JSON.stringify({ memoryDir: otherB, stateRoot: join(dirname(otherB), '.sage-mem'), sessionsRoot: join(dshB, 'sessions') }),
+      'B.resolvePaths({memoryDir: 别的})：状态根派生，sessionsRoot 仍取 B 的', JSON.stringify(b.resolvePaths({ memoryDir: otherB })))
+    ok(b.resolvePaths({ sessionsRoot: '' }).sessionsRoot === '' && b.resolvePaths().sessionsRoot === join(dshB, 'sessions'),
+      'resolvePaths 的显式空串 sessionsRoot 仍被尊重（沿用旧语义）')
+    ok(b.resolvePaths({ stateRoot: join(sandbox, 'rt-explicit-state') }).stateRoot === join(sandbox, 'rt-explicit-state'),
+      'resolvePaths 显式 stateRoot 优先于派生')
+
+    // 互不污染 + 没有偷改 process.env / 顶层默认实例
+    ok(JSON.stringify(Object.entries(process.env).sort()) === envBefore,
+      '【反向对照】两套配置的创建与查询全程没有改动 process.env')
+    const topAfter = JSON.stringify({
+      MEMORY_DIR: cfg.MEMORY_DIR, STATE_ROOT: cfg.STATE_ROOT, SESSIONS_ROOT: cfg.SESSIONS_ROOT,
+      MAX_RESULTS: cfg.MAX_RESULTS, MAX_SESSION_BYTES: cfg.MAX_SESSION_BYTES,
+      RESERVED_FILES: [...cfg.RESERVED_FILES].sort(),
+    })
+    ok(topAfter === topBefore, '默认实例的顶层常量未被 A/B 的创建改变')
+    ok(a.RESERVED_FILES !== b.RESERVED_FILES && a.RESERVED_FILES !== cfg.RESERVED_FILES,
+      '每个运行时配置持有自己的 RESERVED_FILES Set（不是共享同一个对象）')
+  }
+}
+
+group('8b. 【反向对照】显式 env 的覆盖确实生效，不是仍读全局 process.env')
+{
+  const cfg = await import(CONFIG)
+  if (typeof cfg.createRuntimeConfig !== 'function') {
+    ok(false, '跳过第 8b 组：createRuntimeConfig 不存在')
+  } else {
+    const keys = ['SAGE_MEM_DIR', 'SAGE_MEM_STATE_DIR', 'DSH_HOME', 'SAGE_MEM_MAX_RESULTS']
+    const saved = Object.fromEntries(keys.map((k) => [k, { had: Object.prototype.hasOwnProperty.call(process.env, k), value: process.env[k] }]))
+    const poisonState = join(sandbox, 'rt-poison-state')
+    mkdirSync(poisonState, { recursive: true })
+    writeFileSync(join(poisonState, 'settings.json'), JSON.stringify({ limits: { maxResults: 29 } }), 'utf8')
+    try {
+      process.env.SAGE_MEM_DIR = join(sandbox, 'rt-poison-mem')
+      process.env.SAGE_MEM_STATE_DIR = poisonState
+      process.env.DSH_HOME = join(sandbox, 'rt-poison-dsh')
+      process.env.SAGE_MEM_MAX_RESULTS = '29'
+
+      const memC = join(sandbox, 'rt-reverse-mem-c')
+      const dshC = join(sandbox, 'rt-reverse-dsh-c')
+      const c = cfg.createRuntimeConfig({ env: { SAGE_MEM_DIR: memC, DSH_HOME: dshC, SAGE_MEM_MAX_RESULTS: '13' } })
+      ok(c.memoryDir === memC && c.memoryDir !== process.env.SAGE_MEM_DIR,
+        '显式 env 的 SAGE_MEM_DIR 生效，且不是进程全局的毒值', `${c.memoryDir}`)
+      ok(c.stateRoot === join(dirname(memC), '.sage-mem') && c.stateRoot !== poisonState,
+        '显式 env 未设 SAGE_MEM_STATE_DIR → 派生；没有偷用进程全局的毒状态根', c.stateRoot)
+      ok(c.sessionsRoot === join(dshC, 'sessions') && c.sessionsRoot !== join(process.env.DSH_HOME, 'sessions'),
+        '显式 env 的 DSH_HOME 生效，且不是进程全局的毒值', c.sessionsRoot)
+      ok(c.MAX_RESULTS === 13 && c.MAX_RESULTS !== 29,
+        '显式 env 的 SAGE_MEM_MAX_RESULTS=13 生效，且没有偷读全局的 29', `实际 ${c.MAX_RESULTS}`)
+
+      // 连全局的 settings.json / 环境变量一个都不该漏进显式 env 的实例：空 env + home overrides 应回落默认。
+      const homeD = join(sandbox, 'rt-reverse-home')
+      const d = cfg.createRuntimeConfig({ env: {}, overrides: { home: homeD } })
+      ok(d.memoryDir === join(homeD, '.sage-mem', 'memory') && d.stateRoot === join(dirname(join(homeD, '.sage-mem', 'memory')), '.sage-mem'),
+        '显式 env 为空 + overrides.home → 目录落在给定的 home 下，状态根按既有规则从 dirname(memoryDir) 派生（不读全局 SAGE_MEM_DIR / SAGE_MEM_STATE_DIR）',
+        JSON.stringify({ memoryDir: d.memoryDir, stateRoot: d.stateRoot }))
+      ok(d.sessionsRoot === '', '显式 env 无 DSH_HOME、无 sessions override → sessionsRoot 为空串（不读全局 DSH_HOME）', d.sessionsRoot)
+      ok(d.MAX_RESULTS === 10,
+        '显式 env 为空 → 上限取内置默认 10（既不读全局 env 的 29，也不读全局状态根里 settings.json 的 29）', `实际 ${d.MAX_RESULTS}`)
+      ok(d.MAX_BASELINE === 8 && d.MAX_CHARS_PER_FILE === 1500 && d.MAX_SESSION_BYTES === 61440 && d.STALE_DAYS === 1,
+        '其余四项同样回落内置默认')
+      ok(d.readExtraReserved().length === 0, '显式 env 的 reserved.json 只从它自己的 stateRoot 读（不读毒状态根）')
+    } finally {
+      for (const k of keys) {
+        const s = saved[k]
+        if (s.had) process.env[k] = s.value
+        else delete process.env[k]
+      }
+    }
+    ok(keys.every((k) => process.env[k] === saved[k].value && Object.prototype.hasOwnProperty.call(process.env, k) === saved[k].had),
+      '【反向对照】本组设置的全局 process.env 毒值已全部还原')
+  }
 }
 
 rmSync(sandbox, { recursive: true, force: true })

@@ -305,12 +305,15 @@ group('9. 静态守卫：面板写入口接上降级 helper + 双语提示')
   const shared = readFileSync(new URL('../client/05-shared.js', import.meta.url), 'utf8')
   ok(/function isNotFoundError/.test(shared) && /ENOENT\|no such file\|not exist/.test(shared), 'isNotFoundError 只在共享基元里定义一次，判据是 ENOENT 文案')
   ok(/function probeRemoteExists/.test(shared) && /result\.ok === false/.test(shared) && /result\.code/.test(shared) && /result\.error/.test(shared), 'probeRemoteExists 同时处理返回值形态与 rejection 形态（2.2.1 起还认信封外层的结构化 code）')
-  const i18n = readFileSync(new URL('../client/55-i18n-memory.js', import.meta.url), 'utf8')
-  const zhKeys = (i18n.match(/"notice\.staleHostWrite"/g) || []).length
-  const enKeys = zhKeys
-  ok(zhKeys >= 2, 'notice.staleHostWrite 在 zh 与 en 两份字典里都声明了', `count=${zhKeys}`)
-  ok((i18n.match(/"error\.staleHostExists"/g) || []).length >= 2, 'error.staleHostExists 在 zh 与 en 两份字典里都声明了')
-  ok(enKeys >= 2, '（dictionaries 成对出现）')
+  // 3.6.x 按语言拆片后，字典正文在 55-i18n-memory-zh.js / -en.js，胶水在 55-i18n-memory.js。
+  const i18nZh = readFileSync(new URL('../client/55-i18n-memory-zh.js', import.meta.url), 'utf8')
+  const i18nEn = readFileSync(new URL('../client/55-i18n-memory-en.js', import.meta.url), 'utf8')
+  const zhKeys = (i18nZh.match(/"notice\.staleHostWrite"/g) || []).length
+  const enKeys = (i18nEn.match(/"notice\.staleHostWrite"/g) || []).length
+  ok(zhKeys >= 1 && enKeys >= 1, 'notice.staleHostWrite 在 zh 与 en 两份字典里都声明了', `zh=${zhKeys} en=${enKeys}`)
+  const zhErrors = (i18nZh.match(/"error\.staleHostExists"/g) || []).length
+  const enErrors = (i18nEn.match(/"error\.staleHostExists"/g) || []).length
+  ok(zhErrors >= 1 && enErrors >= 1, 'error.staleHostExists 在 zh 与 en 两份字典里都声明了', `zh=${zhErrors} en=${enErrors}`)
 }
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)

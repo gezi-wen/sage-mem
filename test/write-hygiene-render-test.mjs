@@ -23,6 +23,8 @@ const PARTS = [
   'client/20-codecs.js',
   'client/40-styles.js',
   'client/50-shared-ui.js',
+  'client/55-i18n-memory-zh.js',
+  'client/55-i18n-memory-en.js',
   'client/55-i18n-memory.js',
   'client/64-lab-settings.js',
 ]

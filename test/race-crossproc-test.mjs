@@ -197,6 +197,33 @@ async function main() {
     if (gotB2.ok) await b.release(gotB2.token)
   }
 
+  group('7. readJson：读不到 / 解析失败返回 null，两处共用同一实现')
+  {
+    const { readJson } = await import('../lib/shared/read-json.js')
+    const util = await import('../lib/autodream/util.js')
+    const good = join(base, 'read-json-good.json')
+    await writeFile(good, JSON.stringify({ a: 1, b: 'x' }))
+    const parsed = await readJson(good)
+    ok(parsed?.a === 1 && parsed?.b === 'x', '正常 JSON 原样解析', JSON.stringify(parsed))
+    const bad = join(base, 'read-json-bad.json')
+    await writeFile(bad, '{ not json')
+    ok((await readJson(bad)) === null, '解析失败 → null（不抛）')
+    ok((await readJson(join(base, 'read-json-missing.json'))) === null, '文件不存在 → null')
+    ok(util.readJson === readJson, 'autodream/util.js 再导出的是同一个 readJson')
+    ok((await util.readJson(good))?.a === 1, '旧调用方经 autodream/util.js 读到的结果不变')
+
+    // file-lease 也走同一个 readJson：坏 JSON 的过期锁按原语义（null）接管，不抛。
+    const { createFileLease } = await import('../lib/shared/file-lease.js')
+    const lockPath = join(base, 'read-json-corrupt.lock')
+    await writeFile(lockPath, '{ not json')
+    const old = new Date(Date.now() - 60_000)
+    await utimes(lockPath, old, old)
+    const lease = createFileLease({ lockPath, staleMs: 10_000, waitMs: 0 })
+    const got = await lease.acquire()
+    ok(got.ok === true, 'file-lease 遇到坏 JSON 的过期锁仍能按原语义接管', JSON.stringify(got))
+    if (got.ok) await lease.release(got.token)
+  }
+
   console.log(`\n结果：${pass} passed, ${fail} failed`)
   process.exitCode = fail ? 1 : 0
 }

@@ -10,9 +10,11 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import { checkClientSchema, runSelfChecks } from '../scripts/check-client-schema.mjs'
 
 const LIB = new URL('../lib/', import.meta.url)
 const CLIENT = fileURLToPath(new URL('client.js', LIB))
@@ -177,9 +179,11 @@ ok(enKeys.every((k) => !/[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u
 // 键串（含三元里当值传的、`t(...)` 参数），或 `type.` / `tab.` 这类由 typeLabel()/tabLabel()
 // 动态拼出来的前缀，才算「有人用」。
 const CLIENT_DIR = fileURLToPath(new URL('../client/', import.meta.url))
-const DICT_PART = '55-i18n-memory.js'
+// 按语言拆片后，字典正文在 -zh / -en 两份分片里，胶水仍在 55-i18n-memory.js；
+// 三份都是「字典出借方」，从「谁在用键」的分片扫描里一并排除。
+const DICT_PARTS = new Set(['55-i18n-memory.js', '55-i18n-memory-zh.js', '55-i18n-memory-en.js'])
 const shardText = readdirSync(CLIENT_DIR)
-  .filter((f) => f.endsWith('.js') && f !== DICT_PART)
+  .filter((f) => f.endsWith('.js') && !DICT_PARTS.has(f))
   .map((f) => readFileSync(join(CLIENT_DIR, f), 'utf8'))
   .join('\n')
 const sourceStrings = new Set([...shardText.matchAll(/"([A-Za-z0-9_.]+)"|'([A-Za-z0-9_.]+)'/g)].map((m) => m[1] ?? m[2]))
@@ -544,6 +548,32 @@ if (clientInv) {
   // 宽松 codec 是被**识别**出来的，不是靠「恰好没有 fields」蒙对
   const loose = [...clientInv].filter((i) => i.result && i.result.schema && !Array.isArray(i.result.schema.fields))
   ok(loose.length > 0, `场上有 ${loose.length} 条宽松 codec（有意为之，不参与字段对表）`)
+}
+
+// ── 3.1 独立校验脚本：scripts/check-client-schema.mjs（阶段 3 的单一对表入口）────
+console.log('== 3.1 独立校验脚本 check-client-schema ==')
+{
+  const descriptors = clientInv || []
+  const report = checkClientSchema({ TYPERT, descriptors })
+  ok(report.errors.length === 0, 'check-client-schema：与宿主 manifest 零漂移', report.errors.slice(0, 5).join('\n       '))
+  const s = report.stats
+  ok(s.hostInvocations === 47 && s.clientInvocations === 47 && s.matchedInvocations === 47,
+    `check-client-schema 覆盖 47 条 invocation（宿主 ${s.hostInvocations} / 客户端 ${s.clientInvocations} / 对齐 ${s.matchedInvocations}）`)
+  // 88 = 47 条 result + 41 个参数槽；15 个严格 codec 带 fields，其余 73 个宽松槽必须逐条在 allowlist 里。
+  ok(s.totalSlots === 88 && s.strictSlots === 15 && s.looseSlots === 73 && s.looseAllowlisted === 73,
+    `每个 result / 参数槽都落入「字段对表」或「宽松 allowlist」，无静默跳过（总 ${s.totalSlots} = 严格 ${s.strictSlots} + 宽松 ${s.looseSlots}，allowlist ${s.looseAllowlisted}）`)
+  ok(s.resultStrictChecked === 14 && s.paramStrictChecked === 1 && s.elementFieldsChecked === 3 && s.fieldsCompared === 92,
+    `字段面对表覆盖 result / 参数 / elementFields（result ${s.resultStrictChecked}、参数 ${s.paramStrictChecked}、elementFields ${s.elementFieldsChecked}、累计字段 ${s.fieldsCompared}）`)
+  ok(s.allowlistUnused.length === 0 && s.allowlistMissing.length === 0, 'allowlist 无过期条目、无遗漏宽松槽',
+    `unused=${s.allowlistUnused.join(',')} missing=${s.allowlistMissing.join(',')}`)
+  const sc = runSelfChecks({ TYPERT, descriptors })
+  ok(sc.failed === 0 && sc.passed >= 4,
+    `【反向对照】check-client-schema 自检：${sc.passed} 项全过（少字段 / 多参数 / 改 typeSymbol 等）`,
+    sc.checks.filter((c) => !c.ok).map((c) => c.name + ': ' + c.detail).join(' | '))
+  // 真正以命令行跑一次：证明脚本入口能独立执行且退出码为 0（CI 按退出码拦漂移）。
+  const cli = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/check-client-schema.mjs', import.meta.url))], { encoding: 'utf8' })
+  ok(cli.status === 0 && /结果：OK/.test(cli.stdout || ''), 'node scripts/check-client-schema.mjs 独立运行退出码 0',
+    `status=${cli.status} stderr=${(cli.stderr || '').trim().slice(0, 240)}`)
 }
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)

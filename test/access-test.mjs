@@ -412,7 +412,8 @@ group('11. 手动 / 工具 / 自动 三条路径：留痕同一格式、都写 a
     'listArchived 能看到自动归档的「何时、为什么」', JSON.stringify(listed))
 
   // 静态确认：三个入口都指向共享核心（不是各自又写了一份）
-  const srcs = ['lib/index.js', 'lib/autodream/engine.js', 'lib/autodream/tools.js']
+  // 阶段 3：MemoryGateway 迁入 lib/gateways/memory.js（原 lib/index.js 里的归档入口跟着类走）。
+  const srcs = ['lib/gateways/memory.js', 'lib/autodream/engine.js', 'lib/autodream/tools.js']
     .map((p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8'))
   ok(srcs.every((s) => s.includes('archiveMemory') && s.includes("memory/archive.js")),
     '三个入口都 import 共享核心 memory/archive.js（没有第二份实现）')

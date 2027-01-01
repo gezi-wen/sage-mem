@@ -25,6 +25,7 @@ import { join } from 'node:path'
 const LIB = new URL('../lib/', import.meta.url)
 const utilMod = await import(new URL('memory/util.js', LIB).href)
 const writeFileAtomic = utilMod.writeFileAtomic
+const writeFileExclusive = utilMod.writeFileExclusive
 
 let pass = 0
 let fail = 0
@@ -150,6 +151,116 @@ group('4. 新建文件用明确的保守模式 0600（不是 umask 默认）')
     const target = join(d, 'new.md')
     await writeFileAtomic(target, 'sensitive')
     ok((await modeOf(target)) === 0o600, `新建文件是 0600（实际 ${(await modeOf(target)).toString(8)}）`)
+  }
+}
+
+// ─────────────── ④b 排他新建同样 0600（Q18 续：writeFileExclusive + 降级分支） ───────────────
+group('4b. 排他新建 writeFileExclusive：主路径与降级路径同样用 0600（Q18 续）')
+{
+  // 机制断言（所有平台）：主路径 link 前 writeFile(mode) + chmod(0600) 都落在临时文件上。
+  {
+    const d = await tmpdirNamed('smem-q18-excl-mech-')
+    const target = join(d, 'excl.md')
+    const seen = { writeModes: [], chmods: [] }
+    const res = await withFsPatch(
+      {
+        writeFile: (orig) => async (p, data, opts) => {
+          if (typeof p === 'string' && p.endsWith('.tmp')) {
+            seen.writeModes.push(opts && typeof opts === 'object' ? opts.mode : undefined)
+          }
+          return orig(p, data, opts)
+        },
+        chmod: (orig) => async (p, mode) => {
+          if (typeof p === 'string' && p.endsWith('.tmp')) seen.chmods.push(mode)
+          return orig(p, mode)
+        },
+      },
+      () => writeFileExclusive(target, 'exclusive-sensitive'),
+    )
+    ok(res?.exclusive === true, '（机制）排他写走硬链接路径', JSON.stringify(res))
+    ok(seen.writeModes.length === 1 && seen.writeModes[0] === 0o600,
+      '（机制）排他写的临时文件用 mode 0600 建立（旧实现走默认 umask）', JSON.stringify(seen.writeModes))
+    ok(seen.chmods.length === 1 && seen.chmods[0] === 0o600,
+      '（机制）link 前把临时文件精确 chmod 成 0600（writeFile 的 mode 会被 umask 掩掉）',
+      JSON.stringify(seen.chmods))
+    ok((await bytesOf(target)) === 'exclusive-sensitive', '排他写内容正确')
+  }
+
+  // 机制断言（所有平台）：link 不可用降级到 open(wx) 时，也显式传 0600 并对句柄 chmod 0600。
+  {
+    const d = await tmpdirNamed('smem-q18-excl-fb-mech-')
+    const target = join(d, 'excl-fb.md')
+    const seen = { openFlags: [], openModes: [], fhChmods: [] }
+    const res = await withFsPatch(
+      {
+        link: () => async () => {
+          throw Object.assign(new Error('injected ENOTSUP'), { code: 'ENOTSUP' })
+        },
+        open: (orig) => async (p, flags, mode) => {
+          const fh = await orig(p, flags, mode)
+          if (typeof p === 'string' && p === target) {
+            seen.openFlags.push(flags)
+            seen.openModes.push(mode)
+            const realChmod = fh.chmod.bind(fh)
+            fh.chmod = async (m) => {
+              seen.fhChmods.push(m)
+              return realChmod(m)
+            }
+          }
+          return fh
+        },
+      },
+      () => writeFileExclusive(target, 'fallback-sensitive'),
+    )
+    ok(res?.exclusive === false, '（机制）link 不可用时如实走 open(wx) 降级路径', JSON.stringify(res))
+    ok(seen.openFlags.length === 1 && seen.openFlags[0] === 'wx',
+      '（机制）降级路径用 wx 排他创建（不覆盖已有目标）', JSON.stringify(seen.openFlags))
+    ok(seen.openModes.length === 1 && seen.openModes[0] === 0o600,
+      '（机制）降级路径 open 时传入 mode 0600（旧实现走默认 umask）', JSON.stringify(seen.openModes))
+    ok(seen.fhChmods.length === 1 && seen.fhChmods[0] === 0o600,
+      '（机制）降级路径对句柄 chmod 0600 精确落位', JSON.stringify(seen.fhChmods))
+    ok((await bytesOf(target)) === 'fallback-sensitive', '降级路径内容正确')
+    if (POSIX) {
+      ok((await modeOf(target)) === 0o600, `降级路径新建文件是 0600（实际 ${(await modeOf(target)).toString(8)}）`)
+    } else {
+      skip('降级路径新建文件是 0600', '本机 mode 位无意义（Windows），行为断言留给 POSIX')
+    }
+  }
+
+  // 行为断言（POSIX）：umask=022 下主路径 / 降级路径新建出来都必须是 0600（修前是 0644）。
+  if (!POSIX) {
+    skip('排他新建文件默认 0600（umask=022）', '本机 mode 位无意义（Windows），行为断言留给 POSIX CI')
+  } else {
+    const d = await tmpdirNamed('smem-q18-excl-mode-')
+    const oldUmask = process.umask(0o022)
+    try {
+      const mainTarget = join(d, 'main.md')
+      await writeFileExclusive(mainTarget, 'main')
+      ok((await modeOf(mainTarget)) === 0o600,
+        `排他写主路径新建文件是 0600（umask=022，实际 ${(await modeOf(mainTarget)).toString(8)}）`)
+
+      const fbTarget = join(d, 'fallback.md')
+      await withFsPatch(
+        { link: () => async () => { throw Object.assign(new Error('injected ENOTSUP'), { code: 'ENOTSUP' }) } },
+        () => writeFileExclusive(fbTarget, 'fallback'),
+      )
+      ok((await modeOf(fbTarget)) === 0o600,
+        `排他写降级路径新建文件是 0600（umask=022，实际 ${(await modeOf(fbTarget)).toString(8)}）`)
+
+      // 目标已存在：仍按原语义 EEXIST、绝不覆盖、也不留下 tmp。
+      let threw = null
+      try {
+        await writeFileExclusive(mainTarget, 'second')
+      } catch (err) {
+        threw = err
+      }
+      ok(threw?.code === 'EEXIST', '排他目标已存在仍报 EEXIST', String(threw?.code))
+      ok((await bytesOf(mainTarget)) === 'main', '已存在目标的内容没被覆盖')
+      const leftovers = (await readdir(d)).filter((f) => f.endsWith('.tmp'))
+      ok(leftovers.length === 0, '排他写没有留下临时文件', JSON.stringify(leftovers))
+    } finally {
+      process.umask(oldUmask)
+    }
   }
 }
 

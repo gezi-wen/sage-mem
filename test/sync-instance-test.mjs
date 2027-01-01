@@ -257,6 +257,12 @@ group('A6. readRemoteInstance：主机名与命令在两处被守住')
     ['含换行', 'grey\ncloud'],
     ['含回车', 'grey\rcloud'],
     ['含制表符', 'grey\tcloud'],
+    ['以 - 开头（选项注入）', '-oProxyCommand=calc'],
+    ['以 -- 开头', '--help'],
+    ['含 NUL', 'grey\0cloud'],
+    ['含 DEL', 'grey\u007fcloud'],
+    ['含 shell 元字符', 'grey;rm'],
+    ['超长（>255）', 'a'.repeat(256)],
   ]) {
     const { run, calls } = fakeRun({ stdout: 'NO_STATE\n' })
     const err = await rejects(() => readRemoteInstance({ host, remotePath: '~/mem', run }))
@@ -281,6 +287,15 @@ group('A6. readRemoteInstance：主机名与命令在两处被守住')
   ok(calls[0]?.host === 'my-server', 'host 两端空白被 trim 之后再交给执行器', String(calls[0]?.host))
   ok(out?.stateDir === remoteStateDirOf('~/mem'), '回执带上 stateDir（报告里要指名哪个目录）', String(out?.stateDir))
   ok(out?.stateDir === '~/.sage-mem', 'stateDir 是记忆目录的兄弟（POSIX 口径）', String(out?.stateDir))
+
+  // 合法 user@host 与 Tailscale 名称不能被新判据误杀。
+  const atRun = fakeRun({ stdout: 'NO_STATE\n' })
+  const atOut = await readRemoteInstance({ host: 'ubuntu@my-server', remotePath: '~/mem', run: atRun.run })
+  ok(atOut?.hasStateDir === false && atRun.calls[0]?.host === 'ubuntu@my-server',
+    '合法 user@host 原样交给执行器', String(atRun.calls[0]?.host))
+  const tsRun = fakeRun({ stdout: 'NO_STATE\n' })
+  await readRemoteInstance({ host: 'my-server.tail1234.ts.net', remotePath: '~/mem', run: tsRun.run })
+  ok(tsRun.calls[0]?.host === 'my-server.tail1234.ts.net', 'Tailscale MagicDNS 名称原样交给执行器')
 
   const relPath = fakeRun({ stdout: 'NO_STATE\n' })
   const badPath = await rejects(() => readRemoteInstance({

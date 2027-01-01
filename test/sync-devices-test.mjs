@@ -111,6 +111,18 @@ group('1. parseTailscaleStatus：正常样本（两个在线 + 一个离线）')
   const r2 = parseTailscaleStatus(json(flipped))
   ok(r2.devices.length === 1 && r2.devices[0].host === 'phone',
     '把 my-server 改成离线后只剩一个 —— 筛的是 Online 字段', json(r2.devices.map((d) => d.host)))
+
+  // Tailscale 的 HostName 是外部输入：带前导 - 或空白的坏值不能进候选，也不能拖累合法节点。
+  const mixed = JSON.parse(json(SAMPLE))
+  mixed.Peer['node-bad-dash'] = { Online: true, HostName: '-oProxyCommand=calc', DNSName: 'bad.ts.net.' }
+  mixed.Peer['node-bad-space'] = { Online: true, HostName: 'grey cloud', DNSName: 'bad2.ts.net.' }
+  mixed.Peer['node-bad-ctl'] = { Online: true, HostName: 'grey\ncloud', DNSName: 'bad3.ts.net.' }
+  const r3 = parseTailscaleStatus(json(mixed))
+  ok(json(r3.devices.map((d) => d.host)) === json(['my-server', 'phone']),
+    '前导 - / 空白 / 控制字符的 HostName 不进候选（合法节点不受影响）', json(r3.devices.map((d) => d.host)))
+  const dotted = parseTailscaleStatus(json({ Peer: { x: { Online: true, HostName: 'node.tail1234.ts.net' } } }))
+  ok(dotted.devices.length === 1 && dotted.devices[0].host === 'node.tail1234.ts.net',
+    '合法 Tailscale MagicDNS 名称不被误杀', json(dotted.devices.map((d) => d.host)))
 }
 
 // ── 2. parseTailscaleStatus：非法输入 ───────────────────────────
@@ -139,6 +151,11 @@ group('2. parseTailscaleStatus：非法输入一律 devices 空 + reason 人话'
   empty('节点缺 HostName', json({ Peer: { x: { Online: true, DNSName: 'x.tail.ts.net.', TailscaleIPs: [] } } }), 'HostName')
   empty('HostName 是空白', json({ Peer: { x: { Online: true, HostName: '   ', DNSName: 'x.ts.net.' } } }), 'HostName')
   empty('HostName 不是字符串', json({ Peer: { x: { Online: true, HostName: 42 } } }), 'HostName')
+  empty('HostName 以 - 开头', json({ Peer: { x: { Online: true, HostName: '-oProxyCommand=calc', DNSName: 'x.ts.net.' } } }), 'HostName')
+  empty('HostName 以 -- 开头', json({ Peer: { x: { Online: true, HostName: '--help', DNSName: 'x.ts.net.' } } }), 'HostName')
+  empty('HostName 含空格', json({ Peer: { x: { Online: true, HostName: 'grey cloud', DNSName: 'x.ts.net.' } } }), 'HostName')
+  empty('HostName 含控制字符', json({ Peer: { x: { Online: true, HostName: 'grey\ncloud', DNSName: 'x.ts.net.' } } }), 'HostName')
+  empty('HostName 含 shell 元字符', json({ Peer: { x: { Online: true, HostName: 'x;rm', DNSName: 'x.ts.net.' } } }), 'HostName')
   empty('全部离线', json({
     Peer: {
       a: { Online: false, HostName: 'a' },
@@ -280,6 +297,9 @@ group('4. runSyncAction：参数不全就停，一个下游都不碰')
 
   const spacedHost = await runSyncAction({ ...base, action: 'check', host: 'grey cloud' })
   ok(spacedHost.code === 'no_host', 'host 里含空白被 resolveSync 判掉（判据只有一处）', String(spacedHost.code))
+
+  const dashHost = await runSyncAction({ ...base, action: 'check', host: '-oProxyCommand=calc' })
+  ok(dashHost.code === 'no_host', 'host 以 - 开头被 resolveSync 判掉 → no_host', String(dashHost.code))
 
   const noPath = await runSyncAction({ ...base, action: 'pull', remotePath: '' })
   ok(noPath.ok === false && noPath.code === 'no_remote_path', 'remotePath 空 → no_remote_path', String(noPath.code))

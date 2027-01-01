@@ -7,7 +7,10 @@
  *      停留在旧版本，插件于是永远对自己报「有新版本」
  * 另外：查版本失败（限流 / 网络 / 没有 release）一律降级为「不提示」，绝不抛。
  */
-import { readFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { checkUpdate, compareVersions, currentVersion } from '../lib/update.js'
 
 let pass = 0
@@ -84,6 +87,56 @@ console.log('== 4. checkUpdate：失败一律降级为「不提示」，绝不�
 
   const noTag = await checkUpdate({ fetchImpl: fakeFetch(200, {}) })
   ok(noTag.updateAvailable === false && noTag.latest === null, '没有 tag_name 的 release → 不提示', JSON.stringify(noTag))
+}
+
+console.log('== 5. currentVersion 缓存：mtime+size 命中，变更/失败时失效 ==')
+{
+  // 复制一份 update.js + 它依赖的 shared/version.js + 可改写的 package.json 到临时目录：不碰仓库里真实的 package.json。
+  const tmp = await mkdtemp(join(tmpdir(), 'sage-mem-update-'))
+  try {
+    await mkdir(join(tmp, 'lib', 'shared'), { recursive: true })
+    await copyFile(new URL('../lib/update.js', import.meta.url), join(tmp, 'lib', 'update.js'))
+    await copyFile(new URL('../lib/shared/version.js', import.meta.url), join(tmp, 'lib', 'shared', 'version.js'))
+    const pkgPath = join(tmp, 'package.json')
+    // 整秒时间戳，避开文件系统时间精度造成的抖动。
+    const base = Math.floor(Date.now() / 1000) * 1000 - 60000
+    const writePkg = async (version, mtimeMs) => {
+      await writeFile(pkgPath, JSON.stringify({ name: 'sage-mem-test', type: 'module', version }, null, 2) + '\n')
+      const t = new Date(mtimeMs)
+      await utimes(pkgPath, t, t)
+    }
+    await writePkg('1.2.3', base)
+    const mod = await import(pathToFileURL(join(tmp, 'lib', 'update.js')).href)
+    ok(await mod.currentVersion() === '1.2.3', '临时副本首次读盘拿到版本')
+
+    // 内容变了但 mtime 与 size 都没变：命中缓存，不再读盘（真读盘会拿到 9.9.9）。
+    await writePkg('9.9.9', base)
+    ok(await mod.currentVersion() === '1.2.3', 'mtime+size 未变 → 命中缓存，不重读文件')
+
+    // mtime 变了（升级/重写）：失效并重读。
+    await writePkg('1.2.4', base + 2000)
+    ok(await mod.currentVersion() === '1.2.4', 'mtime 变化 → 缓存失效，读到新版本')
+
+    // mtime 相同、size 变了：同样失效。
+    await writePkg('10.20.30', base + 2000)
+    ok(await mod.currentVersion() === '10.20.30', 'size 变化（mtime 不变）→ 缓存失效，读到新版本')
+
+    // 坏 JSON 走原有错误语义：空串，不抛。
+    await writeFile(pkgPath, '{ not json')
+    const badTime = new Date(base + 4000)
+    await utimes(pkgPath, badTime, badTime)
+    ok(await mod.currentVersion() === '', '坏 package.json → 空串（不抛）')
+
+    // 修好且 mtime 再变 → 恢复。
+    await writePkg('3.4.5', base + 6000)
+    ok(await mod.currentVersion() === '3.4.5', '文件修好后恢复读取新版本')
+
+    // 删掉文件：不回旧缓存，保持空串语义。
+    await rm(pkgPath)
+    ok(await mod.currentVersion() === '', 'package.json 消失 → 空串，不返回旧缓存')
+  } finally {
+    await rm(tmp, { recursive: true, force: true })
+  }
 }
 
 console.log(`\n结果：${pass} passed, ${fail} failed`)

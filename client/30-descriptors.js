@@ -9,7 +9,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#FileList", schema: listSchema, create: () => listSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/readFile",
@@ -21,7 +21,7 @@
 						{ name: "name", wire: "name", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#FileName", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#FileContent", schema: readSchema, create: () => readSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/writeFile",
@@ -36,7 +36,7 @@
 						{ name: "opts", wire: "opts", source: "json", acceptsUndefined: true, codec: { mode: "strict", typeSymbol: "sage-mem/types#WriteOpts", schema: writeOptsSchema, create: () => writeOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#WriteResult", schema: writeSchema, create: () => writeSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/deleteFile",
@@ -49,7 +49,7 @@
 						{ name: "opts", wire: "opts", source: "json", acceptsUndefined: true, codec: { mode: "strict", typeSymbol: "sage-mem/types#DeleteOpts", schema: deleteOptsSchema, create: () => deleteOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#DeleteResult", schema: deleteSchema, create: () => deleteSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/archive",
@@ -62,7 +62,7 @@
 						{ name: "reason", wire: "reason", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ArchiveReason", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchiveResult", schema: archiveSchema, create: () => archiveSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/restore",
@@ -74,7 +74,7 @@
 						{ name: "name", wire: "name", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#FileName", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchiveResult", schema: archiveSchema, create: () => archiveSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/listArchived",
@@ -84,7 +84,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchivedList", schema: archivedListSchema, create: () => archivedListSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/readArchived",
@@ -96,7 +96,7 @@
 						{ name: "name", wire: "name", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ArchivedFileName", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchivedFileContent", schema: archivedReadSchema, create: () => archivedReadSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/writeArchived",
@@ -110,7 +110,7 @@
 						{ name: "opts", wire: "opts", source: "json", acceptsUndefined: true, codec: { mode: "strict", typeSymbol: "sage-mem/types#WriteOpts", schema: writeOptsSchema, create: () => writeOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchivedWriteResult", schema: archivedWriteSchema, create: () => archivedWriteSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 彻底删除一条归档件（不可恢复）。第二、第三个参数是身份判据：宿主拿它们核对
@@ -127,7 +127,7 @@
 						{ name: "revision", wire: "revision", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ArchiveRevision", schema: archiveRevisionSchema, create: () => archiveRevisionSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchiveResult", schema: archiveSchema, create: () => archiveSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				// ── 面板 API（D1）：体检 / 归档候选 / 设置 / 保留名原样读写 ──
 				// 结果形状都在演进（审计清单、候选表、设置项），顶层用 objCodec 接住、
@@ -140,7 +140,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AuditReport", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/checkpoints",
@@ -150,7 +150,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#Checkpoints", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/openMemoryDir",
@@ -160,7 +160,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#OpenFolderResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/checkUpdate",
@@ -170,7 +170,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#UpdateCheck", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 上锁 / 解锁一条记忆：锁上的记忆拒绝归档（自动与手动都不行）。
@@ -184,7 +184,7 @@
 						{ name: "locked", wire: "locked", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#LockFlag", schema: boolSchema, create: () => boolSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#LockResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/archiveCandidates",
@@ -194,7 +194,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ArchiveCandidates", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 1.8.0：结果里多了 `ui.sidebarEntry`（侧栏入口开关）。客户端这份 codec 是
@@ -207,7 +207,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#MemorySettings", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 1.8.0：patch 可带 `{ ui: { sidebarEntry: boolean } }`。objCodec 只保证顶层是对象，
@@ -221,7 +221,7 @@
 						{ name: "patch", wire: "patch", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#MemorySettingsPatch", schema: objCodec, create: () => objCodec } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#MemorySettingsResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 2.25.0：外部访问读侧的**运行状态**（只读、无入参）。设置走 setSettings({ external })，
@@ -234,7 +234,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ExternalStatus", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 2.26.0：外部来件（写侧）—— 待处理提交 + 每条现算的提案。只读。
@@ -245,7 +245,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#IntakeOverview", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 2.26.0：批准一条 new 提交（只有 create 会被接受；patch 永远不自动写）。
@@ -258,7 +258,7 @@
 						{ name: "id", wire: "id", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#SubId", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#IntakeApproveResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 2.26.0：拒绝一条（原件留档在 intake/…/rejected/，不删）。
@@ -272,7 +272,7 @@
 						{ name: "reason", wire: "reason", source: "json", acceptsUndefined: true, codec: { mode: "strict", typeSymbol: "sage-mem/types#SubReason", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#IntakeRejectResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/readRaw",
@@ -284,7 +284,7 @@
 						{ name: "name", wire: "name", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ReservedFileName", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#RawFileContent", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#memory/writeRaw",
@@ -298,7 +298,7 @@
 						{ name: "opts", wire: "opts", source: "json", acceptsUndefined: true, codec: { mode: "strict", typeSymbol: "sage-mem/types#WriteOpts", schema: writeOptsSchema, create: () => writeOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#RawWriteResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					// 1.7.0：最近几次注入的账。**宽松 codec**（与 audit / 设置那批同一套理由）：
@@ -311,7 +311,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#RecallDebug", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/memory.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#starmap/listStars",
@@ -323,7 +323,7 @@
 						{ name: "includeArchived", wire: "includeArchived", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#StarmapIncludeArchived", schema: boolSchema, create: () => boolSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#StarmapList", schema: starmapListSchema, create: () => starmapListSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/starmap.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#starmap/readFile",
@@ -335,7 +335,7 @@
 						{ name: "name", wire: "name", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#FileName", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#StarmapRead", schema: starmapReadSchema, create: () => starmapReadSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/starmap.js", "line": 1, "column": 1 },
 				},
 				// ── autodream（自动做梦）──
 				// 踩到的坑：namespace 不会自动出现。宿主那份 remote 清单是**构建期生成的
@@ -353,7 +353,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamConfigResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/setConfig",
@@ -365,7 +365,7 @@
 						{ name: "patch", wire: "patch", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamPatch", schema: objCodec, create: () => objCodec } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamConfigResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/status",
@@ -375,7 +375,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamStatus", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/runNow",
@@ -389,7 +389,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamOpts", schema: objCodec, create: () => objCodec } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamRunResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/listReports",
@@ -399,7 +399,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamReportList", schema: arrCodec, create: () => arrCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/readReport",
@@ -411,7 +411,7 @@
 						{ name: "name", wire: "name", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamReportRef", schema: strSchema, create: () => strSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#FileContent", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/listSnapshots",
@@ -421,7 +421,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamSnapshotList", schema: arrCodec, create: () => arrCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				// ── 运行记录 / 整理声明 / 回滚 / 模型目录 ──
 				// 都是「单个对象参数」形态（与 setConfig(patch) 同形），契约第二节的
@@ -436,7 +436,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamOpts", schema: objCodec, create: () => objCodec } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamRunList", schema: arrCodec, create: () => arrCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/readDeclaration",
@@ -448,7 +448,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamOpts", schema: objCodec, create: () => objCodec } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamDeclaration", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/rollback",
@@ -460,7 +460,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamOpts", schema: objCodec, create: () => objCodec } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamRollbackResult", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				{
 					id: "sage-mem#autodream/listModels",
@@ -470,7 +470,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#AutodreamModelList", schema: objCodec, create: () => objCodec },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/autodream.js", "line": 1, "column": 1 },
 				},
 				// ── 冲突裁决（2.0.0 矛盾检测）──
 				// 第四个 namespace。与 autodream 那批同一个坑：namespace **不会自动出现**
@@ -486,7 +486,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictList", schema: conflictListSchema, create: () => conflictListSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				{
 					// 只读：拿一条记录的两份正文（record = item + incoming/onDisk）。
@@ -499,7 +499,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictOpts", schema: conflictOptsSchema, create: () => conflictOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictReadResult", schema: conflictReadSchema, create: () => conflictReadSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				{
 					// 唯一会写记忆文件的动作（标 invalid_at）；file 允许是记录的 file 或 otherFile。
@@ -512,7 +512,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictOpts", schema: conflictOptsSchema, create: () => conflictOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictInvalidateResult", schema: conflictInvalidateSchema, create: () => conflictInvalidateSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				{
 					// 只改记录状态，不碰记忆文件。
@@ -525,7 +525,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictOpts", schema: conflictOptsSchema, create: () => conflictOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictDismissResult", schema: conflictDismissSchema, create: () => conflictDismissSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				{
 					// 撤销失效：删掉 invalidate 写进记忆 frontmatter 的那两行。
@@ -538,7 +538,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictOpts", schema: conflictOptsSchema, create: () => conflictOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictUndoResult", schema: conflictUndoSchema, create: () => conflictUndoSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				{
 					// 删除记录：不可恢复，但记忆文件一个字节都不动。
@@ -554,7 +554,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictOpts", schema: conflictOptsSchema, create: () => conflictOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictRemoveResult", schema: conflictRemoveSchema, create: () => conflictRemoveSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				{
 					// 3.0.0：跨设备冲突的裁决 —— 留本地（推上去）/ 留远端（写回本地）/ 手工合并（不写）。
@@ -568,7 +568,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#ConflictApplyArgs", schema: conflictApplyOptsSchema, create: () => conflictApplyOptsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#ConflictApplyResult", schema: conflictApplySchema, create: () => conflictApplySchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/conflict.js", "line": 1, "column": 1 },
 				},
 				// ── 3.1.0：跨设备同步（`sync` 面）──
 				// 第五个 namespace：与 conflict 同一个坑 —— 不在这里声明就没有 `ctx.get("remote.sync")`，
@@ -583,7 +583,7 @@
 					invocation: { kind: "direct" },
 					parameters: [],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#SyncDevicesResult", schema: syncDevicesSchema, create: () => syncDevicesSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/sync.js", "line": 1, "column": 1 },
 				},
 				{
 					// check（看清楚）/ pull（搬回来）/ push（推上去）。
@@ -598,7 +598,7 @@
 						{ name: "opts", wire: "opts", source: "json", codec: { mode: "strict", typeSymbol: "sage-mem/types#SyncRunArgs", schema: syncRunArgsSchema, create: () => syncRunArgsSchema } },
 					],
 					result: { mode: "strict", typeSymbol: "sage-mem/types#SyncRunResult", schema: syncRunSchema, create: () => syncRunSchema },
-					sourceLocation: { "file": "lib/index.js", "line": 1, "column": 1 },
+					sourceLocation: { "file": "lib/gateways/sync.js", "line": 1, "column": 1 },
 				},
 			],
 		};

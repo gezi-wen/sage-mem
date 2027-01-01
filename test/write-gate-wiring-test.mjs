@@ -215,7 +215,8 @@ group('7. 注册方式：不许挪进 ctx.inject（注册窗口）')
   // 「模块写得对、但没人调用」。删守卫是错的做法，不是修红。
   const { readFileSync } = await import('node:fs')
   const src = readFileSync(new URL('../lib/assembly/write-gate-mount.js', import.meta.url), 'utf8')
-  const rootSrc = readFileSync(new URL('../lib/index.js', import.meta.url), 'utf8')
+  // 阶段 3：MemoryGateway 构造函数迁入 lib/gateways/memory.js；判据目标跟着走（仍是「组合根真的调了」）。
+  const rootSrc = readFileSync(new URL('../lib/gateways/memory.js', import.meta.url), 'utf8')
   // ⚠️ 判「有没有做某件坏事」必须**先剥掉注释**：那段警示注释里正写着
   // `ctx.inject(['fs'], …)` 这个反例，不剥就会把自己的警告当成违规（初版就这么红的）。
   // 剥法很朴素（`//` 到行尾、`/* */` 成对），可能误伤字符串里的 `//`；

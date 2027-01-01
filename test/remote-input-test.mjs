@@ -57,16 +57,33 @@ group('1. sshArgv —— 两条 ssh 通道共用的前缀（不变量）')
   // 这里一变，两条通道就可能在「BatchMode / 超时 / 主机名」上悄悄分叉。
   const a = sshArgv('h')
   ok(Array.isArray(a), '返回数组')
-  ok(a.length === 5, '前缀含主机名、不含 command（5 个元素）', String(a.length))
+  ok(a.length === 6, '前缀含 -- 与主机名、不含 command（6 个元素）', String(a.length))
   ok(a[0] === '-o' && a[1] === 'BatchMode=yes', '第 1 组是 BatchMode=yes（拿不到密钥就失败，不弹密码提示）')
   ok(a[2] === '-o' && a[3] === 'ConnectTimeout=10', '第 2 组是 ConnectTimeout=10')
-  ok(a[4] === 'h', '最后一项是主机名本身')
-  ok(JSON.stringify(a) === JSON.stringify(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', 'h']),
+  ok(a[4] === '--', '第 5 项是 --（在主机名之前终止选项解析）', String(a[4]))
+  ok(a[5] === 'h', '最后一项是主机名本身')
+  ok(JSON.stringify(a) === JSON.stringify(['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', 'h']),
     '整体逐项相等（钉住顺序与字面量）')
   // 每次返回新数组：调用方 `[..., command]` 展开后不该污染下一次。
   const b = sshArgv('h')
   b.push('污染')
-  ok(sshArgv('h').length === 5, '返回的是新数组，调用方追加 command 不会污染下一次')
+  ok(sshArgv('h').length === 6, '返回的是新数组，调用方追加 command 不会污染下一次')
+
+  // 阶段 1 同步安全：前导 - 会被 ssh 当成选项（-oProxyCommand=...），必须拒绝。
+  const rejected = (host) => {
+    try { sshArgv(host); return false } catch { return true }
+  }
+  ok(rejected('-oProxyCommand=calc') && rejected('--help') && rejected('-h'), '拒绝前导 - / --（ssh 选项注入）')
+  ok(rejected('grey cloud') && rejected('grey\tcloud') && rejected('grey\ncloud') && rejected('grey\rcloud'), '拒绝空白与控制字符')
+  ok(rejected('grey\0cloud') && rejected('grey\u007fcloud'), '拒绝 NUL / DEL')
+  ok(rejected('') && rejected('   ') && rejected(undefined) && rejected(null) && rejected(42), '拒绝空串/非字符串')
+  ok(rejected('  h') && rejected('h  '), '拒绝带首尾空白的值（调用方应先 trim）')
+  ok(rejected('h'.repeat(256)), '拒绝超长主机名')
+  // 合法形状不能被误杀：SSH 别名、域名、Tailscale MagicDNS、user@host、IP。
+  ok(sshArgv('h')[5] === 'h' && sshArgv('my-server')[5] === 'my-server', '合法 SSH 别名原样通过')
+  ok(sshArgv('my-server.tail1234.ts.net')[5] === 'my-server.tail1234.ts.net', 'Tailscale MagicDNS 名称原样通过')
+  ok(sshArgv('ubuntu@my-server')[5] === 'ubuntu@my-server' && sshArgv('root@host.example.com')[5] === 'root@host.example.com', '合法 user@host 原样通过')
+  ok(sshArgv('192.168.1.10')[5] === '192.168.1.10' && sshArgv('fd7a:115c:a1e0::5')[5] === 'fd7a:115c:a1e0::5' && sshArgv('[fd7a:115c:a1e0::5]')[5] === '[fd7a:115c:a1e0::5]', 'IPv4 / IPv6 字面量原样通过')
 }
 
 // ── 2. 字节往返 ──────────────────────────────────────────────────
@@ -185,6 +202,9 @@ group('7. spawnSsh 必须关掉 stdin —— 真机上 15% 概率等 EOF 挂满�
   ok(seen.file === 'ssh', '仍然是调 ssh')
   ok(seen.argv[seen.argv.length - 1] === 'echo hi', '命令仍追加在 sshArgv 之后')
   ok(seen.argv.includes('my-host'), '主机名在 argv 里')
+  const dashAt = seen.argv.indexOf('--')
+  ok(dashAt === 4, '-- 位于两个 -o 选项之后（第 5 项）', String(dashAt))
+  ok(dashAt >= 0 && seen.argv[dashAt + 1] === 'my-host', '主机名紧跟在 -- 之后（顺序正确）', JSON.stringify(seen.argv))
   ok(seen.opts.timeout === 1234 && seen.opts.windowsHide === true, '超时与 windowsHide 语义没变')
   ok(seen.opts.encoding === 'utf8', '默认按 utf8 收（清单是文本）')
 
@@ -217,6 +237,81 @@ group('7. spawnSsh 必须关掉 stdin —— 真机上 15% 概率等 EOF 挂满�
   }
   const survived = await spawnSsh({ host: 'h', command: 'c', timeoutMs: 1, exec: throwExec })
   ok(survived.stdout === 'still-ok', 'end() 抛错被吞掉，结论仍看回调')
+
+  // 非法主机名必须在起 ssh 之前就被拒绝：注入执行器一次都不能被调用。
+  let called = false
+  const badHost = await rejects(() => spawnSsh({
+    host: '-oProxyCommand=calc', command: 'c', timeoutMs: 1,
+    exec: () => { called = true; throw new Error('不该起 ssh') },
+  }))
+  ok(badHost !== null && String(badHost.message).includes('主机'), 'spawnSsh 对前导 - 的主机名直接拒绝', String(badHost?.message))
+  ok(called === false, '主机名非法时执行器一次都没调')
+}
+
+// ── 8. stderr 缓冲上限 ──────────────────────────────────────────────
+group('8. 远端狂写 stderr —— 64 KB 封顶，只追加一次截断标记，进程正常结束')
+{
+  // 两条 spawn 通道共用同一份 sshArgv：spawnSshInput 的 argv 里也必须带 --。
+  let spawned = null
+  const capture = (cmd, argv, opts) => {
+    spawned = { cmd, argv }
+    return realSpawn(process.execPath, ['-e', `process.stdin.resume(); process.stdin.on('end', () => process.exit(0))`], opts)
+  }
+  await spawnSshInput({ host: 'my-remote-host', command: 'sh -s', input: '', timeoutMs: 10000, spawn: capture })
+  ok(spawned?.cmd === 'ssh' && JSON.stringify(spawned.argv) === JSON.stringify([...sshArgv('my-remote-host'), 'sh -s']),
+    'spawnSshInput 也走同一份 sshArgv（-- 在主机名之前、command 在最后）', JSON.stringify(spawned?.argv))
+  let badSpawned = false
+  const badErr = await rejects(() => spawnSshInput({
+    host: '-oProxyCommand=calc', command: 'sh -s', input: '',
+    spawn: () => { badSpawned = true; throw new Error('不该起 ssh') },
+  }))
+  ok(badErr !== null && badSpawned === false, 'spawnSshInput 对前导 - 的主机名直接拒绝，spawn 一次都没调')
+
+  const limit = 64 * 1024
+  const flood = `
+    process.stdin.resume()
+    process.stdin.on('end', () => {
+      const chunk = Buffer.alloc(16 * 1024, 0x45)
+      let n = 12
+      const pump = () => {
+        if (n-- > 0) { process.stderr.write(chunk, pump); return }
+        process.stdout.write('done')
+      }
+      pump()
+    })
+  `
+  const out = await call(flood, { input: 'x' })
+  const bytes = Buffer.byteLength(out.stderr, 'utf8')
+  const marks = out.stderr.split('截断').length - 1
+  ok(out.stdout === 'done', 'stderr 超限不影响 stdout 结果，进程正常退出')
+  ok(bytes > limit, 'stderr 确实超过 64 KB 上限（用例有触发封顶）', `${bytes} > ${limit}`)
+  ok(bytes <= limit + 256, 'stderr 正文只保留 64 KB 再加一条短标记', `${bytes} 字节`)
+  ok(marks === 1, '截断标记只出现一次（不是每个超限 chunk 各加一次）', `${marks} 次`)
+  ok(out.stderr.startsWith('EEEE'), '前 64 KB 的 stderr 内容按原样保留')
+
+  // 非零退出路径：退出码语义不变，stderr 同样封顶且只带一次标记。
+  const failFlood = `
+    process.stdin.resume()
+    process.stdin.on('end', () => {
+      process.stderr.write(Buffer.alloc(200 * 1024, 0x46), () => process.exit(7))
+    })
+  `
+  const err = await rejects(() => call(failFlood, { input: 'x' }))
+  ok(err !== null && err.code === 7, '退出码仍原样带出（code === 7）', String(err?.code))
+  ok(err?.timedOut === false, '不是超时（timedOut === false）')
+  const errBytes = Buffer.byteLength(String(err?.stderr ?? ''), 'utf8')
+  const errMarks = String(err?.stderr ?? '').split('截断').length - 1
+  ok(errBytes <= limit + 256 && errMarks === 1, '失败路径的 stderr 同样封顶且标记只一次', `${errBytes} 字节 / ${errMarks} 次`)
+
+  // 超时路径的现有语义不变：到点仍 kill 并带出 timedOut，stderr 照样封顶。
+  const slowFlood = `
+    process.stdin.resume()
+    process.stderr.write(Buffer.alloc(200 * 1024, 0x47))
+    setTimeout(() => {}, 5000)
+  `
+  const timedOut = await rejects(() => call(slowFlood, { input: 'x', timeoutMs: 300 }))
+  ok(timedOut !== null && timedOut.timedOut === true, '狂写 stderr 时超时仍归自己管（timedOut === true）')
+  ok(Buffer.byteLength(String(timedOut?.stderr ?? ''), 'utf8') <= limit + 256, '超时带出的 stderr 也被封顶', String(Buffer.byteLength(String(timedOut?.stderr ?? ''), 'utf8')))
 }
 
 console.log('')

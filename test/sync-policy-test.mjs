@@ -23,9 +23,12 @@ import {
   groupByClass,
   isSafeSyncName,
   parseRemoteManifest,
+  parseSyncPatch,
   renderSyncReport,
+  resolveSync,
   stateOf,
 } from '../lib/sync/policy.js'
+import { isValidSshHost } from '../lib/sync/host.js'
 
 let pass = 0
 let fail = 0
@@ -242,6 +245,49 @@ group('15. renderSyncReport：跳过数要写在抬头')
   const md = renderSyncReport({ result: r, host: 'h', remotePath: '/p', skippedRemote: 2, skippedLocal: 1, hasBase: true })
   ok(md.includes('跳过'), '抬头写了跳过')
   ok(md.includes('超出比对范围') || md.includes('不在比对范围内'), '一致时也提示被跳过的条目')
+}
+
+// ── 16. SSH 主机名校验（阶段 1 同步安全）────────────────────────────
+group('16. isValidSshHost / resolveSync / parseSyncPatch：前导 -、空白与控制字符都拒')
+{
+  // 统一判据是纯函数（不 import node: 模块）—— policy.js 靠它保持纯。
+  const HERE = dirname(fileURLToPath(import.meta.url))
+  const hostSrc = readFileSync(join(HERE, '..', 'lib', 'sync', 'host.js'), 'utf8')
+  ok(!/from ['"]node:/.test(hostSrc) && !/require\(['"]node:/.test(hostSrc), 'host.js 是纯函数，不依赖 node: 模块')
+
+  ok(isValidSshHost('my-server') && isValidSshHost('h') && isValidSshHost('host.example.com'), '合法别名/域名通过')
+  ok(isValidSshHost('my-server.tail1234.ts.net'), 'Tailscale MagicDNS 名称通过')
+  ok(isValidSshHost('ubuntu@my-server') && isValidSshHost('root@host.example.com'), 'user@host 通过')
+  ok(isValidSshHost('192.168.1.10') && isValidSshHost('fd7a:115c:a1e0::5') && isValidSshHost('[fd7a:115c:a1e0::5]'), 'IPv4 / IPv6 通过')
+  ok(!isValidSshHost('-oProxyCommand=calc') && !isValidSshHost('--help') && !isValidSshHost('-h'), '前导 - / -- 被拒')
+  ok(!isValidSshHost('user@-oProxyCommand=calc'), 'user@ 后面的主机部分也不能以 - 开头')
+  ok(!isValidSshHost('grey cloud') && !isValidSshHost('grey\tcloud') && !isValidSshHost('grey\ncloud') && !isValidSshHost('grey\rcloud'), '空白与控制字符被拒')
+  ok(!isValidSshHost('grey\0cloud') && !isValidSshHost('grey\u007fcloud'), 'NUL / DEL 被拒')
+  ok(!isValidSshHost('host;rm -rf /') && !isValidSshHost('host$if') && !isValidSshHost('host/path') && !isValidSshHost('host\\path'), 'shell 元字符与路径分隔符被拒')
+  ok(!isValidSshHost('') && !isValidSshHost('   ') && !isValidSshHost(undefined) && !isValidSshHost(null) && !isValidSshHost(42) && !isValidSshHost({}), '空串/非字符串被拒')
+  ok(!isValidSshHost('  my-server') && !isValidSshHost('my-server  '), '带首尾空白被拒（调用方应先 trim）')
+  ok(!isValidSshHost('a'.repeat(256)) && isValidSshHost('a'.repeat(255)), '长度上限 255')
+
+  const dash = resolveSync({ host: '-oProxyCommand=calc', remotePath: '~/mem' })
+  ok(dash.sync.host === '' && dash.sync.remotePath === '~/mem', 'resolveSync：前导 - 的主机被清空，其余字段照常生效')
+  ok(dash.diagnostics.length === 1 && dash.diagnostics[0].includes('主机'), 'resolveSync：给出指向主机名的诊断', JSON.stringify(dash.diagnostics))
+  const spaced = resolveSync({ host: 'grey cloud' })
+  ok(spaced.sync.host === '' && spaced.diagnostics.length === 1, 'resolveSync：含空白的主机被清空并诊断')
+  const trimmed = resolveSync({ host: '  my-server  ' })
+  ok(trimmed.sync.host === 'my-server' && trimmed.diagnostics.length === 0, 'resolveSync：合法主机保留，两端空白照旧 trim')
+  const tailscale = resolveSync({ host: 'my-server.tail1234.ts.net' })
+  ok(tailscale.sync.host === 'my-server.tail1234.ts.net' && tailscale.diagnostics.length === 0, 'resolveSync：Tailscale 名称不被误杀')
+
+  const badPatch = parseSyncPatch({ host: '-oProxyCommand=calc' })
+  ok(badPatch.ok === false && String(badPatch.error).includes('sync.host'), 'parseSyncPatch：前导 - 直接拒绝，错误点名 sync.host', JSON.stringify(badPatch))
+  const ctlPatch = parseSyncPatch({ host: 'grey\ncloud' })
+  ok(ctlPatch.ok === false && String(ctlPatch.error).includes('sync.host'), 'parseSyncPatch：控制字符直接拒绝')
+  const spacePatch = parseSyncPatch({ host: 'grey cloud' })
+  ok(spacePatch.ok === false, 'parseSyncPatch：空白直接拒绝')
+  const goodPatch = parseSyncPatch({ host: '  ubuntu@my-server  ' })
+  ok(goodPatch.ok === true && goodPatch.patch?.host === 'ubuntu@my-server', 'parseSyncPatch：合法 user@host 经 trim 后放行')
+  const clearPatch = parseSyncPatch({ host: '' })
+  ok(clearPatch.ok === true && clearPatch.patch?.host === '', 'parseSyncPatch：空串仍可用来清空 host')
 }
 
 console.log('')

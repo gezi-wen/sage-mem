@@ -11,7 +11,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { join, relative } from 'node:path'
+import { join, posix, relative } from 'node:path'
 
 let pass = 0
 let fail = 0
@@ -36,27 +36,98 @@ function walk(dir) {
 }
 
 const all = walk(LIB).map((p) => ({ rel: relative(LIB, p).replace(/\\/g, '/'), src: readFileSync(p, 'utf8'), lines: readFileSync(p, 'utf8').split('\n').length }))
-const importsOf = (src) => [...src.matchAll(/^import[^\n]*from\s+'([^']+)'/gm)].map((m) => m[1])
 /** 去掉注释再判「源码里有没有那种调用」——注释里提到 `fs` 不该算违规。 */
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+/**
+ * 静态依赖说明符：`import ... from 'x'`、`export ... from 'x'`（含多行写法）
+ * 与副作用 `import 'x'`。只认行首声明，注释先剥掉。
+ * `includeExports: false` 只取 import 声明 —— 组合根「本地 import 条数 ≤ 21」沿用旧口径
+ * （旧解析器只认 ^import，不在底部计 re-export；阈值不变）。
+ */
+const importsOf = (src, { includeExports = true } = {}) => {
+  const lines = stripComments(src).split('\n')
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (/^\s*import\b/.test(line)) {
+      const side = line.match(/^\s*import\s*['"]([^'"]+)['"]/)
+      if (side) { out.push(side[1]); continue }
+      let stmt = line
+      let j = i
+      while (!/\bfrom\s*['"]/.test(stmt) && j + 1 < lines.length && j - i < 40) { j += 1; stmt += '\n' + lines[j] }
+      const m = stmt.match(/\bfrom\s*['"]([^'"]+)['"]/)
+      if (m) { out.push(m[1]); i = j }
+      continue
+    }
+    if (includeExports && /^\s*export\s*(\*|\{)/.test(line)) {
+      let stmt = line
+      let j = i
+      while (!/\bfrom\s*['"]/.test(stmt) && j + 1 < lines.length && j - i < 40) { j += 1; stmt += '\n' + lines[j] }
+      const m = stmt.match(/\bfrom\s*['"]([^'"]+)['"]/)
+      if (m) { out.push(m[1]); i = j }
+    }
+  }
+  return out
+}
+/** 相对说明符归一成 lib/ 内路径（与 all[].rel 同形）；`node:*` 与裸包名原样保留。 */
+const normalizeSpec = (fromRel, spec) => {
+  if (spec.startsWith('node:')) return spec
+  if (spec.startsWith('./') || spec.startsWith('../')) return posix.normalize(posix.join(posix.dirname(fromRel), spec))
+  return spec
+}
+/** 静态依赖图：节点 = lib 内相对路径（或 `node:*` / 裸包名），边 = import / export-from。 */
+const dependencyGraphOf = (sources) => new Map(sources.map((f) => [f.rel, [...new Set(importsOf(f.src).map((s) => normalizeSpec(f.rel, s)))]]))
+/** 传递依赖 BFS（纯函数，合成图可直接在测试里喂）：返回可达集合与首次到达的父边。 */
+const reachableFrom = (graph, starts) => {
+  const seen = new Set()
+  const parent = new Map()
+  const queue = []
+  for (const s of starts) if (!seen.has(s)) { seen.add(s); queue.push(s) }
+  for (let qi = 0; qi < queue.length; qi++) {
+    for (const next of graph.get(queue[qi]) ?? []) {
+      if (seen.has(next)) continue
+      seen.add(next)
+      parent.set(next, queue[qi])
+      queue.push(next)
+    }
+  }
+  return { seen, parent }
+}
+/** 传递闭包里不在 `allow` 里的节点 → `[{root,node,chain}]`（带违规链，便于定位）。 */
+const closureViolations = (graph, starts, allow) => {
+  const { seen, parent } = reachableFrom(graph, starts)
+  const out = []
+  for (const node of seen) {
+    if (allow(node)) continue
+    const chain = [node]
+    let cur = node
+    const guard = new Set([cur])
+    while (parent.has(cur) && !guard.has(parent.get(cur))) {
+      cur = parent.get(cur)
+      guard.add(cur)
+      chain.unshift(cur)
+    }
+    out.push({ root: cur, node, chain: chain.join(' → ') })
+  }
+  return out
+}
+const libGraph = dependencyGraphOf(all)
 
 // ── 1. 组合根体积 ───────────────────────────────────────────────
-group('1. 组合根体积（1.2.0 验收线；2.0.0 按 D21 的契约位置调整）')
+group('1. 组合根体积（1.2.0 验收线；阶段 3 薄装配根）')
 {
   const n = linesOf('index.js')
-  // 800 → 1000（2.0.0）：第四块 Gateway（ConflictGateway）按 D21 **必须**定义在组合根里
-  // （typert 的 `sourceLocation` 全表硬编码 lib/index.js:1:1，搬走就是契约漂移）。
-  // 它带来的是「一个类 + 6 个 remote 的薄方法」，不是注入链逻辑 —— 下面构造函数 ≤60 行、
-  // 「注入状态不在组合根」两条仍在，防的是后者。组合根真正的逻辑增长仍会让别的套件变红。
-  // 1000 → 1060（3.1.0）：第五块 Gateway（SyncGateway，devices + run 两条）。同一条理由：
-  // 判断全在 `lib/sync/`（devices.js / panel.js），这里只做参数归一与设置兜底。
-  // 再撞线时先问「这块面该不该拆回 lib/」，而不是继续抬数字。
-  ok(n <= 1060, `lib/index.js ≤ 1060 行（实际 ${n}；1.1.0 是 1431）`)
+  // 1060 → 120（阶段 3「组合根过胖」）：五个 Gateway 类整段迁入 lib/gateways/*.js，
+  // lib/index.js 只留薄装配根（静态 import 五个 Gateway + 导出契约 + __testables 转发）。
+  // 阈值只给薄根留少量余量：真正的装配逻辑在 gateways/memory.js，下面的构造函数与
+  // 「注入状态不在组合根」两条按新位置继续守着它。再撞线先问「这块是不是该拆回 lib/」。
+  ok(n <= 120, `lib/index.js ≤ 120 行（实际 ${n}；阶段 3 前是 1057）`)
   const src = read('index.js')
-  const start = src.indexOf('  constructor(ctx) {')
-  const end = src.indexOf('\n  }\n', start)
-  const ctorLines = start >= 0 && end > start ? src.slice(start, end).split('\n').length : Infinity
-  ok(ctorLines <= 60, `MemoryGateway 构造函数 ≤ 60 行（实际 ${ctorLines}；1.1.0 是 540）`, `start=${start} end=${end}`)
+  const memSrc = read('gateways/memory.js')
+  const start = memSrc.indexOf('  constructor(ctx) {')
+  const end = memSrc.indexOf('\n  }\n', start)
+  const ctorLines = start >= 0 && end > start ? memSrc.slice(start, end).split('\n').length : Infinity
+  ok(ctorLines <= 60, `MemoryGateway 构造函数 ≤ 60 行（gateways/memory.js，实际 ${ctorLines}；1.1.0 是 540）`, `start=${start} end=${end}`)
   const maxFile = all.filter((f) => f.rel !== 'client.js').reduce((a, b) => (a.lines >= b.lines ? a : b))
   // 900 → 950（1.7.0）→ 1100（2.0.0）→ 1120（2.10.1 体积治理）→ 1160（2.14.0 记忆治理）：
   // `memory/recallDebug` 与 6 条 `conflict.*` 的 strict schema，以及审计新增的
@@ -68,7 +139,7 @@ group('1. 组合根体积（1.2.0 验收线；2.0.0 按 D21 的契约位置调�
   // 提案 kind/line/target/chars/head），加上「为什么不能搬走」的注释共 20 行。
   // ⚠️ 下一次再撞线，先想「这个字段是不是可以客户端派生」，别再习惯性抬。
   ok(maxFile.lines <= 1160, `lib/ 下单文件 ≤ 1160 行（最大 ${maxFile.rel} ${maxFile.lines} 行；client.js 是构建产物不计）`)
-  ok(!/function createSessionInjectState\s*\(/.test(src), '注入状态不再定义在组合根里（已搬到 recall/state.js）')
+  ok(!/function createSessionInjectState\s*\(/.test(src + '\n' + memSrc), '注入状态不再定义在组合根 / Gateway 里（已搬到 recall/state.js）')
 }
 
 // ── 2. 依赖方向 ─────────────────────────────────────────────────
@@ -114,29 +185,90 @@ group('2. 依赖方向：memory 不认识 autodream，recall 不认识组合根'
   // 【反向对照】mirror 只认识 memory 层与 shared — 确认它确实 import 了低层而不是自成孤岛。
   const mirrorImports = all.filter((x) => x.rel.startsWith('mirror/')).flatMap((f) => importsOf(f.src))
   ok(mirrorImports.some((i) => i.includes('memory/') || i.includes('shared/')), '【反向对照】mirror/** 确实依赖低层模块（不是孤岛）', mirrorImports.filter((i) => i.startsWith('../')).slice(0, 3).join(','))
+
+  // ── 传递依赖 BFS（阶段 3）：直接依赖干净不代表间接依赖干净 ──
+  const reachOf = (rel) => reachableFrom(libGraph, [rel]).seen
+  const wpReach = reachOf('memory/write-protocol.js')
+  const scanReach = reachOf('memory/scan.js')
+  const revReach = reachOf('memory/revision.js')
+  ok(wpReach.has('memory/scan.js') && wpReach.has('memory/revision.js'),
+    'write-protocol → scan 与 write-protocol → revision 仍是单向依赖（BFS）')
+  ok(scanReach.has('memory/revision.js') && !scanReach.has('memory/write-protocol.js'),
+    'scan 只依赖 revision，不（直接或间接）回指 write-protocol（断环，BFS）',
+    scanReach.has('memory/write-protocol.js') ? 'scan 可达 memory/write-protocol.js' : '')
+  ok(!revReach.has('memory/scan.js') && !revReach.has('memory/write-protocol.js'),
+    'revision.js 是底层：不依赖 scan / write-protocol（BFS）')
+
+  const memoryAllowed = (node) => node.startsWith('memory/') || node.startsWith('shared/') || node.startsWith('node:')
+  const memoryStarts = all.filter((x) => x.rel.startsWith('memory/')).map((x) => x.rel)
+  const memoryTransitiveBad = closureViolations(libGraph, memoryStarts, memoryAllowed)
+  ok(memoryTransitiveBad.length === 0,
+    'lib/memory/** 的传递闭包只含 memory/**、shared/**、node:*（BFS，不得到 settings/autodream/mirror/sync/recall/assembly/组合根）',
+    memoryTransitiveBad.slice(0, 3).map((v) => v.chain).join('；'))
+
+  // 【反向对照】合成依赖图（只在测试内构造，不写仓库文件）：memory 文件**间接** import
+  // settings / autodream 时，上面的 BFS 判据必须报违规 —— 证明它真的在走传递闭包。
+  const syntheticIndirect = new Map([
+    ['memory/synthetic-a.js', ['memory/synthetic-b.js']],
+    ['memory/synthetic-b.js', ['settings.js']],
+    ['settings.js', ['autodream/config.js']],
+    ['autodream/config.js', []],
+  ])
+  const syntheticIndirectBad = closureViolations(syntheticIndirect, ['memory/synthetic-a.js'], memoryAllowed)
+  ok(syntheticIndirectBad.some((v) => v.node === 'settings.js') && syntheticIndirectBad.some((v) => v.node === 'autodream/config.js'),
+    '【反向对照】memory 经间接依赖到 settings/autodream 的合成图 → BFS 判据报违规',
+    syntheticIndirectBad.map((v) => v.chain).join('；'))
+  const syntheticDirect = new Map([['memory/synthetic-a.js', ['settings.js']], ['settings.js', []]])
+  ok(closureViolations(syntheticDirect, ['memory/synthetic-a.js'], memoryAllowed).some((v) => v.node === 'settings.js'),
+    '【反向对照】memory 直接依赖 settings 的合成图 → BFS 判据也报违规')
+  const syntheticClean = new Map([
+    ['memory/synthetic-a.js', ['memory/synthetic-b.js', 'shared/exposure.js', 'node:fs/promises']],
+    ['memory/synthetic-b.js', ['memory/revision.js']],
+    ['memory/revision.js', ['node:crypto']],
+    ['shared/exposure.js', ['shared/md-name.js']],
+    ['shared/md-name.js', []],
+  ])
+  ok(closureViolations(syntheticClean, ['memory/synthetic-a.js'], memoryAllowed).length === 0,
+    '【反向对照】只连 memory / shared / node:* 的合成图 → BFS 判据不误报')
+
+  // 可选：recall 的传递方向 —— 只向下依赖 memory / shared / node:*，不摸上层的 settings / autodream / assembly。
+  const recallAllowed = (node) => node.startsWith('recall/') || node.startsWith('memory/') || node.startsWith('shared/') || node.startsWith('node:')
+  const recallStarts = all.filter((x) => x.rel.startsWith('recall/')).map((x) => x.rel)
+  const recallTransitiveBad = closureViolations(libGraph, recallStarts, recallAllowed)
+  ok(recallTransitiveBad.length === 0,
+    'lib/recall/** 的传递闭包只含 recall/**、memory/**、shared/**、node:*（BFS，不碰 settings / autodream / assembly / 组合根）',
+    recallTransitiveBad.slice(0, 3).map((v) => v.chain).join('；'))
+
+  // 可选：assembly 的传递方向 —— 装配层可以认识各域，但传递闭包不得回到组合根。
+  const assemblyStarts = all.filter((x) => x.rel.startsWith('assembly/')).map((x) => x.rel)
+  const assemblyReach = reachableFrom(libGraph, assemblyStarts).seen
+  ok(!assemblyReach.has('index.js'),
+    'lib/assembly/** 的传递闭包不包含组合根 index.js（BFS，无反向依赖）',
+    assemblyReach.has('index.js') ? 'assembly 可达 index.js' : '')
 }
 
 // ── 3. 组合根只通过 barrel 认识新模块 ────────────────────────────
 group('3. 组合根接线：barrel + 直调 mountWriteGate')
 {
   const src = read('index.js')
+  const memSrc = read('gateways/memory.js')
   const imps = importsOf(src)
-  ok(imps.includes('./recall/index.js'), '组合根经 lib/recall/index.js 认识注入链')
-  ok(imps.includes('./assembly/index.js'), '组合根经 lib/assembly/index.js 认识四块挂载')
-  const localImps = imps.filter((i) => i.startsWith('./') || i.startsWith('../'))
-  // 18 → 20（2.0.0）：冲突裁决这一域新增两个真实依赖（memory/conflicts.js 的记录层与
-  // memory/arbitrate.js 的写路径）。条数护栏防的是「随手 import、依赖面发散」，
-  // 这里两条都是新能力的直接落点，不是给组合根找捷径。
-  // 20 → 21（3.1.0）：`sync/devices.js`（设备候选）与 `sync/panel.js`（一次动作）是同步面的
-  // 两个入口。`sync/resolve.js` / `sync/instance.js` 早就在表里，同域只多这两条。
-  ok(localImps.length <= 21, `组合根的本地 import 条数 ≤ 21（实际 ${localImps.length}）`, localImps.join(','))
-  ok(/ctx\.on\('system-prompt\/assemble', createRecallInjector\(/.test(src), '注入监听器由 createRecallInjector 注册')
-  ok(!/ctx\.inject\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')),
-    '组合根里没有 ctx.inject（写门的注册窗口约束）')
+  const memImps = importsOf(memSrc)
+  ok(memImps.includes('../recall/index.js'), '组合根（gateways/memory.js）经 lib/recall/index.js 认识注入链')
+  ok(memImps.includes('../assembly/index.js'), '组合根（gateways/memory.js）经 lib/assembly/index.js 认识四块挂载')
+  // 旧口径：只数 import 声明（底部 `export { ... } from './memory/testables.js'` 是 re-export，不计入）。
+  // 阶段 3 薄根：只该静态 import 五个 Gateway（副作用：markRemote 登记）；上限 7 留 2 条余量。
+  const localImps = importsOf(src, { includeExports: false }).filter((i) => i.startsWith('./') || i.startsWith('../'))
+  ok(localImps.length <= 7, `组合根的本地 import 条数 ≤ 7（薄根只应 import 五个 Gateway；实际 ${localImps.length}）`, localImps.join(','))
+  const gatewayImps = ['./gateways/memory.js', './gateways/starmap.js', './gateways/conflict.js', './gateways/sync.js', './gateways/autodream.js']
+  ok(gatewayImps.every((g) => imps.includes(g)), '组合根静态 import 全部五个 Gateway 模块（markRemote 副作用必达）', imps.join(','))
+  ok(/ctx\.on\('system-prompt\/assemble', createRecallInjector\(/.test(memSrc), '注入监听器由 createRecallInjector 在 gateways/memory.js 注册')
+  ok(!/ctx\.inject\(/.test(stripComments(src + '\n' + memSrc)),
+    '组合根 / Gateway 里没有 ctx.inject（写门的注册窗口约束）')
 }
 
 // ── 4. typert 契约位置没动 ──────────────────────────────────────
-group('4. typert 契约：47 条 invocation 仍指 lib/index.js')
+group('4. typert 契约：47 条 invocation 按 service 指向 Gateway 文件')
 {
   const { TYPERT } = await import(new URL('../lib/typert.host.js', import.meta.url).href)
   // 45 = 1.9.2 的 33 + 2.0.0 的 6 条 conflict.* + 2.15.0 的 checkpoints（待办看板只读聚合）
@@ -145,17 +277,41 @@ group('4. typert 契约：47 条 invocation 仍指 lib/index.js')
   // + 3.1.0 的 sync/devices 与 sync/run（面板的同步入口）= 47。
   // 数字变了要**同时**改 client-exec-test 里的对表计数 —— 两处一起红才是「漏了一边」的正确定位信号。
   ok(TYPERT.invocations.length === 47, `47 条 invocation（实际 ${TYPERT.invocations.length}）`)
-  const bad = TYPERT.invocations.filter((i) => !(i.sourceLocation?.file === 'lib/index.js' && i.sourceLocation?.line === 1 && i.sourceLocation?.column === 1))
-  ok(bad.length === 0, '每条 sourceLocation 仍是 lib/index.js:1:1（搬 Gateway 类就必须同步改这里）', bad.slice(0, 3).map((i) => i.id).join(','))
-  const src = read('index.js')
-  for (const cls of ['MemoryGateway', 'StarmapGateway', 'AutodreamGateway', 'ConflictGateway', 'SyncGateway']) {
-    ok(new RegExp(`export class ${cls} extends TypertRemoteService`).test(src), `${cls} 仍定义在 lib/index.js（契约位置）`)
+  const SERVICE_FILE = {
+    memory: 'lib/gateways/memory.js',
+    starmap: 'lib/gateways/starmap.js',
+    conflict: 'lib/gateways/conflict.js',
+    sync: 'lib/gateways/sync.js',
+    autodream: 'lib/gateways/autodream.js',
   }
-  ok((src.match(/^markRemote\(/gm) || []).length === 47, '47 条 markRemote 仍在组合根里')
+  const bad = TYPERT.invocations.filter((i) => !(SERVICE_FILE[i.service] && i.sourceLocation?.file === SERVICE_FILE[i.service] && i.sourceLocation?.line === 1 && i.sourceLocation?.column === 1))
+  ok(bad.length === 0, '每条 sourceLocation 指向所属 Gateway 文件:1:1（按 service 映射）', bad.slice(0, 3).map((i) => i.id + '→' + i.sourceLocation?.file).join(','))
+  const src = read('index.js')
+  const CLASS_FILE = [
+    ['MemoryGateway', 'gateways/memory.js'],
+    ['StarmapGateway', 'gateways/starmap.js'],
+    ['AutodreamGateway', 'gateways/autodream.js'],
+    ['ConflictGateway', 'gateways/conflict.js'],
+    ['SyncGateway', 'gateways/sync.js'],
+  ]
+  for (const [cls, file] of CLASS_FILE) {
+    ok(new RegExp(`export class ${cls} extends TypertRemoteService`).test(read(file)), `${cls} 定义在 lib/${file}（契约位置）`)
+  }
+  ok(!/export class \w+ extends TypertRemoteService/.test(src), 'lib/index.js 不再定义 Gateway 类（薄装配根）')
+  ok(/export \{ MemoryGateway, StarmapGateway, ConflictGateway, SyncGateway, AutodreamGateway \}/.test(src) && /export default MemoryGateway/.test(src),
+    'lib/index.js 保留五个具名导出与默认导出 MemoryGateway')
+  const REMOTE_COUNTS = { memory: 25, starmap: 2, conflict: 7, sync: 2, autodream: 11 }
+  let remoteTotal = 0
+  for (const [file, expected] of Object.entries(REMOTE_COUNTS)) {
+    const found = (read(`gateways/${file}.js`).match(/^markRemote\(/gm) || []).length
+    remoteTotal += found
+    ok(found === expected, `gateways/${file}.js 有 ${expected} 条 markRemote（实际 ${found}）`)
+  }
+  ok(remoteTotal === 47, `47 条 markRemote 分布在 lib/gateways/*.js（实际 ${remoteTotal}）`)
   // 1.7.0：调试账必须是**只读**（无入参）—— 面板只许看，不许改账。
   const dbg = TYPERT.invocations.find((i) => i.id === 'sage-mem#memory/recallDebug')
   ok(!!dbg && dbg.parameters.length === 0, 'memory/recallDebug 存在且无入参（只读）')
-  // 2.0.0：冲突面 6 条，全部挂在 conflict namespace 下，且都指向组合根。
+  // 2.0.0：冲突面 6 条，全部挂在 conflict namespace 下，且都指向 gateways/conflict.js。
   // 3.0.0 再加一条 conflict/applyResolution（跨设备冲突裁决）= 7 条。
   const conflictInvs = TYPERT.invocations.filter((i) => i.service === 'conflict')
   ok(conflictInvs.length === 7, `conflict.* 7 条（实际 ${conflictInvs.length}）`)
