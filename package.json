@@ -30,6 +30,42 @@
     "dsh": ">=0.1.2-rc.1"
   },
   "dsh": {
+    "dataDirsVersion": 2,
+    "dataDirs": [
+      {
+        "id": "sage-mem-home",
+        "root": "osHome",
+        "path": ".sage-mem",
+        "env": [
+          "SAGE_MEM_STATE_DIR"
+        ],
+        "allowOutsideHome": true,
+        "role": "config",
+        "label": {
+          "zh": "SageMem 状态与记忆",
+          "en": "SageMem state and memory"
+        },
+        "exclude": [
+          "*.lock",
+          "*.tmp"
+        ],
+        "children": [
+          {
+            "id": "sage-mem-memory",
+            "path": "memory",
+            "env": [
+              "SAGE_MEM_DIR"
+            ],
+            "allowOutsideHome": true,
+            "role": "config",
+            "label": {
+              "zh": "SageMem Markdown 记忆",
+              "en": "SageMem Markdown memory"
+            }
+          }
+        ]
+      }
+    ],
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
