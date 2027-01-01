@@ -14,7 +14,7 @@
 
 > File-based cross-session memory for DeepSeek Harness — every memory is a plain markdown file you can open, edit and delete. No database, no worker, no port.
 
-**当前发布版本：`3.6.3`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
+**当前发布版本：`3.6.4`** —— 顶部 npm 徽章是动态权威。**契约基线：`1.0.0`** —— 第一个稳定版，公开承诺、能力边界与「明确做不到」的清单冻结在
 [契约冻结](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md)。
 
 如果它对你有用，给个 Star 是最直接的反馈。
@@ -176,7 +176,9 @@ dsh plugin --profile web list
 SAGE_MEM_DIR=/path/to/your/memory
 ```
 
-状态目录（配置、台账、回滚点、冲突队列）默认在记忆目录的上一层：`<记忆目录>/.sage-mem`。全部环境变量见[配置参考](#配置参考)。
+状态目录（配置、台账、回滚点、冲突队列）默认在记忆目录的上一层，再拼 `.sage-mem`：`<记忆目录的上一层>/.sage-mem`（两个变量都没设时是 `~/.sage-mem/.sage-mem`）。**只设 `SAGE_MEM_DIR` 时会连状态目录一起搬**；如果还用了备份/迁移工具，请把 `SAGE_MEM_STATE_DIR` 也显式设到实际的状态目录，工具才能把两处都找全。
+
+sage-mem 在 `package.json` 的 `dsh.dataDirs` 里声明了这两个目录，兼容该声明的备份、迁移与同步工具可以自动发现它们。全部环境变量见[配置参考](#配置参考)。
 
 ## 界面预览
 

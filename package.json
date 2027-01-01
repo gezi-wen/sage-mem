@@ -2,6 +2,7 @@
   "name": "sage-mem",
   "description": "Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.",
   "version": "3.6.3",
+  "version": "3.6.4",
   "type": "module",
   "main": "lib/index.js",
   "icon": "./icon.png",

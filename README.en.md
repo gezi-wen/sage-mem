@@ -12,7 +12,7 @@
 
 **Cross-session memory for DeepSeek Harness — plain markdown files, no database, no worker.**
 
-**Current release: `3.6.3`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
+**Current release: `3.6.4`** — the npm badge above is the dynamic source of truth. **Contract baseline: `1.0.0`** — the first stable release, whose public commitments, the capability boundaries and the list of things it explicitly cannot do are frozen in the
 [frozen contract](https://github.com/gezi-wen/sage-mem/blob/main/docs/1.0.0-contract.md).
 
 If it is useful to you, a Star is the most direct feedback.
@@ -176,7 +176,9 @@ By default `~/.sage-mem/memory`. To put it somewhere else (inside a project repo
 SAGE_MEM_DIR=/path/to/your/memory
 ```
 
-The state directory (configuration, ledger, rollback points, conflict queue) defaults to the parent of the memory directory: `<memory directory>/.sage-mem`. All environment variables are in [Configuration Reference](#configuration-reference).
+The state directory (configuration, ledger, rollback points, conflict queue) defaults to `.sage-mem` under the parent of the memory directory: `<parent of the memory directory>/.sage-mem` (with neither variable set, that is `~/.sage-mem/.sage-mem`). **Setting only `SAGE_MEM_DIR` moves the state directory too**; if you also use a backup or migration tool, set `SAGE_MEM_STATE_DIR` explicitly to the actual state directory so the tool can find both.
+
+sage-mem declares both directories under `dsh.dataDirs` in `package.json`, so backup, migration and sync tools that support that declaration can discover them automatically. All environment variables are in [Configuration Reference](#configuration-reference).
 
 ## UI Preview
 
